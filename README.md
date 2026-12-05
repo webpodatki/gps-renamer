@@ -32,6 +32,4 @@ Szczegółowe instrukcje uruchomienia znajdują się w `INSTRUKCJA_URUCHOMIENIA.
 
 ## Status testów
 
-Właściciel potwierdził, że lokalnie skompilował, uruchomił i testował program w Windows. Szczegółowy zakres tych testów nie został opisany w tym wydaniu. W ramach przygotowania publikacji EXE zostało również uruchomione w środowisku budowania i działało co najmniej 20 sekund; nie był to pełny test funkcjonalny GUI.
-
-Nie potwierdzono pełnego testu GUI z poziomu środowiska budowania ani osobnego testu EXE na czystym Windows bez Pythona. Testów zmiany nazw nie wykonywano na oryginalnych zdjęciach użytkownika.
+Właściciel potwierdził, że lokalnie skompilował, uruchomił i testował program w Windows oraz ocenia go jako w pełni funkcjonalny. Szczegółowa lista przypadków testowych nie została podana w opisie tego wydania. W sesji przygotowującej publikację EXE uruchomiono dodatkowo na 20 sekund; nie było to powtórzenie pełnego testu funkcjonalnego. Nie potwierdzono odrębnego testu na czystym Windows bez Pythona.
