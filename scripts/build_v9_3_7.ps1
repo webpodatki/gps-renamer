@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Force -Path $distPath, $workPath, $specPath | Out-
 
 Push-Location $repositoryRoot
 try {
-    & py -3 -m PyInstaller `
+    & python -m PyInstaller `
         --clean `
         --noconfirm `
         --onefile `
