@@ -32,4 +32,4 @@ Szczegółowe instrukcje uruchomienia znajdują się w `INSTRUKCJA_URUCHOMIENIA.
 
 ## Status testów
 
-Właściciel programu potwierdził pełny test działania na Windows: samodzielnie skompilował i uruchomił aplikację, program odczytał dane GPS osadzone w plikach zdjęć, a następnie zmienił nazwy zgodnie z oczekiwanym scenariuszem. Test zakończył się zgodnie z oczekiwaniami; właściciel potwierdza, że program działa i jest w pełni funkcjonalny. Osobny test na czystym komputerze Windows bez Pythona nie został potwierdzony.
+Właściciel programu potwierdził pełny test działania na Windows, również na czystym komputerze bez zainstalowanego Pythona: samodzielnie skompilował i uruchomił aplikację, program odczytał dane GPS osadzone w plikach zdjęć, a następnie zmienił nazwy zgodnie z oczekiwanym scenariuszem. Test zakończył się zgodnie z oczekiwaniami; właściciel potwierdza, że program działa i jest w pełni funkcjonalny.
