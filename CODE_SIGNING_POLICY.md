@@ -29,21 +29,21 @@ Nie wolno podpisywać plików dostarczonych ręcznie ani binariów, których poc
 
 ## Role i odpowiedzialność
 
-Planowany model dla projektu jednoosobowego:
+Projekt jest utrzymywany jednoosobowo przez konto GitHub **[webpodatki](https://github.com/webpodatki)**, będące właścicielem repozytorium. Planowany podział ról przypisuje wszystkie trzy odpowiedzialności temu samemu maintainerowi:
 
-- **Author** — właściciel projektu, odpowiedzialny za przygotowanie kodu i wydania.
-- **Reviewer** — właściciel projektu, który sprawdza zmiany i wynik budowania przed zgłoszeniem do podpisu. Analiza AI może być materiałem pomocniczym, ale AI nie jest formalnym członkiem zespołu ani osobą zatwierdzającą w SignPath.
-- **Approver** — wyłącznie właściciel projektu; tylko on podejmuje ostateczną decyzję o ręcznym zatwierdzeniu podpisania.
+- **Authors — [webpodatki](https://github.com/webpodatki):** może wprowadzać zmiany w repozytorium bez dodatkowej recenzji.
+- **Reviewers — [webpodatki](https://github.com/webpodatki):** sprawdza każdą propozycję zmiany od osoby spoza grona committerów przed scaleniem. Analiza AI może być materiałem pomocniczym, ale AI nie jest formalnym członkiem zespołu ani osobą zatwierdzającą w SignPath.
+- **Approvers — [webpodatki](https://github.com/webpodatki):** ręcznie zatwierdza każde żądanie podpisania; bez takiej decyzji wydanie nie może zostać podpisane.
 
-Ten podział jest planem organizacyjnym. Musi zostać skonfigurowany i zaakceptowany w SignPath; obecnie role nie są tam aktywne.
+To jednoosobowe przypisanie ról jest deklaracją organizacyjną projektu. Musi zostać skonfigurowane w SignPath po przyjęciu projektu; obecnie role nie są tam aktywne. Właściciel deklaruje stosowanie MFA w GitHub; MFA w SignPath będzie można włączyć dopiero po utworzeniu konta i przyznaniu dostępu.
 
 ## Informacja o usłudze
 
-Po przyjęciu projektu i uruchomieniu podpisywania, przy odpowiednich podpisanych plikach i na stronie pobierania zostanie umieszczona informacja:
+Po przyjęciu projektu i uruchomieniu podpisywania obowiązkowa informacja na stronie projektu i przy wydaniach będzie brzmiała:
 
 > Free code signing provided by SignPath.io, certificate by SignPath Foundation
 
-Do czasu aktywacji usługi nie należy używać tej informacji w sposób sugerujący, że obecne wydanie jest podpisane przez SignPath.
+**Status na dziś:** jest to zapowiedziane oznaczenie przyszłej usługi. Nie oznacza, że v9.3.6 lub inne obecne pliki są podpisane przez SignPath. Oznaczenie będzie przedstawiane jako aktywna informacja o usłudze dopiero po akceptacji projektu i uruchomieniu podpisywania.
 
 ## Warunki uruchomienia
 
