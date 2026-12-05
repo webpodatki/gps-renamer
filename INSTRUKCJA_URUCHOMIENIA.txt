@@ -1,0 +1,22 @@
+GPS Renamer v8.2.3 - instrukcja dla użytkownika Windows
+
+1. Pobierz plik GPS_Renamer_v8.2.3.exe albo plik ZIP z oficjalnego wydania GitHub.
+2. Pobieraj plik wyłącznie z oficjalnego wydania projektu. Nie pobieraj pliku z nieznanych źródeł.
+3. Zapisz EXE na komputerze, np. w katalogu Pulpit lub Pobrane.
+4. Uruchom GPS_Renamer_v8.2.3.exe. Python nie musi być zainstalowany.
+5. Zanim zaczniesz, wykonaj kopię folderu ze zdjęciami.
+6. Wybierz folder ze zdjęciami przyciskiem głównym aplikacji.
+7. Uruchom analizę i sprawdź przygotowane propozycje nazw.
+8. Sprawdź podsumowanie, ręcznie zmienione propozycje i oznaczenia kolizji.
+9. Zmień nazwy dopiero po świadomym kliknięciu przycisku ZATWIERDŹ I ZMIEN NAZWY.
+10. Przyciskiem Cofnij ostatnią zmianę można cofnąć ostatnią wykonaną transakcję.
+
+Miejsce danych:
+- dane robocze: podfolder GPS_Renamer_Dane w folderze zdjęć;
+- raport XLSX: główny folder zdjęć;
+- dziennik zmian nazw: GPS_Renamer_dziennik_zmian.json w głównym folderze zdjęć.
+
+Windows SmartScreen:
+SmartScreen może ostrzec o niepodpisanym programie, szczególnie nowym. Nie wyłączaj antywirusa ani ochrony Windows bez sprawdzenia. Pobieraj wyłącznie oficjalne wydanie, sprawdzaj nazwę pliku i sumę SHA-256 podaną obok wydania.
+
+Program nie został podpisany cyfrowo certyfikatem.
