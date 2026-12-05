@@ -1,5 +1,11 @@
 # Przygotowanie GPS Renamer do podpisywania SignPath Foundation
 
+## Decyzja właściciela: GPL-3.0
+
+Właściciel projektu wybrał licencję **GNU General Public License v3.0 (GPL-3.0)**. W tej gałęzi dodano plik `LICENSE` z tekstem GPLv3 oraz wskazanie licencji w dokumentacji. Przed scaleniem należy jeszcze potwierdzić, że właściciel praw autorskich do całego kodu objętego licencją może udzielić tej licencji, a dołączone zależności i zasoby są z nią zgodne.
+
+GPL-3.0 jest licencją copyleft: przy dalszym przekazywaniu programu lub jego wersji zmodyfikowanych odbiorcy muszą otrzymać prawa i źródła wymagane przez GPLv3. Licencja nie oznacza zakazu sprzedaży programu. Oficjalny tekst: https://www.gnu.org/licenses/gpl-3.0.html.
+
 ## Cel
 
 Przygotować bezpieczny, możliwy do zweryfikowania proces budowania i podpisywania wydań Windows GPS Renamer. Podpisywanie ma dotyczyć wyłącznie plików zbudowanych z kodu źródłowego tego repozytorium. Nie zmieniamy logiki aplikacji.
@@ -11,13 +17,13 @@ Przygotować bezpieczny, możliwy do zweryfikowania proces budowania i podpisywa
 - Źródło GPS Renamer v9.3.6 znajduje się w `releases/v9.3.6/GPS_Renamer_v9_3_6.py`.
 - Wydanie v9.3.6 jest opublikowane w GitHub Releases.
 - Istniejący workflow `.github/workflows/tests.yml` wykonuje testy i kompilację składniową starszego źródła v8.2.4. Nie buduje EXE v9.3.6.
-- W repozytorium nie znaleziono pliku `LICENSE`.
+- W repozytorium nie było wcześniej pliku `LICENSE`; dodano go w tej gałęzi.
 - README opisuje aplikację i informuje, że obecny EXE nie jest podpisany.
 
-## Warunki blokujące złożenie kompletnego wniosku
+## Warunki przed złożeniem kompletnego wniosku
 
-1. **Licencja open source** — SignPath Foundation wymaga licencji zatwierdzonej przez OSI, bez komercyjnego dual-licensing oraz bez zamkniętych/proprietary komponentów. Właściciel projektu musi sam wybrać licencję i zatwierdzić jej treść. Nie wolno automatycznie przypisać licencji do projektu.
-2. **Budowanie z repozytorium** — należy przygotować workflow GitHub Actions na Windows, który buduje EXE v9.3.6 (lub kolejne wydanie) bezpośrednio z wersjonowanego źródła. Nie należy wysyłać do podpisu pliku EXE zbudowanego poza tym procesem.
+1. **Potwierdzenie praw i zgodności licencyjnej** — potwierdzić, że właściciel może udzielić GPL-3.0 do całego kodu i zasobów objętych licencją. Sprawdzić zależności, ikony, grafiki i inne dołączone materiały pod kątem zgodności.
+2. **Budowanie z repozytorium** — przygotować workflow GitHub Actions na Windows, który buduje EXE v9.3.6 (lub kolejne wydanie) bezpośrednio z wersjonowanego źródła. Nie należy wysyłać do podpisu pliku EXE zbudowanego poza tym procesem.
 3. **Konfiguracja SignPath** — po przyjęciu projektu trzeba utworzyć projekt i politykę podpisywania, skonfigurować GitHub jako zaufany system budowania oraz dodać wymagane identyfikatory i token jako sekrety repozytorium.
 4. **Zasady odpowiedzialności** — należy wskazać osoby/role Authors, Reviewers i Approvers. Każde wydanie przeznaczone do podpisu wymaga ręcznej akceptacji zgodnie z zasadami SignPath.
 5. **Polityka podpisywania** — README i strona wydań muszą zawierać sekcję Code signing policy, właściwą informację o usłudze SignPath Foundation oraz politykę prywatności.
@@ -31,13 +37,15 @@ Przygotować bezpieczny, możliwy do zweryfikowania proces budowania i podpisywa
 - Nie wyłączać Microsoft Defender ani SmartScreen i nie instruować użytkowników, aby obchodzili zabezpieczenia.
 - Sam podpis nie gwarantuje natychmiastowego zniknięcia ostrzeżenia SmartScreen; reputacja pliku/wydawcy może budować się z czasem.
 
-## Decyzje wymagane od właściciela
+## Decyzje i działania
 
-- Wybór i zatwierdzenie licencji OSI.
-- Potwierdzenie składu zespołu i przypisania ról Authors, Reviewers, Approvers (w projekcie jednoosobowym role mogą być pełnione przez tę samą osobę, jeśli SignPath to zaakceptuje).
-- Zatwierdzenie treści polityki podpisywania i prywatności.
-- Złożenie wniosku do SignPath Foundation i oczekiwanie na akceptację.
+- [x] Właściciel wybrał GPL-3.0.
+- [x] Dodano tekst licencji w pliku `LICENSE` w tej gałęzi.
+- [ ] Potwierdzić prawa autorskie do całego kodu i zgodność zależności/zasobów.
+- [ ] Potwierdzić skład zespołu i przypisanie ról Authors, Reviewers, Approvers.
+- [ ] Zatwierdzić treść polityki podpisywania i prywatności.
+- [ ] Złożyć wniosek do SignPath Foundation i oczekiwać na akceptację.
 
 ## Status
 
-To jest dokument przygotowawczy. Nie wysłano wniosku do SignPath, nie utworzono projektu SignPath, nie skonfigurowano sekretów ani nie uruchomiono podpisywania. Nie zmieniono kodu aplikacji, gałęzi `main`, wydania v9.3.6 ani żadnych ustawień Cloudflare.
+To jest etap przygotowawczy. Nie wysłano wniosku do SignPath, nie utworzono projektu SignPath, nie skonfigurowano sekretów ani nie uruchomiono podpisywania. Nie zmieniono kodu aplikacji, gałęzi `main`, wydania v9.3.6 ani żadnych ustawień Cloudflare.
