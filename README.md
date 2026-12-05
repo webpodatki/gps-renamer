@@ -20,6 +20,11 @@ Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zac
 
 Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases), rozpakuj go i uruchom EXE. Python nie jest potrzebny do uruchomienia gotowego EXE.
 
+## Prywatność i podpisywanie
+
+- [Polityka prywatności](PRIVACY.md) opisuje przetwarzanie lokalnych metadanych oraz wysyłanie współrzędnych GPS do usług Nominatim i Overpass.
+- [Polityka podpisywania kodu](CODE_SIGNING_POLICY.md) opisuje planowany proces SignPath. Podpisywanie nie jest jeszcze aktywne; wydanie v9.3.6 pozostaje niepodpisane.
+
 ## Bezpieczeństwo
 
 - Wykonaj kopię folderu zdjęć przed zmianą nazw.
