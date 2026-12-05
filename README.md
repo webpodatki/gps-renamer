@@ -35,3 +35,8 @@ Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webp
 - Szczegóły zmian v8.2.4: [CHANGELOG.md](CHANGELOG.md).
 - Raport budowania i testów: [BUILD_REPORT.md](BUILD_REPORT.md).
 - Testy regresyjne: `python -m unittest discover -s tests -v`.
+
+
+## Licencja
+
+GPS Renamer jest udostępniany na warunkach **GNU GPL-3.0**. Pełny tekst licencji znajduje się w pliku [LICENSE](LICENSE). Zasady GPLv3 mają zastosowanie do dalszego przekazywania programu i jego wersji zmodyfikowanych. Przed wykorzystaniem lub redystrybucją sprawdź również licencje zależności i dołączonych zasobów.
