@@ -32,4 +32,4 @@ Szczegółowe instrukcje uruchomienia znajdują się w `INSTRUKCJA_URUCHOMIENIA.
 
 ## Status testów
 
-Właściciel potwierdził, że lokalnie skompilował, uruchomił i testował program w Windows oraz ocenia go jako w pełni funkcjonalny. Szczegółowa lista przypadków testowych nie została podana w opisie tego wydania. W sesji przygotowującej publikację EXE uruchomiono dodatkowo na 20 sekund; nie było to powtórzenie pełnego testu funkcjonalnego. Nie potwierdzono odrębnego testu na czystym Windows bez Pythona.
+Właściciel programu potwierdził pełny test działania na Windows: samodzielnie skompilował i uruchomił aplikację, program odczytał dane GPS osadzone w plikach zdjęć, a następnie zmienił nazwy zgodnie z oczekiwanym scenariuszem. Test zakończył się zgodnie z oczekiwaniami; właściciel potwierdza, że program działa i jest w pełni funkcjonalny. Osobny test na czystym komputerze Windows bez Pythona nie został potwierdzony.
