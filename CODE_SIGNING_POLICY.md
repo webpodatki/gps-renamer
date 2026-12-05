@@ -37,6 +37,10 @@ Projekt jest utrzymywany jednoosobowo przez konto GitHub **[webpodatki](https://
 
 To jednoosobowe przypisanie ról jest deklaracją organizacyjną projektu. Musi zostać skonfigurowane w SignPath po przyjęciu projektu; obecnie role nie są tam aktywne. Właściciel deklaruje stosowanie MFA w GitHub; MFA w SignPath będzie można włączyć dopiero po utworzeniu konta i przyznaniu dostępu.
 
+## Prywatność
+
+Polityka prywatności: [PRIVACY.md](PRIVACY.md). Opisuje ona wysyłanie współrzędnych GPS do Nominatim i Overpass. Wskazuje również ograniczenie v9.3.6: brak osobnego przełącznika wyłączającego wyszukiwanie online. Ten warunek wymaga rozwiązania przed uznaniem projektu za gotowy do podpisywania w SignPath Foundation.
+
 ## Informacja o usłudze
 
 Po przyjęciu projektu i uruchomieniu podpisywania obowiązkowa informacja na stronie projektu i przy wydaniach będzie brzmiała:
