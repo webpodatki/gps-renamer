@@ -32,10 +32,16 @@ Aplikacja korzysta z usług OpenStreetMap. Zasady prywatności i użytkowania ty
 - Nominatim Usage Policy: https://operations.osmfoundation.org/policies/nominatim/
 - Overpass API: https://wiki.openstreetmap.org/wiki/Overpass_API
 
+## Kontrola połączeń i ograniczenia obecnej wersji
+
+W v9.3.6 wyszukiwanie adresów jest częścią uruchamianej przez użytkownika analizy zdjęć. W przejrzanym interfejsie nie zidentyfikowano osobnego przełącznika, który wyłączałby komunikację z Nominatim i Overpass przy pozostawieniu pozostałych funkcji analizy. Dystrybucja v9.3.6 jest przenośnym plikiem EXE/ZIP; nie ma w niej instalatora wyświetlającego tę politykę ani opcji instalacji wyłączającej wyszukiwanie online.
+
+To istotne ograniczenie: sam fakt, że użytkownik uruchamia analizę, nie zastępuje osobnego mechanizmu wyłączenia transferu danych. Wymagania SignPath Foundation dotyczące prezentacji polityki i możliwości wyłączenia transferu należy uznać za **niezamknięte** dla obecnej wersji. Nie deklarujemy w tym dokumencie pełnej zgodności z tym warunkiem.
+
 ## Zalecenia dla użytkownika
 
-- Uruchamiaj wyszukiwanie adresów tylko wtedy, gdy akceptujesz przekazanie współrzędnych GPS do wskazanych usług.
-- Jeśli nie chcesz wysyłać lokalizacji zdjęć do usług zewnętrznych, nie uruchamiaj funkcji wyszukiwania adresów dla tych zdjęć.
+- Uruchamiaj analizę adresów tylko wtedy, gdy akceptujesz przekazanie współrzędnych GPS do wskazanych usług.
+- Jeśli nie akceptujesz wysyłania lokalizacji, nie uruchamiaj analizy adresowej w v9.3.6.
 - Przed zmianą nazw sprawdź propozycje i wykonaj kopię zapasową zdjęć.
 
 ## Aktualizacje
