@@ -20,10 +20,17 @@ Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zac
 
 Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases), rozpakuj go i uruchom EXE. Python nie jest potrzebny do uruchomienia gotowego EXE.
 
-## Prywatność i podpisywanie
+## Code signing policy
 
-- [Polityka prywatności](PRIVACY.md) opisuje przetwarzanie lokalnych metadanych oraz wysyłanie współrzędnych GPS do usług Nominatim i Overpass.
-- [Polityka podpisywania kodu](CODE_SIGNING_POLICY.md) opisuje planowany proces SignPath. Podpisywanie nie jest jeszcze aktywne; wydanie v9.3.6 pozostaje niepodpisane.
+- [Polityka podpisywania kodu](CODE_SIGNING_POLICY.md) opisuje zasady i planowany proces SignPath.
+- **Planowane oznaczenie po przyjęciu projektu i uruchomieniu usługi:** “Free code signing provided by SignPath.io, certificate by SignPath Foundation”. Obecnie podpisywanie nie jest aktywne, a wydanie v9.3.6 pozostaje niepodpisane.
+- **Authors:** [webpodatki](https://github.com/webpodatki).
+- **Reviewers:** [webpodatki](https://github.com/webpodatki) — przegląd zmian od osób spoza grona committerów.
+- **Approvers:** [webpodatki](https://github.com/webpodatki) — ręczna akceptacja każdego żądania podpisania.
+
+## Prywatność
+
+[Polityka prywatności](PRIVACY.md) opisuje lokalne przetwarzanie metadanych oraz wysyłanie współrzędnych GPS do usług Nominatim i Overpass. Wyszukiwanie adresów wymaga uruchomienia analizy przez użytkownika.
 
 ## Bezpieczeństwo
 
