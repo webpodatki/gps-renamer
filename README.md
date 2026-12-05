@@ -4,7 +4,11 @@ GPS Renamer to aplikacja Windows do analizy zdjęć JPG/JPEG na podstawie danych
 
 ## Wersja źródłowa
 
-Aktualizowana wersja: **v8.2.4**. Kod źródłowy, ikonę, testy i konfigurację budowania znajdziesz w tym repozytorium.
+Najnowsze zachowane źródło: **v9.3.6** w katalogu [`releases/v9.3.6`](releases/v9.3.6). Autor projektu potwierdził uruchomienie i przetestowanie tej wersji w rzeczywistym środowisku Windows.
+
+Wersje v9.0.0, v9.1.0 i v9.2.0 są zachowane jako osobne wersje archiwalne. Nie przypisujemy im statusu pełnego testowania praktycznego. [Historia wydań 9.x](docs/HISTORIA_WYDAN_9x.md) opisuje udokumentowane różnice i status testów.
+
+Poprzednią wersją źródłową i kliencką jest v8.2.4. Jej kod i konfiguracja budowania pozostają w repozytorium; [wydanie Windows v8.2.4](https://github.com/webpodatki/gps-renamer/releases/tag/v8.2.4) zawiera gotowy program.
 
 Format proponowanej nazwy w v8.2.4:
 
@@ -26,8 +30,8 @@ Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webp
 
 ## Wersje i testy
 
-- [GPS Renamer v8.2.3 – wydanie Windows](https://github.com/webpodatki/gps-renamer/releases/tag/v8.2.3) jest poprzednim wydaniem.
+- Źródła i instrukcje dla v9.0.0, v9.1.0, v9.2.0 i v9.3.6 znajdują się w [`releases/`](releases/); sumy źródeł zawiera [MANIFEST.json](MANIFEST.json).
+- Dodatkowe materiały pakietu v9.3.6: [README pakietu](docs/README_PAKIETU_v9_3_6.md) i [instrukcja archiwizacji](docs/PROMPT_DLA_AI_GITHUB_v9_3_6.md).
 - Szczegóły zmian v8.2.4: [CHANGELOG.md](CHANGELOG.md).
 - Raport budowania i testów: [BUILD_REPORT.md](BUILD_REPORT.md).
 - Testy regresyjne: `python -m unittest discover -s tests -v`.
-- Wydanie v8.2.4 zostanie opublikowane po weryfikacji i zgodzie właściciela.

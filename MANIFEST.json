@@ -1,0 +1,34 @@
+{
+  "project": "GPS Renamer",
+  "latest_version": "9.3.6",
+  "versions": [
+    {
+      "version": "9.0.0",
+      "source": "releases/v9.0.0/GPS_Renamer_v9_0_0.py",
+      "source_bytes": 102461,
+      "source_sha256": "af9838091acdb90776b46c9cea24f996b902a3741019ae23a706f57cbadd2476",
+      "syntax_check": "PASS"
+    },
+    {
+      "version": "9.1.0",
+      "source": "releases/v9.1.0/GPS_Renamer_v9_1_0.py",
+      "source_bytes": 104667,
+      "source_sha256": "3d86934527ecfee7a89b4afc8e4f97d37303a06aa2bc2710767742ab09adacd2",
+      "syntax_check": "PASS"
+    },
+    {
+      "version": "9.2.0",
+      "source": "releases/v9.2.0/GPS_Renamer_v9_2_0.py",
+      "source_bytes": 108107,
+      "source_sha256": "e0c33b71423bc9fd928121372dd3b89014fe42954fa31f598da384edbebd827c",
+      "syntax_check": "PASS"
+    },
+    {
+      "version": "9.3.6",
+      "source": "releases/v9.3.6/GPS_Renamer_v9_3_6.py",
+      "source_bytes": 108353,
+      "source_sha256": "d4a7b6fc624ffb3e543df3c4ca0f534442315e0a5cbad4b305c7a00f036b1817",
+      "syntax_check": "PASS"
+    }
+  ]
+}
