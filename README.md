@@ -32,7 +32,11 @@ Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webp
 
 - Źródła i instrukcje dla v9.0.0, v9.1.0, v9.2.0 i v9.3.6 znajdują się w [`releases/`](releases/); sumy źródeł zawiera [MANIFEST.json](MANIFEST.json).
 - Dodatkowe materiały pakietu v9.3.6: [README pakietu](docs/README_PAKIETU_v9_3_6.md) i [instrukcja archiwizacji](docs/PROMPT_DLA_AI_GITHUB_v9_3_6.md).
-- Budowanie EXE v9.3.6 i użycie ikony F2: [instrukcja budowania](docs/BUILD_GPS_Renamer_v9.3.6.md).
 - Szczegóły zmian v8.2.4: [CHANGELOG.md](CHANGELOG.md).
 - Raport budowania i testów: [BUILD_REPORT.md](BUILD_REPORT.md).
 - Testy regresyjne: `python -m unittest discover -s tests -v`.
+
+
+## Licencja
+
+GPS Renamer jest udostępniany na warunkach **GNU GPL-3.0**. Pełny tekst licencji znajduje się w pliku [LICENSE](LICENSE). Zasady GPLv3 mają zastosowanie do dalszego przekazywania programu i jego wersji zmodyfikowanych. Przed wykorzystaniem lub redystrybucją sprawdź również licencje zależności i dołączonych zasobów.
