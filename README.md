@@ -32,6 +32,6 @@ Szczegółowe instrukcje uruchomienia znajdują się w `INSTRUKCJA_URUCHOMIENIA.
 
 ## Status testów
 
-EXE zostało zbudowane PyInstallerem 6.22.3 i uruchomiony został jego proces, który działał co najmniej 20 sekund.
+Właściciel potwierdził, że lokalnie skompilował, uruchomił i testował program w Windows. Szczegółowy zakres tych testów nie został opisany w tym wydaniu. W ramach przygotowania publikacji EXE zostało również uruchomione w środowisku budowania i działało co najmniej 20 sekund; nie był to pełny test funkcjonalny GUI.
 
 Nie potwierdzono pełnego testu GUI z poziomu środowiska budowania ani osobnego testu EXE na czystym Windows bez Pythona. Testów zmiany nazw nie wykonywano na oryginalnych zdjęciach użytkownika.
