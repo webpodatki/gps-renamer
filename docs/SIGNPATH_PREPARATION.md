@@ -46,6 +46,13 @@ Przygotować bezpieczny, możliwy do zweryfikowania proces budowania i podpisywa
 - [ ] Zatwierdzić treść polityki podpisywania i prywatności.
 - [ ] Złożyć wniosek do SignPath Foundation i oczekiwać na akceptację.
 
+## Uzupełnienie po przeglądzie warunków SignPath Foundation
+
+- [x] Dodano stronę [Code signing policy](../CODE_SIGNING_POLICY.md) z dokładnym wymaganym oznaczeniem usługi, statusem nieaktywnego podpisywania oraz przypisaniem Authors, Reviewers i Approvers do konta GitHub `webpodatki`.
+- [x] Dodano [politykę prywatności](../PRIVACY.md), opisującą przesyłanie współrzędnych GPS do Nominatim i Overpass.
+- [ ] **Blokada:** v9.3.6 nie ma osobnego przełącznika wyłączającego wyszukiwanie online ani ekranu instalatora prezentującego politykę. Wymagania SignPath Foundation dotyczące prywatności, prezentacji polityki i możliwości wyłączenia transferu nie są jeszcze spełnione. Nie należy składać wniosku jako kompletnego, dopóki ten punkt nie zostanie rozwiązany.
+- [ ] Przygotować workflow Windows budujący v9.3.6 z repozytorium i potwierdzić weryfikowalne pochodzenie artefaktu.
+
 ## Status
 
 To jest etap przygotowawczy. Nie wysłano wniosku do SignPath, nie utworzono projektu SignPath, nie skonfigurowano sekretów ani nie uruchomiono podpisywania. Nie zmieniono kodu aplikacji, gałęzi `main`, wydania v9.3.6 ani żadnych ustawień Cloudflare.
