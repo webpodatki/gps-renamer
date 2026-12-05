@@ -1,35 +1,33 @@
-# GPS Renamer v8.2.3 - wersja dla Windows
+# GPS Renamer
 
-GPS Renamer v8.2.3 jest aplikacją Windows do analizy zdjęć JPG/JPEG na podstawie danych EXIF i współrzędnych GPS oraz przygotowywania proponowanych nazw plików.
+GPS Renamer to aplikacja Windows do analizy zdjęć JPG/JPEG na podstawie danych EXIF i współrzędnych GPS, przygotowywania propozycji nazw oraz zmiany nazw po zatwierdzeniu przez użytkownika.
+
+## Wersja źródłowa
+
+Aktualizowana wersja: **v8.2.4**. Kod źródłowy, ikonę, testy i konfigurację budowania znajdziesz w tym repozytorium.
+
+Format proponowanej nazwy w v8.2.4:
+
+`Miejscowość - Ulica - NrBudynku - Aparat - RRRR-MM-DD - Nr-kolejny.jpg`
+
+Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zachowuje polskie znaki i rozszerzenie pliku, a numer kolejny jest przypisywany deterministycznie dla każdego prefiksu.
 
 ## Pobieranie
 
-Pobierz plik `GPS_Renamer_v8.2.3_Windows.zip` albo bezpośrednio `GPS_Renamer_v8.2.3.exe` z sekcji Releases tego repozytorium.
+Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases), rozpakuj go i uruchom EXE. Python nie jest potrzebny do uruchomienia gotowego EXE.
 
-Szczegółowe instrukcje uruchomienia znajdują się w `INSTRUKCJA_URUCHOMIENIA.txt`.
+## Bezpieczeństwo
 
-## Pliki
+- Wykonaj kopię folderu zdjęć przed zmianą nazw.
+- Sprawdź propozycje, walidację i kolizje; nazwy są zmieniane dopiero po świadomym zatwierdzeniu.
+- Program nie modyfikuje zawartości ani metadanych zdjęć.
+- Pliki pobieraj wyłącznie z oficjalnych wydań tego repozytorium.
+- EXE nie jest podpisane cyfrowo; Windows SmartScreen może wyświetlić ostrzeżenie.
 
-- `GPS_Renamer_v8.2.3.exe` - jednoplikowy program dla Windows.
-- `GPS_Renamer_v8.2.3_Windows.zip` - EXE z instrukcja po polsku.
-- `INSTRUKCJA_URUCHOMIENIA.txt` - instrukcja dla użytkownika.
-- `SHA256SUMS.txt` - sumy kontrolne pobieranych plików.
+## Wersje i testy
 
-## Wymagania i ograniczenia
-
-- Nie musisz instalować Pythona ani bibliotek dla pobranego EXE.
-- Program nie jest podpisany cyfrowo.
-- Windows SmartScreen może wyświetlić ostrzeżenie dla niepodpisanego programu.
-- Pobieraj pliki wyłącznie z tego oficjalnego repozytorium dystrybucyjnego.
-- Przed użyciem na własnym folderze zdjęć wykonaj kopię zdjęć.
-
-## Kontrola SHA-256
-
-```text
-57bda39e25218b3f790983122c1b92297a21472eb81d8b77e87b70ee3553c63d  GPS_Renamer_v8.2.3.exe
-3bacacc69120c3e512a94f43fe6eaca839a24bb44594bd717b40649b2d01b95e  GPS_Renamer_v8.2.3_Windows.zip
-```
-
-## Status testów
-
-Właściciel programu potwierdził pełny test działania na Windows, również na czystym komputerze bez zainstalowanego Pythona: samodzielnie skompilował i uruchomił aplikację, program odczytał dane GPS osadzone w plikach zdjęć, a następnie zmienił nazwy zgodnie z oczekiwanym scenariuszem. Test zakończył się zgodnie z oczekiwaniami; właściciel potwierdza, że program działa i jest w pełni funkcjonalny.
+- [GPS Renamer v8.2.3 – wydanie Windows](https://github.com/webpodatki/gps-renamer/releases/tag/v8.2.3) jest poprzednim wydaniem.
+- Szczegóły zmian v8.2.4: [CHANGELOG.md](CHANGELOG.md).
+- Raport budowania i testów: [BUILD_REPORT.md](BUILD_REPORT.md).
+- Testy regresyjne: `python -m unittest discover -s tests -v`.
+- Wydanie v8.2.4 zostanie opublikowane po weryfikacji i zgodzie właściciela.

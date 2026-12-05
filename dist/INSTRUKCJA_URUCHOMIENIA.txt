@@ -1,0 +1,24 @@
+GPS Renamer v8.2.4 - instrukcja dla użytkownika Windows
+
+1. Pobierz GPS_Renamer_v8.2.4_Windows.zip z oficjalnego wydania GitHub.
+2. Rozpakuj ZIP i uruchom GPS_Renamer_v8.2.4.exe. Python nie jest potrzebny.
+3. Przed pierwszym użyciem wykonaj kopię folderu ze zdjęciami.
+4. Wybierz folder ze zdjęciami i uruchom analizę.
+5. Sprawdź propozycje, adresy i ostrzeżenia przed zatwierdzeniem.
+6. Nazwa w v8.2.4 ma format:
+   Miejscowość - Ulica - NrBudynku - Aparat - RRRR-MM-DD - Nr-kolejny.jpg
+7. Program używa producenta i modelu aparatu z EXIF. Sprawdź, czy aparat i
+   adres są rozpoznane prawidłowo. Niepewne adresy wymagają ręcznej weryfikacji.
+8. Zmiana nazw następuje dopiero po świadomym zatwierdzeniu w aplikacji.
+9. Przycisk Cofnij ostatnią zmianę cofa ostatnią transakcję.
+
+Pliki aplikacji:
+- dane robocze: GPS_Renamer_Dane w folderze zdjęć;
+- raport XLSX i dziennik zmian: główny folder zdjęć.
+
+Windows SmartScreen może ostrzec przed niepodpisanym programem. Aplikacja nie
+jest podpisana cyfrowo. Pobieraj pliki wyłącznie z oficjalnego wydania GPS
+Renamer i sprawdź SHA-256 w pliku SHA256SUMS.txt. Nie wyłączaj antywirusa ani
+zabezpieczeń Windows.
+
+Wydanie v8.2.4 zostanie udostępnione po weryfikacji i zatwierdzeniu PR.
