@@ -29,3 +29,9 @@
 
 ## Wynik
 CI i kompilacja EXE przeszły. Kandydat nadal nie jest wydaniem produkcyjnym: najważniejsze testy zachowania GUI i rzeczywistego ruchu sieciowego pozostają do wykonania na Windows. Sam udany build nie potwierdza pełnej poprawności funkcjonalnej ani spełnienia wszystkich wymagań SignPath.
+
+## Korelacja adresów zdjęć
+- Sprawdzić domyślne 15 m i 120 s, zmianę ustawień oraz tryb z wyłączoną korelacją.
+- Sprawdzić, czy sprzeczne wiarygodne numery pozostają do weryfikacji bez wstępnego zatwierdzenia zmiany nazwy.
+- Dla krótkiej serii ze skokiem i powrotem GPS wybrać jeden wiersz i potwierdzić adres sesji. Sprawdzić nazwy wszystkich zdjęć z serii, dane źródłowe w CSV i liczby w wygenerowanym ponownie XLSX.
+- Powtórzyć analizę offline z pustym i częściowym cache. Potwierdzić, że korelacja nie wykonuje zapytań i niczego nie dopisuje do cache geokodera.

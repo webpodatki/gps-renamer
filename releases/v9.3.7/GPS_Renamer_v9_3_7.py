@@ -149,7 +149,6 @@ def _configure_photo_paths(folder):
 
 
 import shutil
-_startup_migration_notes = _configure_photo_paths(PHOTO_FOLDER)
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
@@ -344,6 +343,122 @@ def haversine(lat1, lon1, lat2, lon2):
     return 2*r*math.asin(min(1, math.sqrt(a)))
 
 
+def correlate_addresses(photo_data, results, radius=15, seconds=120, checkpoint=lambda: True):
+    """Return per-photo decisions without changing the source results."""
+    def address(point):
+        return tuple(str(part).strip() for part in results.get(coord_key(*point), {}).get("parts", ()))
+
+    def normalized(parts):
+        return tuple(" ".join(unicodedata.normalize("NFC", x).casefold().split()) for x in parts)
+
+    ordered = sorted(
+        ((path, dt, gps, camera_signature(camera)) for path, dt, gps, camera in photo_data
+         if dt and gps and camera_signature(camera)),
+        key=lambda row: (row[3], row[1], str(row[0]).casefold(), str(row[0])),
+    )
+    decisions = {}
+    groups = []
+    active = []
+    previous_camera = None
+    for path, dt, gps, camera in ordered:
+        if not checkpoint():
+            return {}
+        if camera != previous_camera:
+            active = []
+            previous_camera = camera
+        active = [g for g in active if (dt - g[0][1]).total_seconds() <= seconds]
+        eligible = [g for g in active if all(haversine(*gps, *row[2]) <= radius for row in g)]
+        if len(eligible) > 1:
+            decisions[path] = {"reason": "Zdjęcie pasuje do kilku grup"}
+            continue
+        if eligible:
+            eligible[0].append((path, dt, gps))
+        else:
+            group = [(path, dt, gps)]
+            active.append(group)
+            groups.append(group)
+
+    for index, group in enumerate(groups, 1):
+        if not checkpoint():
+            return {}
+        if len(group) < 2:
+            continue
+        strong = {}
+        sources = {}
+        for path, _, gps in group:
+            key = coord_key(*gps)
+            result = results.get(key, {})
+            parts = address(gps)
+            sources[key] = (result, parts)
+            distance = result.get("distance_m")
+            if (complete(parts) and result.get("confidence") == "WYSOKA"
+                    and isinstance(distance, (int, float)) and 0 <= distance <= radius):
+                strong.setdefault(normalized(parts), {})[key] = parts
+        winner = next(iter(strong.values())) if len(strong) == 1 else {}
+        chosen = next(iter(winner.values())) if len(winner) >= 2 else ()
+        distinct = {normalized(parts) for _, parts in sources.values() if complete(parts)}
+        if chosen:
+            for result, parts in sources.values():
+                for candidate in result.get("candidates", []):
+                    alternate = tuple(str(candidate.get(field) or (chosen[0] if field == "city" else ""))
+                                      for field in ("city", "street", "number"))
+                    distance = candidate.get("distance_m")
+                    if (complete(alternate) and normalized(alternate) != normalized(chosen)
+                            and isinstance(distance, (int, float)) and distance <= radius):
+                        chosen = ()
+                        break
+                if not chosen:
+                    break
+        conflict = len(strong) > 1 or (not chosen and len(distinct) > 1)
+        for path, _, gps in group:
+            current = address(gps)
+            result = results.get(coord_key(*gps), {})
+            same = chosen and normalized(current) == normalized(chosen)
+            decision = {"group": f"K{index}"}
+            compatible = chosen and all(
+                not value or value == normalized(chosen)[i]
+                for i, value in enumerate(normalized(current[:3]))
+            )
+            weak_complete = complete(current) and result.get("confidence") in {"NISKA", "ŚREDNIA"}
+            if chosen and not same and (compatible or weak_complete):
+                decision["applied"] = chosen
+            elif conflict or (not same and (len(distinct) > 1 or not complete(current))):
+                decision["reason"] = "Adres grupy wymaga weryfikacji"
+            decisions[path] = decision
+
+    # A short run at one GPS key, bracketed by two nearby positions of the same camera.
+    runs = []
+    for row in ordered:
+        if not checkpoint():
+            return {}
+        if (runs and row[3] == runs[-1][-1][3]
+                and coord_key(*row[2]) == coord_key(*runs[-1][-1][2])
+                and (row[1] - runs[-1][0][1]).total_seconds() <= seconds):
+            runs[-1].append(row)
+        else:
+            runs.append([row])
+    for index in range(1, len(runs) - 1):
+        if not checkpoint():
+            return {}
+        before, run, after = runs[index - 1:index + 2]
+        left, first, last, right = before[-1], run[0], run[-1], after[0]
+        if not left[3] == first[3] == right[3]:
+            continue
+        if ((first[1] - left[1]).total_seconds() > seconds
+                or (right[1] - last[1]).total_seconds() > seconds
+                or (right[1] - left[1]).total_seconds() > 2 * seconds):
+            continue
+        if (haversine(*left[2], *right[2]) > min(30, 2 * radius)
+                or min(haversine(*left[2], *first[2]), haversine(*last[2], *right[2])) < max(100, 4 * radius)):
+            continue
+        anchors = [parts for parts in (address(left[2]), address(right[2])) if complete(parts)]
+        proposal = anchors[0] if anchors and len({normalized(parts) for parts in anchors}) == 1 else ()
+        for path, _, _, _ in run:
+            decisions[path] = {"group": f"S{index}", "reason": "Podejrzany skok GPS i powrót",
+                               "proposal": proposal, "jump": True}
+    return decisions
+
+
 def overpass_candidates(lat, lon, radius_m=None):
     radius_m = int(radius_m or OVERPASS_RADIUS_M)
     if radius_m not in SEARCH_RADIUS_OPTIONS:
@@ -533,7 +648,7 @@ def create_client_excel_report(photo_csv, location_csv, output_path):
     ]
     review_photos = [
         row for row in photos
-        if (not is_complete(row))
+        if (not is_complete(row)) or row.get("Weryfikacja korelacji")
         or str(row.get("Pewność dopasowania", "")).strip().upper() == "NISKA"
     ]
     complete_locations = sum(
@@ -596,6 +711,13 @@ def create_client_excel_report(photo_csv, location_csv, output_path):
         ("Zdjęcia z niską oceną dopasowania", len(low_confidence_photos), "Adres jest kompletny, ale analiza oznaczyła dopasowanie jako NISKIE; wymaga ręcznego sprawdzenia."),
         ("Rozpoznane identyfikatory aparatów", len(unique_cameras), ", ".join(unique_cameras) if unique_cameras else "Brak rozpoznanych aparatów."),
     ]
+    if "Grupa korelacji" in photos[0]:
+        summary.extend([
+            ("Zdjęcia w grupach", sum(bool(row.get("Grupa korelacji")) for row in photos), "Grupy korelacji i serie do weryfikacji."),
+            ("Zmienione adresy zdjęć", sum(bool(row.get("Decyzja korelacji")) for row in photos), "Adresy ujednolicone lub potwierdzone dla sesji."),
+            ("Grupy ze wspólnym adresem", len({row["Grupa korelacji"] for row in photos if row.get("Decyzja korelacji")}), "Grupy z zastosowanym wspólnym adresem."),
+            ("Weryfikacja korelacji", sum(bool(row.get("Weryfikacja korelacji")) for row in photos), "Zdjęcia wymagające sprawdzenia."),
+        ])
     for row_num, values in enumerate(summary, 4):
         for col, value in enumerate(values, 1):
             c = ws.cell(row_num, col, value)
@@ -803,6 +925,8 @@ def build_rename_preview(folder, rows):
             invalid = validate_target_filename(proposed)
             if invalid:
                 item["_reason"] = invalid
+            elif item.get("Weryfikacja korelacji"):
+                item["_reason"] = item["Weryfikacja korelacji"]
             elif confidence in {"WYSOKA", "HIGH"}:
                 item["_approved"] = True
                 if str(item.get("Adres kompletny", "")).strip().upper() != "TAK":
@@ -1076,7 +1200,47 @@ class RenameReviewWindow:
         )
         self.open_report_btn.configure(state="disabled")
         add_toolbar_button(6, "Cofnij ostatnią\nzmianę", "undo", self._undo)
+        ttk.Button(outer, text="Potwierdź adres sesji…", command=self._confirm_session).pack(anchor="w", pady=4)
         self._refresh()
+
+    def _confirm_session(self):
+        context = getattr(self.app, "correlation_context", None)
+        if (self.app.running or self.pending_action or self.rename_completed
+                or not context or context[0] != self.folder or self.folder != PHOTO_FOLDER):
+            self.inline_message.set("Potwierdzenie dostępne po bieżącej analizie zdjęć.")
+            return
+        row = self._row_for_iid(self.tree.focus())
+        group = row.get("Grupa korelacji") if row else None
+        folder, photos, results, decisions = context
+        members = {path: value for path, value in decisions.items()
+                   if value.get("jump") and value.get("reason") and value.get("group") == group}
+        if not members:
+            self.inline_message.set("Wybierz wiersz z oznaczeniem podejrzanego skoku GPS.")
+            return
+        proposal = next(iter(members.values())).get("proposal", ())
+        if proposal:
+            if not messagebox.askyesno("Adres sesji", f"Przypisać adres {', '.join(proposal)} do {len(members)} zdjęć?",
+                                       parent=self.window):
+                return
+        else:
+            entered = simpledialog.askstring("Adres sesji", "Podaj miejscowość, ulicę i numer oddzielone przecinkami.",
+                                             parent=self.window)
+            if entered is None:
+                return
+            proposal = tuple(part.strip() for part in entered.split(","))
+            if len(proposal) != 3 or not complete(proposal):
+                self.inline_message.set("Wymagane są miejscowość, ulica i numer.")
+                return
+        updated = {**decisions, **{path: {**value, "applied": proposal, "confirmed": True, "reason": ""}
+                                 for path, value in members.items()}}
+        try:
+            self.app._write_report(photos, results, updated)
+        except OSError as exc:
+            self.inline_message.set(f"Nie udało się zapisać raportu: {exc}")
+            return
+        self.app.correlation_context = (folder, photos, results, updated)
+        self._refresh()
+        self.inline_message.set(f"Potwierdzono adres dla {len(members)} zdjęć. Sprawdź propozycje nazw.")
 
     def _refresh(self):
         for iid in self.tree.get_children():
@@ -1343,8 +1507,9 @@ class GPSRenamerApp:
         self.done = 0
         self.selected_photo_paths = None
         self.active_photo_folder = Path(PHOTO_FOLDER)
+        startup_migration_notes = _configure_photo_paths(PHOTO_FOLDER)
         self._build_ui()
-        if _startup_migration_notes:
+        if startup_migration_notes:
             self.add_log("Uporządkowano istniejące pliki robocze w folderze GPS_Renamer_Dane.")
         self.add_log(f"Dane robocze programu: {DATA_FOLDER}")
         self.root.after(150, self._poll)
@@ -1374,6 +1539,9 @@ class GPSRenamerApp:
         # Geokodowanie online jest domyślnie wyłączone. Użytkownik może je
         # świadomie włączyć; bez zgody analiza korzysta wyłącznie z lokalnego cache.
         self.online_lookup_var = tk.BooleanVar(value=False)
+        self.correlation_enabled = tk.BooleanVar(value=True)
+        self.correlation_radius = tk.StringVar(value="15")
+        self.correlation_seconds = tk.StringVar(value="120")
 
         naming_controls = ttk.Frame(outer)
         naming_controls.pack(fill="x", pady=(3, 3))
@@ -1451,6 +1619,15 @@ class GPSRenamerApp:
             text="Wyłączone: program nie wysyła GPS do internetu; używa tylko zapisanych lokalnie wyników.",
             font=("Segoe UI", 8), foreground="#555555", wraplength=850
         ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(1, 0))
+        correlation = ttk.Frame(naming_controls)
+        correlation.grid(row=5, column=0, columnspan=4, sticky="w")
+        ttk.Checkbutton(correlation, text="Koreluj adresy bliskich zdjęć",
+                        variable=self.correlation_enabled).pack(side="left")
+        ttk.Label(correlation, text="  Odległość (m)").pack(side="left")
+        ttk.Spinbox(correlation, from_=5, to=50, width=4,
+                    textvariable=self.correlation_radius).pack(side="left")
+        ttk.Label(correlation, text="  Czas (s)").pack(side="left")
+        ttk.Entry(correlation, width=5, textvariable=self.correlation_seconds).pack(side="left")
 
         self.progress = ttk.Progressbar(outer, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=(6, 2))
@@ -1870,6 +2047,17 @@ class GPSRenamerApp:
             self.add_log(f"Nie znaleziono folderu zdjęć: {PHOTO_FOLDER}. Wybierz poprawny folder.")
             self.status_var.set("Nie znaleziono folderu zdjęć.")
             return
+        self.correlation_context = None
+        self._active_correlation = None
+        if self.correlation_enabled.get():
+            try:
+                radius, seconds = int(self.correlation_radius.get()), int(self.correlation_seconds.get())
+                if not 5 <= radius <= 50 or seconds < 1:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Korelacja adresów", "Podaj odległość 5–50 m i dodatni czas w sekundach.")
+                return
+            self._active_correlation = radius, seconds
         self.running = True
         self._active_naming_order = self.naming_order.get()
         self._active_search_radius = int(self.search_radius_var.get())
@@ -2095,7 +2283,20 @@ class GPSRenamerApp:
                 self.events.put(("stats", cache_hits, total_unresolved-j, errors))
                 self._emit_live_summary(photo_data, groups, results, camera_count, errors)
 
-            self._write_report(photo_data, results)
+            decisions = {}
+            if self._active_correlation and not self.cancel_event.is_set():
+                self.events.put(("status", "Korelacja adresów zdjęć…"))
+                radius, seconds = self._active_correlation
+                decisions = correlate_addresses(photo_data, results, radius, seconds, self._wait_if_paused)
+            if self.cancel_event.is_set():
+                decisions = {}
+            self._write_report(photo_data, results, decisions)
+            if any(value.get("jump") for value in decisions.values()):
+                self.correlation_context = (Path(PHOTO_FOLDER), photo_data, results, decisions)
+            if self._active_correlation:
+                count = sum(bool(value.get("applied")) for value in decisions.values())
+                review = sum(bool(value.get("reason")) for value in decisions.values())
+                self.events.put(("log", f"Korelacja adresów — zmieniono {count}; do weryfikacji {review}."))
             self._emit_live_summary(photo_data, groups, results, camera_count, errors)
             if not self._active_online_lookup:
                 self.events.put(("log", "Tryb offline zakończony. Nie wykonano żadnych zapytań do Nominatim ani Overpass."))
@@ -2106,7 +2307,8 @@ class GPSRenamerApp:
             log_error(f"BŁĄD GŁÓWNY: {exc}")
             self.events.put(("fatal", str(exc)))
 
-    def _write_report(self, photo_data, results):
+    def _write_report(self, photo_data, results, decisions=None):
+        decisions = decisions or {}
         # Stałe identyfikatory aparatów: numer seryjny, a gdy go brak — producent + model.
         signatures = sorted({camera_signature(cam) for _, _, _, cam in photo_data if camera_signature(cam)})
         # Mapa jest trwała: ten sam aparat zachowuje identyfikator w kolejnych analizach.
@@ -2127,7 +2329,12 @@ class GPSRenamerApp:
         for path, dt, gps, camera in photo_data:
             result = dict(results.get(coord_key(*gps), {})) if gps else {"parts": ("", "", ""), "source": "Brak GPS", "confidence": "BRAK", "status": "BRAK_GPS", "candidates": []}
             result.setdefault("parts", ("", "", ""))
-            parts_check = (list(result.get("parts", ())) + ["", "", ""])[:3]
+            source = dict(result)
+            decision = decisions.get(path, {})
+            if decision.get("applied"):
+                result.update(parts=decision["applied"],
+                              source="Potwierdzenie użytkownika" if decision.get("confirmed") else "Korelacja",
+                              confidence="WYSOKA", distance_m="", candidates=[])
             # Kompletność adresu i pewność dopasowania są raportowane osobno.
             is_complete, normalized_status = classify_address(result) if gps else (False, "BRAK_GPS")
             result["status"] = normalized_status
@@ -2141,7 +2348,7 @@ class GPSRenamerApp:
             rows.append({"dt": dt, "path": path, "date": date_text, "time": time_text,
                          "gps": gps, "city": city, "street": street, "number": number,
                          "result": result, "camera": camera, "camera_id": camera_id,
-                         "camera_label": camera_label})
+                         "camera_label": camera_label, "source": source, "decision": decision})
         naming_order = getattr(self, "_active_naming_order", "place_date")
         if naming_order == "date_place":
             rows.sort(key=lambda r: (r["dt"] is None, r["dt"] or datetime.max,
@@ -2173,7 +2380,8 @@ class GPSRenamerApp:
                         "Miasto", "Ulica", "Numer budynku", "Adres kompletny", "Klasyfikacja adresu", "Źródło",
                         "Odległość m", "Pewność dopasowania", "Kandydaci",
                         "ID aparatu", "Producent aparatu", "Model aparatu", "Numer seryjny",
-                        "Autor EXIF", "Uwagi"])
+                        "Autor EXIF", "Uwagi", "Grupa korelacji", "Decyzja korelacji", "Weryfikacja korelacji",
+                        "Adres źródłowy", "Źródło adresu pierwotnego", "Status źródłowy", "Pewność źródłowa"])
             for row in rows:
                 result, cam = row["result"], row["camera"]
                 gps_text = f"{row['gps'][0]:.6f},{row['gps'][1]:.6f}" if row["gps"] else ""
@@ -2187,7 +2395,13 @@ class GPSRenamerApp:
                             result.get("status", ""), result.get("source", ""), result.get("distance_m", ""),
                             result.get("confidence", "BRAK"), candidates,
                             row["camera_id"], cam.get("make", ""), cam.get("model", ""),
-                            cam.get("serial", ""), cam.get("artist", ""), "; ".join(notes)])
+                            cam.get("serial", ""), cam.get("artist", ""), "; ".join(notes),
+                            row["decision"].get("group", ""),
+                            ("Potwierdzenie sesji" if row["decision"].get("confirmed") else
+                             "Adres ujednolicony" if row["decision"].get("applied") else ""),
+                            row["decision"].get("reason", ""), ", ".join(row["source"].get("parts", ())),
+                            row["source"].get("source", ""), row["source"].get("status", ""),
+                            row["source"].get("confidence", "")])
         # Osobny raport: dokładnie jeden wiersz na każdą unikalną lokalizację GPS.
         location_counts = {}
         for _, _, gps, _ in photo_data:
