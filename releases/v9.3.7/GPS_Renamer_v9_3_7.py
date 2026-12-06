@@ -1093,16 +1093,24 @@ class RenameReviewWindow:
         self._build()
 
     def _build(self):
-        outer = ttk.Frame(self.window, padding=10)
+        title = ttk.Frame(self.window, style="Title.TFrame", padding=(15, 5))
+        title.pack(fill="x")
+        ttk.Label(title, text="GPS Renamer · Podgląd i zmiana nazw", style="Title.TLabel").pack(anchor="w")
+        ttk.Separator(self.window).pack(fill="x")
+        outer = ttk.Frame(self.window, padding=(15, 9))
         outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text=f"Folder: {self.folder}", wraplength=1100).pack(anchor="w")
+        ttk.Label(outer, text=f"Folder zdjęć · {self.folder.name}", wraplength=1100).pack(anchor="w")
         ttk.Label(
             outer,
-            text="GPS jest wymagany. Niepełny adres (np. samo miasto i ulica) jest dozwolony. Niepewne dopasowania oznaczono do ręcznej decyzji. Dwuklik pozwala edytować nazwę. Sam podgląd nie zmienia plików.",
+            text="Wybierz zdjęcia do korekty adresu. Dwuklik w proponowaną nazwę pozwala ją edytować.",
             wraplength=1100,
         ).pack(anchor="w", pady=(4, 8))
         columns = ("ok", "original", "confidence", "target", "gps", "reason")
-        self.tree = ttk.Treeview(outer, columns=columns, show="headings", selectmode="extended")
+        table_frame = ttk.Frame(outer)
+        table_frame.pack(fill="both", expand=True)
+        table_frame.columnconfigure(0, weight=1)
+        table_frame.rowconfigure(0, weight=1)
+        self.tree = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="extended", height=5)
         headings = {
             "ok": "Zatwierdź", "original": "Oryginalna nazwa",
             "target": "Proponowana nazwa",
@@ -1113,12 +1121,12 @@ class RenameReviewWindow:
         for col in columns:
             self.tree.heading(col, text=headings[col])
             self.tree.column(col, width=widths[col], minwidth=60, stretch=(col in {"original", "target", "reason"}))
-        yscroll = ttk.Scrollbar(outer, orient="vertical", command=self.tree.yview)
-        xscroll = ttk.Scrollbar(outer, orient="horizontal", command=self.tree.xview)
+        yscroll = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
+        xscroll = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
-        self.tree.pack(fill="both", expand=True, side="top")
-        yscroll.pack(side="right", fill="y")
-        xscroll.pack(fill="x")
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        yscroll.grid(row=0, column=1, sticky="ns")
+        xscroll.grid(row=1, column=0, sticky="ew")
         self.tree.bind("<Double-1>", self._edit_target)
         self.tree.bind("<Button-1>", self._click_checkbox, add="+")
         self.tree.bind("<space>", self._toggle_selected)
@@ -1143,13 +1151,15 @@ class RenameReviewWindow:
         )
 
         # Siedem równych kolumn: każdy przycisk ma identyczną szerokość i wysokość.
-        address_controls = ttk.Frame(outer)
+        address_controls = ttk.Frame(outer, style="Address.TFrame", padding=(9, 6))
         address_controls.pack(fill="x", pady=(6, 2))
-        ttk.Label(address_controls, text="Adres zdjęć", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 8))
+        ttk.Label(address_controls, text="Adres zdjęć", style="Address.TLabel").pack(side="left", padx=(0, 8))
         ttk.Button(address_controls, text="Przypisz adres zaznaczonym…",
-                   style="Centered.TButton", command=self._assign_selected_address).pack(side="left")
+                   style="Centered.TButton", image=self.app.toolbar_icons["photos"], compound="left",
+                   command=self._assign_selected_address).pack(side="left")
         ttk.Button(address_controls, text="Potwierdź adres sesji…",
-                   style="Centered.TButton", command=self._confirm_session).pack(side="left", padx=6)
+                   style="Centered.TButton", image=self.app.toolbar_icons["approve"], compound="left",
+                   command=self._confirm_session).pack(side="left", padx=6)
 
         controls = ttk.Frame(outer)
         controls.pack(fill="x", pady=(5, 0))
@@ -1168,6 +1178,7 @@ class RenameReviewWindow:
         self.rename_btn = add_toolbar_button(
             3, "Zatwierdź i\nzmień nazwy", "approve", self._execute
         )
+        self.rename_btn.configure(style="Primary.TButton")
         self.open_folder_btn = add_toolbar_button(
             4, "Otwórz folder\nzdjęć", "folder", self._open_photo_folder
         )
@@ -1537,24 +1548,47 @@ class GPSRenamerApp:
         self.add_log(f"Dane robocze programu: {DATA_FOLDER}")
         self.root.after(150, self._poll)
 
+    def _configure_interface_style(self):
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        surface, paper, ink = "#F4F4F4", "#FFFFFF", "#212529"
+        line, blue, selected = "#D1D4D7", "#27639B", "#E3EEF9"
+        self.root.configure(background=surface)
+        style.configure(".", font=("Segoe UI", 10), background=surface, foreground=ink)
+        style.configure("TSeparator", background=line)
+        style.configure("TCheckbutton", padding=(0, 3))
+        style.configure("Title.TFrame", background=paper)
+        style.configure("Title.TLabel", background=paper, font=("Segoe UI", 10, "bold"), padding=(0, 4))
+        style.configure("Address.TFrame", background=selected)
+        style.configure("Address.TLabel", background=selected, font=("Segoe UI", 10, "bold"))
+        style.configure("Treeview", background=paper, fieldbackground=paper, foreground=ink, rowheight=32,
+                        bordercolor=line, lightcolor=line, darkcolor=line, relief="flat")
+        style.configure("Treeview.Heading", background=surface, foreground=ink, padding=(7, 5))
+        style.map("Treeview", background=[("selected", selected)], foreground=[("selected", ink)])
+        for name, background, border in (
+            ("Centered.TButton", paper, line), ("Radius.TButton", paper, line),
+            ("RadiusSelected.TButton", selected, blue), ("Primary.TButton", selected, blue),
+        ):
+            style.configure(name, background=background, bordercolor=border, lightcolor=background,
+                            darkcolor=background, padding=(9, 4), anchor="center", relief="solid", borderwidth=1)
+            style.map(name, background=[("disabled", surface), ("pressed", selected), ("active", "#EDF4FA")],
+                      foreground=[("disabled", "#747B82")], bordercolor=[("focus", blue)])
+
     def _build_ui(self):
-        outer = ttk.Frame(self.root, padding=8)
+        self._configure_interface_style()
+        title = ttk.Frame(self.root, style="Title.TFrame", padding=(15, 5))
+        title.pack(fill="x")
+        ttk.Label(title, text="GPS Renamer · Analiza zdjęć", style="Title.TLabel").pack(anchor="w")
+        ttk.Separator(self.root).pack(fill="x")
+        outer = ttk.Frame(self.root, padding=(15, 9))
         outer.pack(fill="both", expand=True)
 
-        # Duży napis programu zastępuje komunikat statusowy.
-        # Nagłówek ma stałą wysokość na dwie linie tekstu, więc zmiana
-        # długości komunikatu nie przesuwa elementów poniżej.
         self.status_var = tk.StringVar(value="Gotowy do rozpoczęcia")
-        header = ttk.Frame(outer, height=48)
-        header.pack(fill="x", pady=(0, 2))
-        header.pack_propagate(False)
+        self.folder_var = tk.StringVar(value=f"Folder zdjęć · {PHOTO_FOLDER.name}")
+        header = ttk.Frame(outer)
+        header.pack(fill="x", pady=(0, 8))
         header.columnconfigure(0, weight=1)
-        header.rowconfigure(0, weight=1)
-        ttk.Label(
-            header, textvariable=self.status_var,
-            font=("Segoe UI", 10, "bold"), wraplength=650,
-            anchor="w", justify="left"
-        ).grid(row=0, column=0, rowspan=2, sticky="nsew", pady=(2, 4))
+        ttk.Label(header, textvariable=self.folder_var).grid(row=0, column=0, sticky="w")
 
         # Ustawienia nazewnictwa i promienia wyszukiwania.
         self.naming_order = tk.StringVar(value="place_date")
@@ -1619,27 +1653,29 @@ class GPSRenamerApp:
         ttk.Label(limits, text="Maks. odstęp czasu (s)").pack(side="left")
         ttk.Entry(limits, width=5, textvariable=self.correlation_seconds).pack(side="left", padx=4)
 
-        self.progress = ttk.Progressbar(outer, mode="determinate", maximum=100)
+        self.progress_panel = ttk.Frame(outer)
+        self.progress = ttk.Progressbar(self.progress_panel, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=(6, 2))
         self.count_var = tk.StringVar(value="0 / 0")
-        ttk.Label(outer, textvariable=self.count_var).pack(anchor="e")
+        ttk.Label(self.progress_panel, textvariable=self.count_var).pack(anchor="e")
 
         # Osobny pasek dla trudnych adresów — pokazuje postęp drugiej fazy.
         self.hard_progress_label = tk.StringVar(value="Trudne adresy: pasek obejmuje wyłącznie trudne lokalizacje")
-        ttk.Label(outer, textvariable=self.hard_progress_label,
+        ttk.Label(self.progress_panel, textvariable=self.hard_progress_label,
                   font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
-        self.hard_progress = ttk.Progressbar(outer, mode="determinate", maximum=1, value=0)
+        self.hard_progress = ttk.Progressbar(self.progress_panel, mode="determinate", maximum=1, value=0)
         self.hard_progress.pack(fill="x", pady=(2, 2))
 
         self.current_file_var = tk.StringVar(value="Aktualna nazwa → oczekiwanie na rozpoczęcie")
-        ttk.Label(outer, textvariable=self.current_file_var, font=("Segoe UI", 9),
+        ttk.Label(self.progress_panel, textvariable=self.current_file_var, font=("Segoe UI", 9),
                   anchor="w", wraplength=850).pack(fill="x", pady=(4, 0))
         self.final_name_var = tk.StringVar(value="Proponowana nazwa końcowa → zostanie wyliczona po analizie")
-        ttk.Label(outer, textvariable=self.final_name_var, font=("Segoe UI", 9),
+        ttk.Label(self.progress_panel, textvariable=self.final_name_var, font=("Segoe UI", 9),
                   anchor="w", wraplength=850).pack(fill="x", pady=(1, 4))
 
         # Pasek narzędzi: dwie grupy zapewniające stałą kolejność przycisków.
-        toolbar = ttk.Frame(outer)
+        self.toolbar = ttk.Frame(outer)
+        toolbar = self.toolbar
         toolbar.pack(fill="x", pady=(6, 7), expand=False)
         toolbar_left = ttk.Frame(toolbar)
         toolbar_left.pack(side="left", anchor="w")
@@ -1740,36 +1776,18 @@ class GPSRenamerApp:
             "document": make_toolbar_icon("document", "#347DB8"),
         }
 
-        centered_button_style = ttk.Style()
-        centered_button_style.configure("Centered.TButton", anchor="center", justify="center", padding=(6, 3))
-        centered_button_style.configure("Radius.TButton", anchor="center", justify="center", padding=(6, 3))
-        centered_button_style.configure(
-            "RadiusSelected.TButton", anchor="center", justify="center",
-            foreground="#176B45", padding=(6, 3)
-        )
-        button_style = {"padding": (6, 3), "width": 15, "style": "Centered.TButton"}
-
-        # Zielona, delikatna ramka. Szerokość odpowiada dwóm prawym przyciskom
-        # dolnego paska razem; wysokość pozostaje taka sama jak ich wysokość.
-        select_border = tk.Frame(header, background="#168A50", padx=1, pady=1)
-        select_border.grid(row=0, column=1, rowspan=2, sticky="e", padx=(12, 0), pady=(0, 2))
+        button_style = {"width": 15, "style": "Centered.TButton"}
         self.select_photos_btn = ttk.Button(
-            select_border,
-            text="Wybierz zdjęcia",
-            image=self.toolbar_icons["photos"],
-            compound="left",
-            command=self.choose_photos,
-            width=32,
-            padding=(6, 3),
-            style="Centered.TButton"
+            header, text="Wybierz zdjęcia", image=self.toolbar_icons["photos"], compound="left",
+            command=self.choose_photos, style="Centered.TButton",
         )
-        self.select_photos_btn.pack(fill="both", expand=True)
+        self.select_photos_btn.grid(row=0, column=1, sticky="e", padx=(12, 0))
 
         self.place_date_btn.configure(image=self.naming_icons["document"], compound="left")
         self.date_place_btn.configure(image=self.naming_icons["document"], compound="left")
 
         self.start_btn = ttk.Button(toolbar_left, text="Start", image=self.toolbar_icons["start"],
-                                    compound="left", command=self.start, **button_style)
+                                    compound="left", command=self.start, width=15, style="Primary.TButton")
         self.start_btn.pack(side="left", padx=3)
 
         self.pause_btn = ttk.Button(toolbar_left, text="Wstrzymaj", image=self.toolbar_icons["pause"],
@@ -1842,8 +1860,12 @@ class GPSRenamerApp:
 
         log_frame = ttk.LabelFrame(content, text="Komunikaty programu", padding=6)
         log_frame.pack(side="left", fill="both", expand=True)
-        self.log = tk.Text(log_frame, width=38, height=16, wrap="word", state="disabled", font=("Consolas", 9))
-        scroll = ttk.Scrollbar(log_frame, command=self.log.yview)
+        ttk.Label(log_frame, textvariable=self.status_var, wraplength=500).pack(fill="x", pady=(0, 5))
+        log_body = ttk.Frame(log_frame)
+        log_body.pack(fill="both", expand=True)
+        self.log = tk.Text(log_body, width=38, height=8, wrap="word", state="disabled",
+                           font=("Segoe UI", 9), relief="flat", background="#FFFFFF", foreground="#212529")
+        scroll = ttk.Scrollbar(log_body, command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
         self.log.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
@@ -1872,10 +1894,10 @@ class GPSRenamerApp:
     def _refresh_naming_buttons(self):
         selected = self.naming_order.get()
         self.place_date_btn.configure(
-            text=("✓  Najpierw miejsce" if selected == "place_date" else "Najpierw miejsce")
+            text="Najpierw miejsce", style="Primary.TButton" if selected == "place_date" else "Centered.TButton"
         )
         self.date_place_btn.configure(
-            text=("✓  Najpierw data" if selected == "date_place" else "Najpierw data")
+            text="Najpierw data", style="Primary.TButton" if selected == "date_place" else "Centered.TButton"
         )
 
         self.naming_example.set("Przykład: " + ("Flisa 13 – 2026-08-21 – 001.jpg"
@@ -1994,6 +2016,7 @@ class GPSRenamerApp:
         _configure_photo_paths(selected)
         _save_last_photo_folder(PHOTO_FOLDER)
         self.active_photo_folder = PHOTO_FOLDER.resolve()
+        self.folder_var.set(f"Folder zdjęć · {PHOTO_FOLDER.name}")
 
     def choose_folder(self):
         selected = filedialog.askdirectory(
@@ -2005,6 +2028,7 @@ class GPSRenamerApp:
         _configure_photo_paths(selected)
         _save_last_photo_folder(PHOTO_FOLDER)
         self.active_photo_folder = PHOTO_FOLDER.resolve()
+        self.folder_var.set(f"Folder zdjęć · {PHOTO_FOLDER.name}")
         self.selected_photo_paths = None
         self.status_var.set(f"Wybrany folder: {PHOTO_FOLDER}")
         self.add_log(f"Wybrano folder zdjęć: {PHOTO_FOLDER}")
@@ -2056,6 +2080,7 @@ class GPSRenamerApp:
         self.correlation_context = None
         self._active_place_fallback = bool(self.place_fallback.get())
         self.running = True
+        self.progress_panel.pack(before=self.toolbar, fill="x", pady=(4, 0))
         self._active_naming_order = self.naming_order.get()
         self._active_search_radius = int(self.search_radius_var.get())
         self._active_online_lookup = bool(self.online_lookup_var.get())
@@ -2496,6 +2521,7 @@ class GPSRenamerApp:
 
     def _set_idle(self, message):
         self.running = False
+        self.progress_panel.pack_forget()
         self.status_var.set(message)
         self.start_btn.configure(state="normal", text="Szukaj ponownie" if self.correlation_context else "Start")
         self.pause_btn.configure(state="disabled", text="Ⅱ  Wstrzymaj")
