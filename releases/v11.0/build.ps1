@@ -1,12 +1,17 @@
 param(
     [Parameter(Mandatory)][string]$InputDirectory,
     [string]$Python = 'python',
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
+    [switch]$SystemMicrosoftRuntime
 )
 $ErrorActionPreference = 'Stop'
 $inputs = (Resolve-Path -LiteralPath $InputDirectory).Path
 $Python = (Get-Command $Python -CommandType Application).Source
-$seed = (Resolve-Path -LiteralPath (Join-Path $inputs 'prg-wm.sqlite')).Path
+$seed = Join-Path $inputs 'prg-wm.sqlite'
+$seedArgs = @()
+if (Test-Path -LiteralPath $seed -PathType Leaf) {
+    $seedArgs = @('--add-data', "$($seed):.")
+}
 $boundaries = (Resolve-Path -LiteralPath (Join-Path $inputs 'prg-boundaries.json.gz')).Path
 $helpFile = Join-Path $PSScriptRoot 'docs\POMOC.md'
 $notices = (Resolve-Path -LiteralPath (Join-Path $inputs 'Licencje')).Path
@@ -26,11 +31,16 @@ $scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $output '.build
 $name = 'GPS_Renamer_11.0'
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
     --specpath $scratch --workpath $scratch --distpath $output @iconArgs `
-    --add-data "$($seed):." --add-data "$($boundaries):." --add-data "$($helpFile):docs" `
+    @seedArgs --add-data "$($boundaries):." --add-data "$($helpFile):docs" `
     (Join-Path $PSScriptRoot 'GPS_Renamer_v11_0.py')
 if ($LASTEXITCODE) { throw 'PyInstaller failed.' }
 
 $app = Join-Path $output $name
+if ($SystemMicrosoftRuntime) {
+    Get-ChildItem -LiteralPath (Join-Path $app '_internal') -File -Recurse |
+        Where-Object Name -Match '^(?:api-ms-win-.*|ucrtbase|msvcp140(?:[_-].*)?|vcruntime140(?:_.*)?|opengl32sw)\.dll$' |
+        Remove-Item
+}
 Copy-Item -LiteralPath $notices -Destination (Join-Path $app 'Licencje') -Recurse
 $payload = Join-Path $scratch 'installer-payload.zip'
 Push-Location $app

@@ -20,6 +20,8 @@ Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zac
 
 ## Pobieranie
 
+Instalator Windows x64 i plik z sumami SHA-256 są dostępne w [wydaniu GPS Renamera 11.0](https://github.com/webpodatki/gps-renamer/releases/tag/v11.0). Do uruchomienia gotowego programu nie trzeba instalować Pythona.
+
 Źródła wersji 11.0 znajdują się w [`releases/v11.0`](releases/v11.0). Archiwalne wydania z gotowym EXE są dostępne w sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases).
 
 ## Bezpieczeństwo

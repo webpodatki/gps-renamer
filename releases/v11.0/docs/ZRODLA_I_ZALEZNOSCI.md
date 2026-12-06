@@ -1,5 +1,7 @@
 # Źródła i zależności
 
+Publiczny instalator Windows zawiera granice 16 województw z kolekcji `GranicaWojewodztwa` pobrane 6 grudnia 2026 r. Wersje obiektów w odpowiedzi GUGiK pochodzą z okresu 1 października – 4 grudnia 2026 r. Geometrie przepisano do JSON według kodów TERYT oraz skompresowano gzip. Punkty adresowe program pobiera do lokalnych baz według potrzeb. Poniższe wpisy o historycznym instalatorze dokumentują starsze pliki wejściowe. [Źródło granic](https://ogcapi.geoportal.gov.pl/res/ims/maps/PRG/apiFeatures/collections/GranicaWojewodztwa/items?f=json&limit=16)
+
 ## Państwowy Rejestr Granic
 
 Dostawca to **Główny Urząd Geodezji i Kartografii (GUGiK)**. PRG jest udostępniany nieodpłatnie. Przy braku odrębnych warunków GUGiK wymaga informacji o źródle, czasie wytworzenia i pozyskania oraz o przetworzeniu danych. W odpowiednich przypadkach podaje się także znanego twórcę. [PRG w Geoportalu](https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/) · [Warunki GUGiK](https://www.gov.pl/web/gugik/ponowne-wykorzystanie-informacji-sektora-publicznego).

@@ -12,12 +12,14 @@ py -3.14 -m venv .venv
 
 Wyniki znajdziesz w `dist\GPS_Renamer_11.0\` i `dist\GPS_Renamer_11.0_Setup.exe`. Do uruchomienia aplikacji przenośnej potrzebny jest cały katalog, łącznie z `_internal`. Skrypt wypisuje SHA-256 nowego instalatora. Zmienione ścieżki kompilacji, metadane PE i zawartość ZIP mogą dać inną sumę niż w historycznym EXE.
 
+Opcja `-SystemMicrosoftRuntime` buduje instalator korzystający z zainstalowanych bibliotek Microsoft Visual C++ x64. Jeśli ich brakuje, pobierz aktualny bezpłatny pakiet x64 od Microsoftu. W tym trybie do dystrybucji służy instalator, który przygotowuje zależność PROJ podczas instalacji. [Pakiet Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
 ## Dane wejściowe
 
 | Plik lub katalog | Przeznaczenie |
 | --- | --- |
 | `prg-boundaries.json.gz` | Granice 16 województw, zawarte w oryginalnym archiwum kodu. |
-| `prg-wm.sqlite` | Startowa baza punktów adresowych woj. warmińsko-mazurskiego, zawarta w historycznym instalatorze. Dla nowego zrzutu użyj `prg_regions.import_package(archive, target)` na paczce GUGiK dla kodu 28 i wpisz metadane faktycznie użytych danych. |
+| `prg-wm.sqlite` | Opcjonalna startowa baza punktów adresowych woj. warmińsko-mazurskiego, zawarta w historycznym instalatorze. Bez niej program korzysta z pobieranych regionalnych baz PRG. Dla nowego zrzutu użyj `prg_regions.import_package(archive, target)` na paczce GUGiK dla kodu 28 i wpisz metadane faktycznie użytych danych. |
 | `Licencje\` | Informacje o pochodzeniu danych oraz teksty licencji i wymagane informacje dla dystrybuowanych bibliotek. Wersja historyczna zawiera podstawowe pliki Qt i pyproj. Uzupełnij materiały zgodnie z [wykazem](ZRODLA_I_ZALEZNOSCI.md) przed redystrybucją. |
 | `v10-icon.ico` | Opcjonalna ikona z wcześniejszych materiałów kompilacji. Przy jej braku narzędzia stosują ikony domyślne. |
 

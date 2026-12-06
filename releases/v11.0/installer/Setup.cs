@@ -212,6 +212,7 @@ internal static class Setup
             using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("GPSRenamer.Uninstall.exe"))
             using (Stream file = new FileStream(Path.Combine(temporary, UninstallExe), FileMode.CreateNew)) source.CopyTo(file);
             installed.Add(UninstallExe);
+            PrepareMicrosoftRuntime(temporary, installed);
             File.WriteAllLines(Path.Combine(temporary, "installed-files.txt"), installed);
             if (!File.Exists(Path.Combine(temporary, AppExe))) throw new InvalidDataException("Brak aplikacji EXE w pakiecie.");
             if (Directory.Exists(target)) {
@@ -234,6 +235,21 @@ internal static class Setup
             }
         } finally {
             if (Directory.Exists(temporary)) Directory.Delete(temporary, true);
+        }
+    }
+
+    private static void PrepareMicrosoftRuntime(string target, System.Collections.Generic.List<string> installed)
+    {
+        string runtime = Path.Combine(Environment.SystemDirectory, "msvcp140.dll");
+        const string projRuntime = "msvcp140-7c26614e1d733892c2deac7e245ce115.dll";
+        string[] dependencies = { "_internal/" + projRuntime, "_internal/pyproj.libs/" + projRuntime };
+        foreach (string relative in dependencies) {
+            string folder = Path.GetDirectoryName(Path.Combine(target, relative));
+            if (!Directory.Exists(folder) || File.Exists(Path.Combine(target, relative))) continue;
+            if (!File.Exists(runtime) || !File.Exists(Path.Combine(Environment.SystemDirectory, "vcruntime140_1.dll")))
+                throw new IOException("Zainstaluj bezpłatny Microsoft Visual C++ Redistributable x64 z microsoft.com i uruchom instalator ponownie.");
+            File.Copy(runtime, Path.Combine(target, relative));
+            installed.Add(relative);
         }
     }
 

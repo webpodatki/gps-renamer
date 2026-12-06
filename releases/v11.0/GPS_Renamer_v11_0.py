@@ -175,8 +175,6 @@ def _configure_photo_paths(folder):
 
 import shutil
 
-NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
-OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "GPS_Renamer/11.0" + (f" ({EMAIL})" if EMAIL else "")
 NOMINATIM_DELAY = 1.1
 SERVICE_FAILURE_LIMIT = 3
@@ -370,13 +368,28 @@ def address_parts(address):
     return (str(city), str(street), str(number))
 
 
+def service_endpoint(value):
+    if not isinstance(value, str) or any(char.isspace() for char in value):
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        host = (parsed.hostname or "").rstrip(".")
+        _ = parsed.port
+    except ValueError:
+        return ""
+    if (parsed.scheme != "https" or not host or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or host in {"nominatim.openstreetmap.org", "overpass-api.de"}):
+        return ""
+    return value
+
+
 def complete(parts):
     return len(parts) >= 3 and bool(str(parts[0]).strip() and str(parts[2]).strip())
 
 
-def reverse_lookup(lat, lon, radius_m=OVERPASS_RADIUS_M):
+def reverse_lookup(lat, lon, radius_m=OVERPASS_RADIUS_M, *, endpoint):
     params = urllib.parse.urlencode({"lat": lat, "lon": lon, "format": "jsonv2", "zoom": 18, "addressdetails": 1})
-    obj = http_json(NOMINATIM_URL + "?" + params)
+    obj = http_json(endpoint + "?" + params)
     address = obj.get("address") or {}
     place = next((str(address[key]).strip() for key in ("city", "town", "village", "hamlet", "isolated_dwelling", "municipality", "city_district", "county")
                   if address.get(key) and str(address[key]).strip()), "")
@@ -425,13 +438,13 @@ def prg_candidates(database, lat, lon, radius_m=PRG_CANDIDATE_RADIUS):
             in sorted(nearest.items(), key=lambda item: (item[1], item[0]))]
 
 
-def overpass_candidates(lat, lon, radius_m=None):
+def overpass_candidates(lat, lon, radius_m=None, *, endpoint):
     radius_m = int(radius_m or OVERPASS_RADIUS_M)
     if radius_m not in SEARCH_RADIUS_OPTIONS:
         raise ValueError("Nieobsługiwany promień wyszukiwania.")
     q = f"""[out:json][timeout:8];(node(around:{radius_m},{lat},{lon})["addr:housenumber"];way(around:{radius_m},{lat},{lon})["addr:housenumber"];relation(around:{radius_m},{lat},{lon})["addr:housenumber"];);out center;"""
     data = urllib.parse.urlencode({"data": q}).encode()
-    obj = http_json(OVERPASS_ENDPOINT, data=data)
+    obj = http_json(endpoint, data=data)
     if obj.get("remark") or not isinstance(obj.get("elements"), list):
         raise ValueError(obj.get("remark") or "Niepełna odpowiedź Overpass")
     candidates = []
@@ -1235,6 +1248,13 @@ class GPSRenamerApp:
         self.cancel_event = threading.Event()
         self.network_wait = NetworkWait()
         self.running = False
+        online_settings = load_json(USER_SETTINGS_FILE, {})
+        if not isinstance(online_settings, dict):
+            online_settings = {}
+        self.online_endpoints = {
+            service: service_endpoint(online_settings.get(f"{service.lower()}_endpoint", ""))
+            for service in ("Nominatim", "Overpass")
+        }
         self._next_nominatim_at = 0.0
         self._online_retry_at = {}
         self._online_failures = collections.Counter()
@@ -1406,6 +1426,7 @@ class GPSRenamerApp:
         self.report_btn = button(footer, "Utwórz raport", self.generate_client_report, enabled=False)
         self.report_btn.setIcon(self.root.style().standardIcon(style.SP_FileDialogDetailedView))
         button(footer, "Pomoc", self.show_help)
+        button(footer, "Ustawienia online", self.configure_online_services)
         help_shortcut = QShortcut(QKeySequence("F1"), self.root)
         help_shortcut.activated.connect(self.show_help)
         footer.addStretch()
@@ -1474,8 +1495,33 @@ class GPSRenamerApp:
         self.status_var.set("Cache wyczyszczony." if not failures else "Cache wyczyszczony częściowo.")
 
     def _on_online_clicked(self, checked):
+        if checked and not any(self.online_endpoints.values()):
+            self.configure_online_services()
+            checked = any(self.online_endpoints.values())
         self.online_lookup_var.set(checked)
         self._confirm_online_lookup()
+
+    def configure_online_services(self):
+        endpoints = {}
+        for service, example in (("Nominatim", "/reverse"), ("Overpass", "/api/interpreter")):
+            address, accepted = QInputDialog.getText(
+                self.root, "Ustawienia online",
+                f"Adres HTTPS usługi {service} ({example}). Puste pole wyłącza usługę.",
+                text=self.online_endpoints[service],
+            )
+            if not accepted:
+                return
+            address = address.strip()
+            if address and not service_endpoint(address):
+                QMessageBox.warning(self.root, "Ustawienia online",
+                                    "Podaj adres HTTPS własnej usługi lub dostawcy, który zezwala na takie użycie.")
+                return
+            endpoints[service] = address
+        self.online_endpoints = endpoints
+        self.online_lookup_var.set(False)
+        for service, address in endpoints.items():
+            _save_user_setting(f"{service.lower()}_endpoint", address)
+        self.add_log("Zapisano ustawienia usług online. Włącz geokodowanie online, aby z nich skorzystać.")
 
     def _set_status_tone(self, tone):
         self.status_panel.setProperty("statusTone", tone)
@@ -1516,10 +1562,11 @@ class GPSRenamerApp:
         if not self.online_lookup_var.get():
             self.add_log("Geokodowanie online wyłączone — współrzędne GPS nie będą wysyłane.")
             return
+        hosts = ", ".join(urllib.parse.urlsplit(url).netloc for url in self.online_endpoints.values() if url)
         accepted = QMessageBox.question(
             self.root, "Geokodowanie online — przekazywanie lokalizacji",
             "Po włączeniu tej opcji program będzie wysyłał współrzędne GPS zdjęć "
-            "do usług Nominatim i Overpass w celu ustalenia adresów. "
+            f"do skonfigurowanych usług ({hosts}) w celu ustalenia adresów. "
             "Usługi te są zewnętrzne i podlegają własnym zasadom prywatności. "
             "Pliki zdjęć nie są wysyłane. Czy włączyć geokodowanie online?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1717,6 +1764,7 @@ class GPSRenamerApp:
         self._active_include_camera = self.include_camera.get()
         self._active_search_radius = int(self.search_radius_var.get())
         self._active_online_lookup = bool(self.online_lookup_var.get())
+        self._active_online_endpoints = dict(self.online_endpoints)
         set_button(self.approve_btn, enabled=False)
         self.cancel_event = threading.Event()
         self.pause_event.set()
@@ -2060,7 +2108,7 @@ class GPSRenamerApp:
                                       or reason in {"Ulica bez potwierdzonego zasięgu konkurencji",
                                                     "Niepełny zasięg sprawdzenia numeru",
                                                     "Tylko PRG — brak potwierdzonego pokrycia obszaru"}))
-                    if needs_osm:
+                    if needs_osm and self._active_online_endpoints["Overpass"]:
                         if time.monotonic() < self._online_retry_at.get("Overpass", 0):
                             skipped = "Przerwa Overpass"
                         elif time.monotonic() >= deadline:
@@ -2070,7 +2118,9 @@ class GPSRenamerApp:
                             attempts_by_service["Overpass"] += 1
                             try:
                                 candidates = online_request("Overpass",
-                                    lambda point=gps: overpass_candidates(*point, radius_m=overpass_radius), deadline)
+                                    lambda point=gps, endpoint=self._active_online_endpoints["Overpass"]:
+                                        overpass_candidates(*point, radius_m=overpass_radius, endpoint=endpoint),
+                                    deadline)
                                 sources["overpass"] = record(candidates, overpass_radius, covered=True)
                             except WaitCancelled:
                                 break
@@ -2089,7 +2139,7 @@ class GPSRenamerApp:
                                   and (any(not item["city"] for item in osm_candidates)
                                        or (self._active_place_fallback and not previous["candidates"]
                                            and not osm_candidates)))
-                    if needs_hint:
+                    if needs_hint and self._active_online_endpoints["Nominatim"]:
                         if time.monotonic() < self._online_retry_at.get("Nominatim", 0):
                             skipped = skipped or "Przerwa Nominatim"
                         elif time.monotonic() >= deadline:
@@ -2102,7 +2152,9 @@ class GPSRenamerApp:
                                 attempts_by_service["Nominatim"] += 1
                                 try:
                                     value = online_request("Nominatim",
-                                        lambda point=gps: reverse_lookup(*point, radius_m=200), deadline)
+                                        lambda point=gps, endpoint=self._active_online_endpoints["Nominatim"]:
+                                            reverse_lookup(*point, radius_m=200, endpoint=endpoint),
+                                        deadline)
                                     parts = value.get("parts", ())
                                     hints = []
                                     if complete(parts):
