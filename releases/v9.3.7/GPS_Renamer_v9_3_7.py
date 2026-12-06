@@ -155,8 +155,8 @@ OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.ku
 USER_AGENT = f"GPS_Renamer/9.3.7 ({EMAIL})"
 NOMINATIM_DELAY = 1.1  # zgodnie z ograniczeniami publicznego Nominatim
 HTTP_TIMEOUT = 10
-OVERPASS_RADIUS_M = 50  # domyślny promień wyszukiwania
-SEARCH_RADIUS_OPTIONS = (20, 50, 100, 200)
+OVERPASS_RADIUS_M = 15  # domyślny promień wyszukiwania
+SEARCH_RADIUS_OPTIONS = (15, 30, 50, 100, 200)
 
 
 def log_error(message):
@@ -317,9 +317,12 @@ def complete(parts):
     return len(parts) >= 3 and all(str(x).strip() for x in parts[:3])
 
 
-def reverse_lookup(lat, lon, radius_m=50):
+def reverse_lookup(lat, lon, radius_m=OVERPASS_RADIUS_M):
     params = urllib.parse.urlencode({"lat": lat, "lon": lon, "format": "jsonv2", "zoom": 18, "addressdetails": 1})
     obj = http_json(NOMINATIM_URL + "?" + params)
+    address = obj.get("address") or {}
+    place = next((str(address[key]).strip() for key in ("city", "town", "village", "hamlet", "isolated_dwelling")
+                  if address.get(key) and str(address[key]).strip()), "")
     try:
         distance = haversine(lat, lon, float(obj.get("lat")), float(obj.get("lon")))
     except (TypeError, ValueError):
@@ -328,11 +331,11 @@ def reverse_lookup(lat, lon, radius_m=50):
         parts = ("", "", "")
         return {"parts": parts, "source": "Nominatim — wynik poza promieniem",
                 "confidence": "BRAK", "status": "POZA_PROMIENIEM",
-                "distance_m": round(distance, 1), "candidates": []}
-    parts = address_parts(obj.get("address", {}))
+                "distance_m": round(distance, 1), "candidates": [], "place_name": place}
+    parts = address_parts(address)
     return {"parts": parts, "source": "Nominatim", "confidence": "WYSOKA" if complete(parts) else "DO_SPRAWDZENIA",
             "status": "ADRES_KOMPLETNY" if complete(parts) else "NIEPEŁNY_WYNIK",
-            "distance_m": round(distance, 1) if distance is not None else "", "candidates": []}
+            "distance_m": round(distance, 1) if distance is not None else "", "candidates": [], "place_name": place}
 
 
 def haversine(lat1, lon1, lat2, lon2):
@@ -1098,18 +1101,18 @@ class RenameReviewWindow:
             text="GPS jest wymagany. Niepełny adres (np. samo miasto i ulica) jest dozwolony. Niepewne dopasowania oznaczono do ręcznej decyzji. Dwuklik pozwala edytować nazwę. Sam podgląd nie zmienia plików.",
             wraplength=1100,
         ).pack(anchor="w", pady=(4, 8))
-        columns = ("ok", "original", "target", "confidence", "gps", "reason")
+        columns = ("ok", "original", "confidence", "target", "gps", "reason")
         self.tree = ttk.Treeview(outer, columns=columns, show="headings", selectmode="extended")
         headings = {
             "ok": "Zatwierdź", "original": "Oryginalna nazwa",
-            "target": "Proponowana nazwa (dwuklik — edycja)",
-            "confidence": "Pewność", "gps": "Kandydaci GPS / doprecyzowanie",
-            "reason": "Uwagi / blokada",
+            "target": "Proponowana nazwa",
+            "confidence": "Pewność", "gps": "Kandydaci",
+            "reason": "Uwagi",
         }
-        widths = {"ok": 75, "original": 225, "target": 330, "confidence": 95, "gps": 260, "reason": 300}
+        widths = {"ok": 76, "original": 190, "target": 325, "confidence": 92, "gps": 110, "reason": 200}
         for col in columns:
             self.tree.heading(col, text=headings[col])
-            self.tree.column(col, width=widths[col], minwidth=60, stretch=(col in {"target", "reason"}))
+            self.tree.column(col, width=widths[col], minwidth=60, stretch=(col in {"original", "target", "reason"}))
         yscroll = ttk.Scrollbar(outer, orient="vertical", command=self.tree.yview)
         xscroll = ttk.Scrollbar(outer, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
@@ -1140,56 +1143,30 @@ class RenameReviewWindow:
         )
 
         # Siedem równych kolumn: każdy przycisk ma identyczną szerokość i wysokość.
-        # Tkinter tk.Button zapewnia ten sam wygląd niezależnie od motywu ttk w Windows.
+        address_controls = ttk.Frame(outer)
+        address_controls.pack(fill="x", pady=(6, 2))
+        ttk.Label(address_controls, text="Adres zdjęć", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 8))
+        ttk.Button(address_controls, text="Przypisz adres zaznaczonym…",
+                   style="Centered.TButton", command=self._assign_selected_address).pack(side="left")
+        ttk.Button(address_controls, text="Potwierdź adres sesji…",
+                   style="Centered.TButton", command=self._confirm_session).pack(side="left", padx=6)
+
         controls = ttk.Frame(outer)
-        controls.pack(fill="x", pady=(8, 0))
+        controls.pack(fill="x", pady=(5, 0))
         for column in range(7):
             controls.grid_columnconfigure(column, weight=1, uniform="review_toolbar_buttons")
-        controls.grid_rowconfigure(0, weight=1, minsize=54)
 
-        review_button_padx = 3
-        toolbar_button_style = {
-            "width": 18,
-            "height": 2,
-            "relief": "raised",
-            "bd": 1,
-            "bg": "#F4F4F4",
-            "fg": "#202020",
-            "activebackground": "#E7E7E7",
-            "activeforeground": "#202020",
-            "disabledforeground": "#888888",
-            "padx": 5,
-            "pady": 4,
-            "font": ("Segoe UI", 9),
-            "cursor": "hand2",
-            "anchor": "center",
-            "justify": "center",
-            # Taka sama grubość obramowania dla wszystkich przycisków.
-            "highlightthickness": 2,
-            "highlightbackground": "#C8C8C8",
-            "highlightcolor": "#C8C8C8",
-        }
-
-        def add_toolbar_button(column, text, icon_name, command, *, approve=False):
-            style = dict(toolbar_button_style)
-            if approve:
-                style.update({
-                    "highlightbackground": "#00A651",
-                    "highlightcolor": "#00A651",
-                })
-            button = tk.Button(
-                controls, text=text,
-                image=self.app.toolbar_icons[icon_name], compound="left",
-                command=command, **style
-            )
-            button.grid(row=0, column=column, sticky="nsew", padx=review_button_padx)
+        def add_toolbar_button(column, text, icon_name, command):
+            button = ttk.Button(controls, text=text, style="Centered.TButton",
+                                image=self.app.toolbar_icons[icon_name], compound="left", command=command)
+            button.grid(row=0, column=column, sticky="ew", padx=2)
             return button
 
         add_toolbar_button(0, "Zaznacz\nbezpieczne", "approve", self._select_safe)
         add_toolbar_button(1, "Odznacz\nwszystko", "deselect", self._deselect_all)
         add_toolbar_button(2, "Odśwież\nkontrolę", "refresh", self._refresh)
         self.rename_btn = add_toolbar_button(
-            3, "Zatwierdź i\nzmień nazwy", "approve", self._execute, approve=True
+            3, "Zatwierdź i\nzmień nazwy", "approve", self._execute
         )
         self.open_folder_btn = add_toolbar_button(
             4, "Otwórz folder\nzdjęć", "folder", self._open_photo_folder
@@ -1200,11 +1177,6 @@ class RenameReviewWindow:
         )
         self.open_report_btn.configure(state="disabled")
         add_toolbar_button(6, "Cofnij ostatnią\nzmianę", "undo", self._undo)
-        address_controls = ttk.Frame(outer)
-        address_controls.pack(fill="x", pady=4)
-        ttk.Button(address_controls, text="Potwierdź adres sesji…", command=self._confirm_session).pack(side="left")
-        ttk.Button(address_controls, text="Przypisz adres zaznaczonym…",
-                   command=self._assign_selected_address).pack(side="left", padx=6)
         self._refresh()
 
     def _address_context(self):
@@ -1298,8 +1270,8 @@ class RenameReviewWindow:
         for index, row in enumerate(self.rows):
             self.tree.insert("", "end", iid=str(index), values=(
                 "☑" if row["_approved"] else "☐",
-                row["_original"], row["_target"], row["_confidence"],
-                row.get("_candidates", "") or ("GPS obecny" if row.get("_has_gps") else "Brak GPS"),
+                row["_original"], "Sprawdź" if row.get("Weryfikacja korelacji") else row["_confidence"], row["_target"],
+                (f"{len(row['_candidates'].split(' | '))} kand." if row.get("_candidates") else "—"),
                 row["_reason"]
             ))
             # Domyślnie zaznaczamy do wykonania tylko pozycje z GPS i wysoką pewnością.
@@ -1346,15 +1318,21 @@ class RenameReviewWindow:
     def _update_item(self, iid, row):
         self.tree.item(iid, values=(
             "☑" if row["_approved"] else "☐",
-            row["_original"], row["_target"], row["_confidence"],
-            row.get("_candidates", "") or ("GPS obecny" if row.get("_has_gps") else "Brak GPS"),
+            row["_original"], "Sprawdź" if row.get("Weryfikacja korelacji") else row["_confidence"], row["_target"],
+            (f"{len(row['_candidates'].split(' | '))} kand." if row.get("_candidates") else "—"),
             row["_reason"]
         ))
 
     def _edit_target(self, event):
         iid = self.tree.identify_row(event.y)
         col = self.tree.identify_column(event.x)
-        if not iid or col != "#3":
+        if iid and col == "#5":
+            row = self._row_for_iid(iid)
+            if row and row.get("_candidates"):
+                messagebox.showinfo("Kandydaci adresowi", row["_candidates"].replace(" | ", "\n"),
+                                    parent=self.window)
+            return
+        if not iid or col != "#4":
             return
         row = self._row_for_iid(iid)
         if not row:
@@ -1540,13 +1518,14 @@ class GPSRenamerApp:
         self.root.iconphoto(True, self._window_icon)
         self.root.title("GPS Renamer v9.3.7 — analiza adresów i aparatów")
         self.root.geometry("930x680")
-        self.root.minsize(880, 560)
+        self.root.minsize(900, 600)
         self.events = queue.Queue()
         self.worker = None
         self.pause_event = threading.Event()
         self.pause_event.set()
         self.cancel_event = threading.Event()
         self.running = False
+        self.correlation_context = None
         self.total = 0
         self.done = 0
         self.selected_photo_paths = None
@@ -1579,7 +1558,10 @@ class GPSRenamerApp:
 
         # Ustawienia nazewnictwa i promienia wyszukiwania.
         self.naming_order = tk.StringVar(value="place_date")
-        self.search_radius_var = tk.StringVar(value="50")
+        self.search_radius_var = tk.StringVar(value=str(OVERPASS_RADIUS_M))
+        self.place_fallback = tk.BooleanVar(value=True)
+        self.naming_example = tk.StringVar()
+        self.network_note = tk.StringVar(value="Offline · zapisane lokalnie adresy")
         # Geokodowanie online jest domyślnie wyłączone. Użytkownik może je
         # świadomie włączyć; bez zgody analiza korzysta wyłącznie z lokalnego cache.
         self.online_lookup_var = tk.BooleanVar(value=False)
@@ -1588,90 +1570,54 @@ class GPSRenamerApp:
         self.correlation_seconds = tk.StringVar(value="120")
 
         naming_controls = ttk.Frame(outer)
-        naming_controls.pack(fill="x", pady=(3, 3))
-        # Jedna wspólna siatka czterech równych kolumn dla obu rzędów.
-        # Górne przyciski zajmują po dwie kolumny, dolne po jednej.
-        for col in range(4):
-            naming_controls.columnconfigure(col, weight=1, uniform="naming_radius_grid")
-
-        naming_border_color = "#C9DDF0"  # bardzo jasny błękit
-        place_date_border = tk.Frame(
-            naming_controls, background=naming_border_color, padx=1, pady=1
-        )
-        place_date_border.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(0, 3))
-        self.place_date_btn = ttk.Button(
-            place_date_border, text="Miejsce + data",
-            command=lambda: self.set_naming_order("place_date"),
-            compound="left", padding=(5, 5), style="NamingGrid.TButton"
-        )
-        self.place_date_btn.pack(fill="both", expand=True)
-
-        date_place_border = tk.Frame(
-            naming_controls, background=naming_border_color, padx=1, pady=1
-        )
-        date_place_border.grid(row=0, column=2, columnspan=2, sticky="ew", padx=(3, 0))
-        self.date_place_btn = ttk.Button(
-            date_place_border, text="Data + miejsce",
-            command=lambda: self.set_naming_order("date_place"),
-            compound="left", padding=(5, 5), style="NamingGrid.TButton"
-        )
-        self.date_place_btn.pack(fill="both", expand=True)
-
-        radius_title = ttk.Label(
-            naming_controls, text="Promień wyszukiwania",
-            font=("Segoe UI", 9, "bold"), anchor="w"
-        )
-        radius_title.grid(row=1, column=0, columnspan=4, sticky="w", pady=(7, 2))
-
-        for col in range(4):
-            naming_controls.columnconfigure(col, weight=1, uniform="naming_radius_grid")
-
-        self.radius_buttons = {}
-        radius_border_colors = {
-            20: "#C9E3D2",    # pastelowa zieleń
-            50: "#E8E2B8",    # pastelowa żółć
-            100: "#EED5BC",   # pastelowy pomarańcz
-            200: "#EBCACA",   # pastelowa czerwień
-        }
-        for col, radius in enumerate(SEARCH_RADIUS_OPTIONS):
-            border = tk.Frame(
-                naming_controls, background=radius_border_colors[radius],
-                padx=1, pady=1
-            )
-            border.grid(row=2, column=col, sticky="ew",
-                        padx=(0 if col == 0 else 3, 0 if col == 3 else 3))
-            button = ttk.Button(
-                border, text=f"{radius} m",
-                command=lambda value=radius: self.set_search_radius(value),
-                padding=(5, 5), style="Radius.TButton"
-            )
-            button.pack(fill="both", expand=True)
-            self.radius_buttons[radius] = button
-
+        naming_controls.pack(fill="x", pady=(3, 5))
+        naming_controls.columnconfigure((0, 1), weight=1, uniform="naming")
+        ttk.Label(naming_controls, text="Kolejność w nazwie pliku",
+                  font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+        self.place_date_btn = ttk.Button(naming_controls, style="Centered.TButton",
+                                         command=lambda: self.set_naming_order("place_date"))
+        self.date_place_btn = ttk.Button(naming_controls, style="Centered.TButton",
+                                         command=lambda: self.set_naming_order("date_place"))
+        self.place_date_btn.grid(row=1, column=0, sticky="ew", padx=(0, 3))
+        self.date_place_btn.grid(row=1, column=1, sticky="ew", padx=(3, 0))
+        ttk.Label(naming_controls, textvariable=self.naming_example).grid(row=2, column=0, columnspan=2, sticky="w")
         self._refresh_naming_buttons()
+
+        ttk.Separator(outer).pack(fill="x", pady=4)
+        search = ttk.Frame(outer)
+        search.pack(fill="x")
+        ttk.Label(search, text="Wyszukiwanie adresów", font=("Segoe UI", 9, "bold")).pack(side="left")
+        ttk.Label(search, textvariable=self.network_note).pack(side="left", padx=8)
+        self.online_lookup_btn = ttk.Checkbutton(search, text="Geokodowanie online",
+                                                 variable=self.online_lookup_var,
+                                                 command=self._confirm_online_lookup)
+        self.online_lookup_btn.pack(side="right")
+        radii = ttk.Frame(outer)
+        radii.pack(fill="x", pady=(2, 0))
+        self.radius_buttons = {}
+        for col, radius in enumerate(SEARCH_RADIUS_OPTIONS):
+            radii.columnconfigure(col, weight=1, uniform="search_radius")
+            button = ttk.Button(radii, command=lambda value=radius: self.set_search_radius(value))
+            button.grid(row=0, column=col, sticky="ew", padx=(0, 4))
+            self.radius_buttons[radius] = button
+        ttk.Checkbutton(radii, text="Gdy brak adresu, użyj nazwy miejsca",
+                        variable=self.place_fallback).grid(row=0, column=len(SEARCH_RADIUS_OPTIONS), sticky="e")
         self._refresh_radius_buttons()
 
-        self.online_lookup_btn = ttk.Checkbutton(
-            naming_controls,
-            text="Włącz geokodowanie online — wysyłanie współrzędnych GPS do Nominatim i Overpass",
-            variable=self.online_lookup_var,
-            command=self._confirm_online_lookup
-        )
-        self.online_lookup_btn.grid(row=3, column=0, columnspan=4, sticky="w", pady=(7, 0))
-        ttk.Label(
-            naming_controls,
-            text="Wyłączone: program nie wysyła GPS do internetu; używa tylko zapisanych lokalnie wyników.",
-            font=("Segoe UI", 8), foreground="#555555", wraplength=850
-        ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(1, 0))
-        correlation = ttk.Frame(naming_controls)
-        correlation.grid(row=5, column=0, columnspan=4, sticky="w")
-        ttk.Checkbutton(correlation, text="Koreluj adresy bliskich zdjęć",
+        ttk.Separator(outer).pack(fill="x", pady=4)
+        correlation = ttk.Frame(outer)
+        correlation.pack(fill="x")
+        ttk.Checkbutton(correlation, text="Ujednolicaj adresy bliskich zdjęć",
                         variable=self.correlation_enabled).pack(side="left")
-        ttk.Label(correlation, text="  Odległość (m)").pack(side="left")
-        ttk.Spinbox(correlation, from_=5, to=50, width=4,
-                    textvariable=self.correlation_radius).pack(side="left")
-        ttk.Label(correlation, text="  Czas (s)").pack(side="left")
-        ttk.Entry(correlation, width=5, textvariable=self.correlation_seconds).pack(side="left")
+        ttk.Label(correlation, text="Wspólny adres dla bliskich zdjęć. Wątpliwe wyniki do sprawdzenia.").pack(
+            side="left", padx=8)
+        limits = ttk.Frame(outer)
+        limits.pack(fill="x")
+        ttk.Label(limits, text="Maks. odległość między zdjęciami (m)").pack(side="left")
+        ttk.Spinbox(limits, from_=5, to=50, width=4,
+                    textvariable=self.correlation_radius).pack(side="left", padx=(4, 12))
+        ttk.Label(limits, text="Maks. odstęp czasu (s)").pack(side="left")
+        ttk.Entry(limits, width=5, textvariable=self.correlation_seconds).pack(side="left", padx=4)
 
         self.progress = ttk.Progressbar(outer, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=(6, 2))
@@ -1795,12 +1741,11 @@ class GPSRenamerApp:
         }
 
         centered_button_style = ttk.Style()
-        centered_button_style.configure("Centered.TButton", anchor="center", justify="center")
-        centered_button_style.configure("NamingGrid.TButton", anchor="center", justify="center", padding=(5, 5))
-        centered_button_style.configure("Radius.TButton", anchor="center", justify="center", padding=(5, 5))
+        centered_button_style.configure("Centered.TButton", anchor="center", justify="center", padding=(6, 3))
+        centered_button_style.configure("Radius.TButton", anchor="center", justify="center", padding=(6, 3))
         centered_button_style.configure(
             "RadiusSelected.TButton", anchor="center", justify="center",
-            foreground="#176B45"
+            foreground="#176B45", padding=(6, 3)
         )
         button_style = {"padding": (6, 3), "width": 15, "style": "Centered.TButton"}
 
@@ -1810,7 +1755,7 @@ class GPSRenamerApp:
         select_border.grid(row=0, column=1, rowspan=2, sticky="e", padx=(12, 0), pady=(0, 2))
         self.select_photos_btn = ttk.Button(
             select_border,
-            text="Wybierz zdjęcia\ndo zmiany nazw",
+            text="Wybierz zdjęcia",
             image=self.toolbar_icons["photos"],
             compound="left",
             command=self.choose_photos,
@@ -1838,7 +1783,7 @@ class GPSRenamerApp:
         self.stop_btn.pack(side="left", padx=3)
 
         self.approve_btn = ttk.Button(
-            toolbar_left, text="Zatwierdź",
+            toolbar_left, text="Podgląd nazw",
             image=self.toolbar_icons["approve"], compound="left",
             command=self.open_rename_review,
             state="disabled", **button_style
@@ -1847,14 +1792,14 @@ class GPSRenamerApp:
 
         # Po prawej: najpierw folder zdjęć, następnie raport wykonania.
         self.folder_btn = ttk.Button(
-            toolbar_right, text="Otwórz folder\nzdjęć",
+            toolbar_right, text="Otwórz folder",
             image=self.toolbar_icons["folder"], compound="left",
             command=self.open_folder, **button_style
         )
         self.folder_btn.pack(side="left", padx=3)
 
         self.report_btn = ttk.Button(
-            toolbar_right, text="Raport\nwykonania",
+            toolbar_right, text="Raport",
             image=self.toolbar_icons["excel"], compound="left",
             command=self.generate_client_report, **button_style
         )
@@ -1880,7 +1825,8 @@ class GPSRenamerApp:
             ("gps", "Zdjęcia z GPS"),
             ("no_gps", "Zdjęcia bez GPS"),
             ("locations", "Unikalne lokalizacje"),
-            ("complete", "Adresy kompletne"),
+            ("complete", "Adresy budynków"),
+            ("places", "Nazwy miejsc bez adresu"),
             ("incomplete", "Lokalizacje niekompletne"),
             ("review_photos", "Zdjęcia do weryfikacji"),
             ("cameras", "Rozpoznane aparaty"),
@@ -1926,14 +1872,18 @@ class GPSRenamerApp:
     def _refresh_naming_buttons(self):
         selected = self.naming_order.get()
         self.place_date_btn.configure(
-            text=("✓  Miejsce + data" if selected == "place_date" else "Miejsce + data")
+            text=("✓  Najpierw miejsce" if selected == "place_date" else "Najpierw miejsce")
         )
         self.date_place_btn.configure(
-            text=("✓  Data + miejsce" if selected == "date_place" else "Data + miejsce")
+            text=("✓  Najpierw data" if selected == "date_place" else "Najpierw data")
         )
+
+        self.naming_example.set("Przykład: " + ("Flisa 13 – 2026-08-21 – 001.jpg"
+                                if selected == "place_date" else "2026-08-21 – Flisa 13 – 001.jpg"))
 
     def _confirm_online_lookup(self):
         """Wymaga świadomego potwierdzenia przed wysłaniem współrzędnych GPS."""
+        self.network_note.set("Offline · zapisane lokalnie adresy")
         if not self.online_lookup_var.get():
             self.add_log("Geokodowanie online wyłączone — współrzędne GPS nie będą wysyłane.")
             return
@@ -1947,6 +1897,7 @@ class GPSRenamerApp:
         )
         self.online_lookup_var.set(bool(accepted))
         if accepted:
+            self.network_note.set("Online · wyszukiwanie po zgodzie")
             self.add_log("Użytkownik świadomie włączył geokodowanie online.")
         else:
             self.add_log("Geokodowanie online pozostaje wyłączone.")
@@ -2091,7 +2042,6 @@ class GPSRenamerApp:
             self.add_log(f"Nie znaleziono folderu zdjęć: {PHOTO_FOLDER}. Wybierz poprawny folder.")
             self.status_var.set("Nie znaleziono folderu zdjęć.")
             return
-        self.correlation_context = None
         self._active_correlation = None
         if self.correlation_enabled.get():
             try:
@@ -2102,6 +2052,9 @@ class GPSRenamerApp:
                 messagebox.showerror("Korelacja adresów", "Podaj odległość 5–50 m i dodatni czas w sekundach.")
                 return
             self._active_correlation = radius, seconds
+        self._previous_analysis = self.correlation_context
+        self.correlation_context = None
+        self._active_place_fallback = bool(self.place_fallback.get())
         self.running = True
         self._active_naming_order = self.naming_order.get()
         self._active_search_radius = int(self.search_radius_var.get())
@@ -2157,6 +2110,8 @@ class GPSRenamerApp:
             "no_gps": len(photo_data) - gps_count,
             "locations": len(groups),
             "complete": complete_locations,
+            "places": sum(bool(result.get("place_name")) and not complete(result.get("parts", ()))
+                          for result in results.values()) if self._active_place_fallback else 0,
             "incomplete": len(groups) - complete_locations,
             "review_photos": review_photos,
             "cameras": camera_count,
@@ -2200,6 +2155,9 @@ class GPSRenamerApp:
             legacy = load_json(LEGACY_CACHE, {})
             caches = [load_json(CACHE_V7, {}), load_json(CACHE_V6, {}), load_json(CACHE_V5, {}), load_json(CACHE_V4, {}), load_json(CACHE_V3, {}), load_json(CACHE_V2, {})]
             cache = caches[0]
+            previous = self._previous_analysis
+            same_photos = previous and previous[0] == PHOTO_FOLDER and previous[1] == photo_data
+            previous_results = previous[2] if same_photos else {}
             results, unresolved = {}, []
             cache_hits = 0
             service_errors = 0
@@ -2219,8 +2177,10 @@ class GPSRenamerApp:
             for i, (key, gps) in enumerate(keys, 1):
                 if not self._wait_if_paused():
                     break
-                cached = None
+                cached = safe_cached_result(previous_results.get(key), self._active_search_radius)
                 for source_cache in caches:
+                    if cached:
+                        break
                     cached = safe_cached_result(source_cache.get(key), getattr(self, "_active_search_radius", OVERPASS_RADIUS_M))
                     if cached:
                         break
@@ -2236,6 +2196,11 @@ class GPSRenamerApp:
                 elif not self._active_online_lookup:
                     results[key] = {"parts": ("", "", ""), "source": "Tryb offline — brak lokalnego cache",
                                     "confidence": "BRAK", "status": "OFFLINE_BRAK_CACHE", "candidates": []}
+                    for source_cache in caches:
+                        entry = source_cache.get(key)
+                        if isinstance(entry, dict) and entry.get("place_name"):
+                            results[key]["place_name"] = entry["place_name"]
+                            break
                     unresolved.append((key, gps, results[key]))
                     self.events.put(("log", f"Tryb offline: brak zapisanego adresu dla {key}; nie wysyłam GPS."))
                 else:
@@ -2304,7 +2269,7 @@ class GPSRenamerApp:
                         result = {"parts": (candidate_city, first["street"], first["number"]),
                                   "source": "Overpass — kandydat budynku/adresu", "confidence": confidence,
                                   "status": "KANDYDAT_DO_WERYFIKACJI", "distance_m": first["distance_m"],
-                                  "candidates": candidates[:15]}
+                                  "candidates": candidates[:15], "place_name": base.get("place_name", "")}
                         results[key] = result
                         self.events.put(("log", f"Kandydat dla {key}: {first['city']}, {first['street']} {first['number']} ({first['distance_m']} m; {confidence})"))
                     else:
@@ -2332,11 +2297,18 @@ class GPSRenamerApp:
                 self.events.put(("status", "Korelacja adresów zdjęć…"))
                 radius, seconds = self._active_correlation
                 decisions = correlate_addresses(photo_data, results, radius, seconds, self._wait_if_paused)
+            if same_photos:
+                decisions.update({path: decision for path, decision in previous[3].items()
+                                  if decision.get("confirmed")})
             if self.cancel_event.is_set():
                 decisions = {}
             self._write_report(photo_data, results, decisions)
             if not self.cancel_event.is_set():
                 self.correlation_context = (Path(PHOTO_FOLDER), photo_data, results, decisions)
+                new_addresses = sum(complete(result.get("parts", ()))
+                                    and not complete(previous_results.get(key, {}).get("parts", ()))
+                                    for key, result in results.items())
+                self.events.put(("log", f"Przebieg {selected_radius} m — nowe adresy budynków: {new_addresses}."))
             if self._active_correlation:
                 count = sum(bool(value.get("applied")) for value in decisions.values())
                 review = sum(bool(value.get("reason")) for value in decisions.values())
@@ -2384,6 +2356,10 @@ class GPSRenamerApp:
             result["status"] = normalized_status
             parts = result.get("parts", ("", "", ""))
             city, street, number = (list(parts) + ["", "", ""])[:3]
+            place_only = bool(not is_complete and getattr(self, "_active_place_fallback", False)
+                              and result.get("place_name"))
+            if place_only:
+                city, street, number = result["place_name"], "", ""
             date_text = dt.strftime("%Y-%m-%d") if dt else "Brak_daty"
             time_text = dt.strftime("%H-%M") if dt else "00-00"
             sig = camera_signature(camera)
@@ -2392,7 +2368,7 @@ class GPSRenamerApp:
             rows.append({"dt": dt, "path": path, "date": date_text, "time": time_text,
                          "gps": gps, "city": city, "street": street, "number": number,
                          "result": result, "camera": camera, "camera_id": camera_id,
-                         "camera_label": camera_label, "source": source, "decision": decision})
+                         "camera_label": camera_label, "source": source, "decision": decision, "place_only": place_only})
         naming_order = getattr(self, "_active_naming_order", "place_date")
         if naming_order == "date_place":
             rows.sort(key=lambda r: (r["dt"] is None, r["dt"] or datetime.max,
@@ -2407,7 +2383,10 @@ class GPSRenamerApp:
             city_name = proper_polish_name(row["city"]) or "Lokalizacja nieustalona"
             street_name = proper_polish_name(row["street"])
             number_name = filename_part(row["number"])
-            location_parts = [city_name, street_name, number_name] if street_name and number_name else [city_name, "BN"]
+            if street_name and number_name:
+                location_parts = [city_name, street_name, number_name]
+            else:
+                location_parts = [city_name] if row["place_only"] else [city_name, "BN"]
             camera_name = row["camera_label"]
             if naming_order == "date_place":
                 name_parts = [row["date"], row["time"], *location_parts, camera_name]
@@ -2425,7 +2404,7 @@ class GPSRenamerApp:
                         "Odległość m", "Pewność dopasowania", "Kandydaci",
                         "ID aparatu", "Producent aparatu", "Model aparatu", "Numer seryjny",
                         "Autor EXIF", "Uwagi", "Grupa korelacji", "Decyzja korelacji", "Weryfikacja korelacji",
-                        "Adres źródłowy", "Źródło adresu pierwotnego", "Status źródłowy", "Pewność źródłowa"])
+                        "Adres źródłowy", "Źródło adresu pierwotnego", "Status źródłowy", "Pewność źródłowa", "Nazwa miejsca bez adresu"])
             for row in rows:
                 result, cam = row["result"], row["camera"]
                 gps_text = f"{row['gps'][0]:.6f},{row['gps'][1]:.6f}" if row["gps"] else ""
@@ -2446,7 +2425,7 @@ class GPSRenamerApp:
                              "Adres ujednolicony" if row["decision"].get("applied") else ""),
                             row["decision"].get("reason", ""), ", ".join(row["source"].get("parts", ())),
                             row["source"].get("source", ""), row["source"].get("status", ""),
-                            row["source"].get("confidence", "")])
+                            row["source"].get("confidence", ""), row["city"] if row["place_only"] else ""])
         # Osobny raport: dokładnie jeden wiersz na każdą unikalną lokalizację GPS.
         location_counts = {}
         for _, _, gps, _ in photo_data:
@@ -2518,7 +2497,7 @@ class GPSRenamerApp:
     def _set_idle(self, message):
         self.running = False
         self.status_var.set(message)
-        self.start_btn.configure(state="normal")
+        self.start_btn.configure(state="normal", text="Szukaj ponownie" if self.correlation_context else "Start")
         self.pause_btn.configure(state="disabled", text="Ⅱ  Wstrzymaj")
         self.stop_btn.configure(state="disabled")
         self.approve_btn.configure(state="normal" if RESULTS_FILE.exists() else "disabled")
