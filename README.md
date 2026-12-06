@@ -4,7 +4,9 @@ GPS Renamer to aplikacja Windows do analizy zdjęć JPG/JPEG na podstawie danych
 
 ## Wersja źródłowa
 
-Najnowsze zachowane źródło: **v9.3.6** w katalogu [`releases/v9.3.6`](releases/v9.3.6). Autor projektu potwierdził uruchomienie i przetestowanie tej wersji w rzeczywistym środowisku Windows.
+Najnowsze wydanie źródłowe to **v11.0**. [Kod źródłowy, Pomoc i instrukcja budowania](releases/v11.0/README.md).
+
+Wcześniejsza wersja źródłowa: **v9.3.6** w katalogu [`releases/v9.3.6`](releases/v9.3.6). Autor projektu potwierdził uruchomienie i przetestowanie tej wersji w rzeczywistym środowisku Windows.
 
 Wersje v9.0.0, v9.1.0 i v9.2.0 są zachowane jako osobne wersje archiwalne. Nie przypisujemy im statusu pełnego testowania praktycznego. [Historia wydań 9.x](docs/HISTORIA_WYDAN_9x.md) opisuje udokumentowane różnice i status testów.
 
@@ -18,7 +20,7 @@ Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zac
 
 ## Pobieranie
 
-Po opublikowaniu wydania pobierz ZIP z sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases), rozpakuj go i uruchom EXE. Python nie jest potrzebny do uruchomienia gotowego EXE.
+Źródła wersji 11.0 znajdują się w [`releases/v11.0`](releases/v11.0). Archiwalne wydania z gotowym EXE są dostępne w sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases).
 
 ## Bezpieczeństwo
 
