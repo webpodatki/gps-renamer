@@ -1677,8 +1677,15 @@ class GPSRenamerApp:
         self.folder_var = tk.StringVar(value=f"Folder zdjęć · {PHOTO_FOLDER.name}")
         header = ttk.Frame(outer)
         header.pack(fill="x", pady=(0, 8))
-        header.columnconfigure(0, weight=1)
-        ttk.Label(header, textvariable=self.folder_var).grid(row=0, column=0, sticky="w")
+        header.columnconfigure(0, weight=1, uniform="header")
+        header.columnconfigure(1, weight=2, uniform="header")
+        folder_label = ttk.Label(header, textvariable=self.folder_var, width=1)
+        folder_label.grid(row=0, column=0, sticky="ew")
+        status_label = ttk.Label(header, textvariable=self.status_var, width=1, anchor="center",
+                                 justify="center", font=("Segoe UI", 10, "bold"))
+        status_label.grid(row=0, column=1, sticky="ew", padx=12)
+        for label in (folder_label, status_label):
+            label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width))
 
         # Ustawienia nazewnictwa i promienia wyszukiwania.
         self.naming_order = tk.StringVar(value="place_date")
@@ -1871,7 +1878,7 @@ class GPSRenamerApp:
             header, text="Wybierz zdjęcia", image=self.toolbar_icons["photos"], compound="left",
             command=self.choose_photos, style="Centered.TButton",
         )
-        self.select_photos_btn.grid(row=0, column=1, sticky="e", padx=(12, 0))
+        self.select_photos_btn.grid(row=0, column=2, sticky="e", padx=(12, 0))
 
         self.place_date_btn.configure(image=self.naming_icons["document"], compound="left")
         self.date_place_btn.configure(image=self.naming_icons["document"], compound="left")
@@ -1950,7 +1957,6 @@ class GPSRenamerApp:
 
         log_frame = ttk.LabelFrame(content, text="Komunikaty programu", padding=6)
         log_frame.pack(side="left", fill="both", expand=True)
-        ttk.Label(log_frame, textvariable=self.status_var, wraplength=500).pack(fill="x", pady=(0, 5))
         log_body = ttk.Frame(log_frame)
         log_body.pack(fill="both", expand=True)
         self.log = tk.Text(log_body, width=38, height=8, wrap="word", state="disabled",
