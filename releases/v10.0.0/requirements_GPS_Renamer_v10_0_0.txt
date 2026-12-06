@@ -1,0 +1,2 @@
+-r ../v9.3.6/requirements_GPS_Renamer_v9_3_6.txt
+PySide6-Essentials==6.12.1
