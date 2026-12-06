@@ -1689,6 +1689,10 @@ class GPSRenamerApp:
 
         # Ustawienia nazewnictwa i promienia wyszukiwania.
         self.naming_order = tk.StringVar(value="place_date")
+        self.include_camera = tk.BooleanVar(value=True)
+        self.camera_name_btn = ttk.Checkbutton(header, text="Dodaj nazwę aparatu do nazwy pliku",
+                                               variable=self.include_camera, command=self._refresh_naming_buttons)
+        self.camera_name_btn.grid(row=0, column=2, sticky="e")
         self.search_radius_var = tk.StringVar(value=str(OVERPASS_RADIUS_M))
         self.place_fallback = tk.BooleanVar(value=True)
         self.naming_example = tk.StringVar()
@@ -1878,7 +1882,7 @@ class GPSRenamerApp:
             header, text="Wybierz zdjęcia", image=self.toolbar_icons["photos"], compound="left",
             command=self.choose_photos, style="Centered.TButton",
         )
-        self.select_photos_btn.grid(row=0, column=2, sticky="e", padx=(12, 0))
+        self.select_photos_btn.grid(row=0, column=3, sticky="e", padx=(12, 0))
 
         self.place_date_btn.configure(image=self.naming_icons["document"], compound="left")
         self.date_place_btn.configure(image=self.naming_icons["document"], compound="left")
@@ -1996,8 +2000,9 @@ class GPSRenamerApp:
             text="Najpierw data", style="Primary.TButton" if selected == "date_place" else "Centered.TButton"
         )
 
-        self.naming_example.set("Przykład: " + ("Flisa 13 – 2026-08-21 – 001.jpg"
-                                if selected == "place_date" else "2026-08-21 – Flisa 13 – 001.jpg"))
+        place = "Flisa 13 – OnePlus 12" if self.include_camera.get() else "Flisa 13"
+        example = f"{place} – 2026-08-21 – 001.jpg" if selected == "place_date" else f"2026-08-21 – {place} – 001.jpg"
+        self.naming_example.set(f"Przykład: {example}")
 
     def _confirm_online_lookup(self):
         """Wymaga świadomego potwierdzenia przed wysłaniem współrzędnych GPS."""
@@ -2178,6 +2183,7 @@ class GPSRenamerApp:
         self.running = True
         self.progress_panel.pack(before=self.toolbar, fill="x", pady=(4, 0))
         self._active_naming_order = self.naming_order.get()
+        self._active_include_camera = self.include_camera.get()
         self._active_search_radius = int(self.search_radius_var.get())
         self._active_online_lookup = bool(self.online_lookup_var.get())
         self.approve_btn.configure(state="disabled")
@@ -2525,6 +2531,7 @@ class GPSRenamerApp:
                          "result": result, "camera": camera, "camera_id": camera_id,
                          "camera_label": camera_label, "source": source, "decision": decision, "place_only": place_only})
         naming_order = getattr(self, "_active_naming_order", "place_date")
+        include_camera = getattr(self, "_active_include_camera", True)
         if naming_order == "date_place":
             rows.sort(key=lambda r: (r["dt"] is None, r["dt"] or datetime.max,
                                      r["city"].casefold(), r["street"].casefold(),
@@ -2542,11 +2549,11 @@ class GPSRenamerApp:
                 location_parts = [city_name, street_name, number_name]
             else:
                 location_parts = [city_name] if row["place_only"] else [city_name, "BN"]
-            camera_name = row["camera_label"]
+            camera_parts = [row["camera_label"]] if include_camera else []
             if naming_order == "date_place":
-                name_parts = [row["date"], row["time"], *location_parts, camera_name]
+                name_parts = [row["date"], row["time"], *location_parts, *camera_parts]
             else:
-                name_parts = [*location_parts, camera_name, row["date"], row["time"]]
+                name_parts = [*location_parts, *camera_parts, row["date"], row["time"]]
             counter_key = tuple(part.casefold() for part in name_parts)
             counters[counter_key] = counters.get(counter_key, 0) + 1
             row["proposed"] = " - ".join(name_parts + [f"{counters[counter_key]:03d}"]) + row["path"].suffix.lower()
