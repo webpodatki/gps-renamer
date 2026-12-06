@@ -1200,14 +1200,54 @@ class RenameReviewWindow:
         )
         self.open_report_btn.configure(state="disabled")
         add_toolbar_button(6, "Cofnij ostatnią\nzmianę", "undo", self._undo)
-        ttk.Button(outer, text="Potwierdź adres sesji…", command=self._confirm_session).pack(anchor="w", pady=4)
+        address_controls = ttk.Frame(outer)
+        address_controls.pack(fill="x", pady=4)
+        ttk.Button(address_controls, text="Potwierdź adres sesji…", command=self._confirm_session).pack(side="left")
+        ttk.Button(address_controls, text="Przypisz adres zaznaczonym…",
+                   command=self._assign_selected_address).pack(side="left", padx=6)
         self._refresh()
 
-    def _confirm_session(self):
+    def _address_context(self):
         context = getattr(self.app, "correlation_context", None)
         if (self.app.running or self.pending_action or self.rename_completed
                 or not context or context[0] != self.folder or self.folder != PHOTO_FOLDER):
-            self.inline_message.set("Potwierdzenie dostępne po bieżącej analizie zdjęć.")
+            self.inline_message.set("Korekta adresów dostępna po analizie zdjęć w bieżącym uruchomieniu.")
+            return
+        return context
+
+    def _assign_selected_address(self):
+        context = self._address_context()
+        if not context:
+            return
+        selected = {self.rows[int(iid)]["_original"] for iid in self.tree.selection()}
+        _, photos, _, decisions = context
+        members = {path: decisions.get(path, {}) for path, _, gps, _ in photos
+                   if gps and path.name in selected and path.is_file()}
+        if not selected or len(members) != len(selected):
+            self.inline_message.set("Zaznacz istniejące zdjęcia z GPS, którym chcesz przypisać wspólny adres.")
+            return
+        names = "\n".join(sorted(selected)[:5])
+        if len(selected) > 5:
+            names += f"\n… i {len(selected) - 5} kolejnych"
+        address = self._ask_address("Adres zaznaczonych zdjęć",
+                                    f"Wybrano {len(selected)} zdjęć.\n{names}\n\n"
+                                    "Podaj miejscowość, ulicę i numer oddzielone przecinkami.")
+        if address:
+            self._apply_address(context, members, address, manual=True)
+
+    def _ask_address(self, title, prompt):
+        entered = simpledialog.askstring(title, prompt, parent=self.window)
+        if entered is None:
+            return
+        address = tuple(part.strip() for part in entered.split(","))
+        if len(address) != 3 or not complete(address):
+            self.inline_message.set("Wymagane są miejscowość, ulica i numer.")
+            return
+        return address
+
+    def _confirm_session(self):
+        context = self._address_context()
+        if not context:
             return
         row = self._row_for_iid(self.tree.focus())
         group = row.get("Grupa korelacji") if row else None
@@ -1223,15 +1263,17 @@ class RenameReviewWindow:
                                        parent=self.window):
                 return
         else:
-            entered = simpledialog.askstring("Adres sesji", "Podaj miejscowość, ulicę i numer oddzielone przecinkami.",
-                                             parent=self.window)
-            if entered is None:
+            proposal = self._ask_address("Adres sesji", "Podaj miejscowość, ulicę i numer oddzielone przecinkami.")
+            if not proposal:
                 return
-            proposal = tuple(part.strip() for part in entered.split(","))
-            if len(proposal) != 3 or not complete(proposal):
-                self.inline_message.set("Wymagane są miejscowość, ulica i numer.")
-                return
-        updated = {**decisions, **{path: {**value, "applied": proposal, "confirmed": True, "reason": ""}
+        self._apply_address(context, members, proposal)
+
+    def _apply_address(self, context, members, address, manual=False):
+        if self._address_context() is not context:
+            return
+        folder, photos, results, decisions = context
+        updated = {**decisions, **{path: {**value, "applied": address, "confirmed": True,
+                                        "manual": manual, "reason": ""}
                                  for path, value in members.items()}}
         try:
             self.app._write_report(photos, results, updated)
@@ -1250,6 +1292,8 @@ class RenameReviewWindow:
             self.app.add_log("Nie można otworzyć podglądu: brak pliku wyników analizy.")
             return
         rows = _csv_rows(RESULTS_FILE)
+        rows.sort(key=lambda row: (row.get("Data", ""), row.get("Godzina", ""),
+                                   row.get("Oryginalna nazwa", "").casefold()))
         self.rows = build_rename_preview(self.folder, rows)
         for index, row in enumerate(self.rows):
             self.tree.insert("", "end", iid=str(index), values=(
@@ -2291,7 +2335,7 @@ class GPSRenamerApp:
             if self.cancel_event.is_set():
                 decisions = {}
             self._write_report(photo_data, results, decisions)
-            if any(value.get("jump") for value in decisions.values()):
+            if not self.cancel_event.is_set():
                 self.correlation_context = (Path(PHOTO_FOLDER), photo_data, results, decisions)
             if self._active_correlation:
                 count = sum(bool(value.get("applied")) for value in decisions.values())
@@ -2397,7 +2441,8 @@ class GPSRenamerApp:
                             row["camera_id"], cam.get("make", ""), cam.get("model", ""),
                             cam.get("serial", ""), cam.get("artist", ""), "; ".join(notes),
                             row["decision"].get("group", ""),
-                            ("Potwierdzenie sesji" if row["decision"].get("confirmed") else
+                            ("Ręczne przypisanie" if row["decision"].get("manual") else
+                             "Potwierdzenie sesji" if row["decision"].get("confirmed") else
                              "Adres ujednolicony" if row["decision"].get("applied") else ""),
                             row["decision"].get("reason", ""), ", ".join(row["source"].get("parts", ())),
                             row["source"].get("source", ""), row["source"].get("status", ""),
