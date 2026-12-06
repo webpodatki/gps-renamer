@@ -8,6 +8,9 @@ import json
 import math
 import os
 import queue
+import subprocess
+import sys
+import tempfile
 import time
 import uuid
 import re
@@ -1161,6 +1164,10 @@ class RenameReviewWindow:
                    style="Centered.TButton", image=self.app.toolbar_icons["approve"], compound="left",
                    command=self._confirm_session).pack(side="left", padx=6)
 
+        self.series_btn = ttk.Button(address_controls, text="Serie adresów…", style="Primary.TButton",
+                                     command=self._open_address_series)
+        self.series_btn.pack(side="left", padx=6)
+
         controls = ttk.Frame(outer)
         controls.pack(fill="x", pady=(5, 0))
         for column in range(7):
@@ -1197,6 +1204,65 @@ class RenameReviewWindow:
             self.inline_message.set("Korekta adresów dostępna po analizie zdjęć w bieżącym uruchomieniu.")
             return
         return context
+
+    def _open_address_series(self):
+        context = self._address_context()
+        if not context:
+            return
+        temporary = tempfile.TemporaryDirectory(prefix="gps-renamer-review-")
+        report = Path(temporary.name) / "wyniki_analizy_v7.csv"
+        destination = Path(temporary.name) / "decyzje.json"
+        launcher = [sys.executable]
+        if not getattr(sys, "frozen", False):
+            launcher.append(str(Path(__file__).resolve()))
+        try:
+            shutil.copyfile(RESULTS_FILE, report)
+            process = subprocess.Popen([*launcher, "--qt-review", str(report), str(destination)],
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except OSError as exc:
+            temporary.cleanup()
+            self.inline_message.set(f"Nie można otworzyć weryfikacji serii: {exc}")
+            return
+        self.series_btn.state(["disabled"])
+
+        def poll():
+            status = process.poll()
+            if status is None:
+                self.app.root.after(150, poll)
+                return
+            try:
+                if not self.window.winfo_exists():
+                    return
+                self.series_btn.state(["!disabled"])
+                if status:
+                    self.inline_message.set("Okno serii jest niedostępne. Sprawdź instalację PySide6.")
+                elif destination.exists() and self._address_context() is context:
+                    decisions = json.loads(destination.read_text(encoding="utf-8"))
+                    self._apply_series_decisions(context, decisions)
+            except (OSError, ValueError) as exc:
+                self.inline_message.set(f"Nie można zastosować decyzji: {exc}")
+            finally:
+                temporary.cleanup()
+
+        self.app.root.after(150, poll)
+
+    def _apply_series_decisions(self, context, decisions):
+        folder, photos, results, existing = context
+        paths = {path.name: path for path, _, gps, _ in photos if gps and path.is_file()}
+        if not isinstance(decisions, dict) or not decisions:
+            raise ValueError("Brak decyzji dla zdjęć.")
+        updated = dict(existing)
+        for name, parts in decisions.items():
+            if (name not in paths or not isinstance(parts, list) or len(parts) != 3
+                    or any(not isinstance(part, str) or not part.strip() for part in parts)):
+                raise ValueError("Decyzja dotyczy nieznanego zdjęcia lub niepełnego adresu.")
+            path = paths[name]
+            updated[path] = {**updated.get(path, {}), "applied": tuple(parts), "confirmed": True,
+                             "manual": True, "reason": ""}
+        self.app._write_report(photos, results, updated)
+        self.app.correlation_context = (folder, photos, results, updated)
+        self._refresh()
+        self.inline_message.set(f"Zastosowano decyzje serii dla {len(decisions)} zdjęć. Sprawdź propozycje nazw.")
 
     def _assign_selected_address(self):
         context = self._address_context()
@@ -2530,10 +2596,16 @@ class GPSRenamerApp:
 
 
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--qt-review":
+        try:
+            from qt_address_review import main as review_main
+        except ImportError:
+            return 2
+        return review_main(Path(sys.argv[2]), Path(sys.argv[3]))
     root = tk.Tk()
     GPSRenamerApp(root)
     root.mainloop()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
