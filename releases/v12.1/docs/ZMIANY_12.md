@@ -1,0 +1,96 @@
+# GPS Renamer 12 — zmiany względem 11.0
+
+Podstawa: źródła v11.0 (commit c742dcd). Zmiany przygotował Claude, 2026-12-07. Pełny przegląd funkcji: [FUNKCJE.md](FUNKCJE.md).
+
+## Co nowego
+
+1. **Kierunek zdjęcia z EXIF** (GPSImgDirection 17 / GPSImgDirectionRef 16), odczyt w `read_photo()`.
+   - Kierunek magnetyczny (`M`) jest zamieniany na geograficzny przez doliczenie deklinacji (przybliżenie dla Polski 5,5–7,5°).
+   - Ocena **dla każdego zdjęcia osobno** (`_write_report`), bo zdjęcia z tego samego punktu GPS mogą patrzeć w różne strony.
+   - Tolerancja kadru: `max(35°, atan(8 m / d))`; „za aparatem” = różnica > 90°.
+2. **Reguła ostrożności** (moduł `photo_direction.py`): pełny pewny adres przechodzi do sprawdzenia (zostaje sama ulica), gdy proponowany adres nie leży w kierunku zdjęcia, a inny adres w kierunku zdjęcia jest w granicy limitu numeru (18 m). Kierunek nigdy nie podnosi pewności. Bez konkurenta w kadrze nic się nie zmienia — zdjęcie może pokazywać słupek, mufę lub inny obiekt niebędący budynkiem.
+3. **Nachylenie aparatu** z komentarza EXIF Open Camera (`Yaw:…,Pitch:…,Roll:…`) — kolumna diagnostyczna.
+4. **Wiek pozycji GPS**: różnica między GPSTimeStamp a czasem zdjęcia. Kolumna „Pozycja GPS nieaktualna” przy > 15 s. Tylko diagnostyka (fabryczny aparat OnePlus 12 zapisywał pozycje sprzed 9–62 s, AGC 41–54 s, Open Camera 0 s).
+5. **Zamienniki modeli** (`MODEL_ALIASES`): `OnePlus CPH2581` → `OnePlus 12`, żeby Open Camera i fabryczny aparat dawały ten sam identyfikator aparatu i tę samą nazwę w plikach.
+6. Raport: nowe kolumny na końcu — „Kierunek zdjęcia (°)”, „Adres w kierunku zdjęcia”, „Zgodność kierunku”, „Nachylenie (°)”, „Wiek pozycji GPS (s)”, „Pozycja GPS nieaktualna”.
+7. Pomoc (F1): sekcja „Kierunek zdjęcia”.
+8. Numer wersji 12.0 w oknie, instalatorze i User-Agent; plik główny `GPS_Renamer_v12_0.py`. Instaluje się obok 11.0 (osobny folder i wpis w rejestrze).
+9. Testy: `python tests/test_photo_direction.py` (6 testów, przechodzą).
+
+10. **Lista obiektów** (moduł `object_list.py`, pole „Lista obiektów” na ekranie 1):
+    - wczytywanie Excel/CSV, automatyczne rozpoznawanie kolumn po nagłówkach i zawartości, potwierdzenie przez użytkownika; obsługa jednej kolumny z adresem;
+    - porównanie ulic odporne na skróty i brak imienia; numery z zakresami („12-14”, „54A-B”) i naprawa numerów zamienionych na daty;
+    - projekt w `%LOCALAPPDATA%\GPS_Renamer\Projekty\<nazwa>` (`lista.json`, `postep.json`); zdjęcie rozpoznawane po czasie EXIF, aparacie i GPS, nie po nazwie pliku;
+    - reguła: pewny adres spoza listy → sama ulica / do sprawdzenia („Adres spoza listy obiektów”); lista nie zawęża konkurencji;
+    - **★ Zalecany wybór**: obiekt z listy w kierunku zdjęcia (do 60 m, jednoznaczny — drugi taki obiekt min. 8 m dalej); obniża pewność propozycji silnika, gdy wskazuje inny budynek; nigdy nie nadaje adresu automatycznie;
+    - znaczniki przy propozycjach w oknie sprawdzania; zalecany wybór zawsze na górze;
+    - po analizie `kontrola_kompletnosci.csv` (udokumentowany / zdjęcia do zatwierdzenia / pominięty w pobliżu wyprawy (≤ 50 m) / jeszcze nieodwiedzony) i podsumowanie w komunikatach;
+    - raport: kolumny „Obiekt z listy” i „Zalecany wybór”; kandydaci w JSON mają pola `lista`, `kierunek`, `zalecany`.
+11. Testy listy: `python tests/test_object_list.py` (5 testów, przechodzą). Sprawdzono na tabeli Braniewo (702 wiersze: 698 adresów rozpoznanych, 4 bez adresu pominięte).
+
+12. **Mapa kierunków** (moduł `view_map.py`, przycisk „Mapa kierunków” w oknie sprawdzania obok „Mapa OSM” i „Geoportal”, które zostają bez zmian): plik HTML z mapą OSM (Leaflet z cdnjs) otwierany w przeglądarce — miejsce zdjęcia, klin pola widzenia ±35°, propozycje adresów z oznaczeniami (★, na liście, spoza listy). Dla całej wybranej grupy zdjęć.
+
+13. **Kierunek w oknie sprawdzania** (po teście w Elblągu): każde zdjęcie z kierunkiem ma przy propozycjach oznaczenie „◎ aparat skierowany tutaj” / „– poza kierunkiem” / „✖ za aparatem” — także bez wczytanej listy. Budynek w kadrze dalej niż promień propozycji (do 60 m, `VIEW_POOL_M`) jest dokładany do propozycji (pole `poza_promieniem`). Grupy w oknie sprawdzania tworzy budynek w kierunku zdjęcia, więc zdjęcia z jednego miejsca w różne strony trafiają do różnych grup. Pewność adresu się nie zmienia.
+
+14. **Licencja GNU GPL v3 (lub późniejsza)** zamiast MIT: plik `LICENSE` z pełnym tekstem GPL-3.0, nagłówki `SPDX-License-Identifier: GPL-3.0-or-later` w plikach `.py`, napisy w oknach, README i Pomocy. Właściciel praw: Rafał Kotyła. Wersje do 11.0 pozostają na MIT.
+15. **Przycisk „Kraj”** w bloku „Kolejność w nazwie pliku”. Wyłączony (domyślnie): kraj dopisywany tylko do zdjęć zrobionych poza Polską, np. „Szwajcaria - Zurych - …”. Włączony: kraj w każdej nazwie, np. „Polska - Braniewo - …”. Kraj rozpoznawany jest offline: w Polsce z granic PRG, poza nią z mapy krajów Natural Earth (`countries.json.gz`, domena publiczna).
+16. **Budynki EGiB** są od razu włączone na mapie kierunków.
+17. **Mapa kierunków pokazuje tylko zaznaczone zdjęcia** grupy; gdy nic nie jest zaznaczone — całą grupę.
+18. **Odległości w pełnych metrach** w pasku powodu, na przyciskach i w raporcie (np. „9 m” zamiast „8.88471295667661 m”).
+19. **Okno nie obcina przycisków** — minimalna szerokość liczona z bloków ustawień.
+20. **„Lista obiektów (opcja)”** — bez napisu „brak (opcjonalnie)”; po wczytaniu listy w tytule jej nazwa, obok liczba udokumentowanych obiektów.
+21. **Kolorowe wiązki na mapie kierunków** — każde zdjęcie ma własny kolor; w legendzie lista zdjęć (kliknięcie pokazuje zdjęcie na mapie), po najechaniu wiązka się podświetla.
+22. **Zielona obwódka nie trafia na adres „za aparatem”.**
+23. **Brak kierunku w zdjęciach** (np. Samsung, wnętrza) jest opisany w pasku powodu: „ocena tylko po odległości”.
+24. **Przycisk „Pokaż w folderze”** — Eksplorator z podświetlonymi zaznaczonymi zdjęciami grupy (bez zaznaczeń: kliknięte zdjęcie albo cała grupa).
+25. **Komunikaty listy obiektów** — „Wczytano listę obiektów: … (698 adresów)”, „Odłączono listę…”, a przy starcie „Aktywna lista obiektów: … — udokumentowano X z Y”.
+26. **Propozycje z całej grupy („głosowanie”)** — przyciski adresów liczone ze wszystkich zaznaczonych zdjęć grupy; przy adresie np. „4/6 zdj.” = dla tylu zdjęć to najlepszy adres. Remis w głosowaniu — bez zielonej obwódki. Zmiana zaznaczeń od razu przelicza propozycje.
+27. **Zamrożony GPS** — identyczne współrzędne na zdjęciach z kilku minut (typowe dla telefonu w budynku, np. Samsung) są oznaczane „Pozycja GPS zamrożona — adres niepewny”; takie zdjęcia nie dostają adresu automatycznie. Jeśli do 15 min wcześniej tym samym aparatem zrobiono zdjęcie z „żywą” pozycją (do 500 m), jego adres jest pierwszą propozycją z dopiskiem „⇠ z poprzedniego zdjęcia”.
+28. **Overpass po obszarach** — jedno zapytanie na kafelek ok. 1 km (zamiast zapytania na każdą lokalizację), kafelki w pamięci na 30 dni (`osm_obszary` w danych programu; czyści je „Wyczyść cache”), przy 502/503/504 serwer zapasowy overpass.kumi.systems, przy 429 krótkie czekanie według `/api/status`. Znacznie mniej błędów 502/429.
+29. **Brak adresu w promieniu — pokazane najbliższe adresy do 60 m**, także dla zdjęć bez kierunku. Punkt adresowy PRG leży zwykle przy wejściu albo w środku budynku, więc zdjęcie zrobione 20 m od ściany może mieć najbliższy punkt dalej niż 25 m.
+30. **Liczba zdjęć przy kropce na mapie kierunków** — gdy kilka zdjęć ma tę samą pozycję, przy kropce jest liczba (np. „5”), a dymek pokazuje listę tych zdjęć z godzinami.
+31. **Podgląd zdjęcia w oknie dopasowanym do zdjęcia** — nie zasłania całego pulpitu; powiększanie (przycisk, kółko myszy) działa jak dotąd.
+32. **„📂 Pokaż w folderze” w nagłówku grupy** (obok „Rozwiń panel”) oraz w menu pod prawym przyciskiem myszy na zdjęciu.
+33. **Ctrl + kliknięcie** dodaje lub usuwa pojedyncze zdjęcie z podświetlenia; **Ctrl + A** podświetla wszystkie zdjęcia grupy.
+34. **Obsługa z klawiatury** (mysz działa jak dotąd): 1–5 wybiera propozycję, Enter zatwierdza, strzałki góra/dół przełączają grupy. W polach tekstowych klawisze działają jak zwykle.
+35. **Po zatwierdzeniu** program przechodzi do następnej grupy wymagającej decyzji (od miejsca, w którym byłeś).
+36. **Grupy z zamrożonym GPS** mają nazwę z adresem z podpowiedzi, np. „700-lecia, 21? · zamrożony GPS”; krótszy opis w pasku powodu i na przycisku („⇠ zdjęcie z 10:13”).
+37. **Licznik listy obiektów w oknie sprawdzania**, np. „Braniewo Baza HP…: 27/698 udokumentowanych”, odświeżany po każdym zatwierdzeniu.
+38. **Podpowiedź także z następnego zdjęcia** po grupie z zamrożonym GPS (ten sam aparat, do 15 min, do 500 m). Gdy zdjęcie przed i po wskazują ten sam adres — jeden przycisk „⇠ przed i po ⇢” z zieloną obwódką; gdy różne — zielona obwódka na tym z listy obiektów (jeśli tylko jeden jest z listy).
+39. **Nowy układ propozycji — najwyżej 5:** u góry do 2 szerokich przycisków (podpowiedzi z sąsiednich zdjęć, ★ zalecany, z listy i w kadrze), u dołu 3 adresy według GPS zdjęcia, bez powtórzeń. Bez mocnych wskazówek — jeden rząd z 3 adresami.
+40. **Dokumentacja i zgodna wersja 12.0 wszędzie** — nowy przegląd funkcji `docs/FUNKCJE.md` (także w oknie Pomocy), README dla 12.0, uporządkowana Pomoc, tytuł okna bez dopisku „wstępna”. Raport XLSX dla klienta nazywa się teraz `Raport_dla_klienta_GPS_Renamer_v12_0.xlsx` (wcześniej `…_v9_0.xlsx`). Wewnętrzne pliki robocze (`wyniki_analizy_v8.csv`, `adresy_cache_v7.json` itp.) zachowują swoje nazwy — to wersje formatu danych, nie programu.
+41. **Sortowanie listy grup: „Adres / Czas”** (nad listą grup, wybór jest zapamiętywany). W trybie „Czas” grupy idą w kolejności chodzenia po terenie, z godziną na początku nazwy, nagłówkami dni i — przy kilku telefonach — modelem aparatu.
+42. **Grupy zrobione w trakcie zamrożonej serii** dostają ostrzeżenie „⚠ w trakcie serii …” i opis w pasku powodu („możliwe, że to ten sam budynek”). Ich adresy pojawiają się w grupie zamrożonej jako „◷ w trakcie serii”.
+43. **Enter w polach Miejscowość / Ulica / Numer** przechodzi do następnego pola; wybór zatwierdza Enter poza polami lub Ctrl + Enter.
+44. **Overpass**: program przedstawia się serwerowi (User-Agent z adresem projektu, Referer), przy błędzie 406 przechodzi na zapasowy serwer, gdy pobranie obszaru się nie uda — pyta wokół punktu (jak w 11.0); komunikat błędu pokazuje serwer, kod i początek odpowiedzi.
+45. **Krótszy licznik listy** w nagłówku: „Lista: 27/698” (pełna nazwa w podpowiedzi).
+46. **Mapa kierunków bierze podświetlone zdjęcia** (co najmniej 2), tak jak „Pokaż w folderze”; bez podświetlenia — zaznaczone ✔, a bez nich całą grupę.
+
+## Sprawdzone na prawdziwych zdjęciach
+
+| Zdjęcia | Kierunek | Wiek pozycji GPS |
+|---|---|---|
+| Open Camera, OnePlus 12 | 75,8° M i 194,0° M (po korekcie ok. 82° i 201°) | 0 s |
+| AGC 2.2.0, OnePlus 12 | brak | 41 s, 54 s |
+| Fabryczny aparat OnePlus 12 | brak | 9–62 s |
+| Samsung Galaxy M35 | brak | brak GPSTimeStamp |
+
+## Czego ta wersja nie robi (następne kroki)
+
+- Obrysy budynków z tabeli (wkt_geom) — wersja 12.1.
+- Statystyka dokładności aparatów — następny krok.
+- Eksport do QGIS (12.1).
+
+## Budowanie
+
+Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.json.gz, Licencje>`). Nowy moduł `photo_direction.py` PyInstaller dołącza automatycznie (import w pliku głównym). Nowy plik danych `countries.json.gz` leży w repozytorium obok kodu; `build.ps1` dołącza go sam.
+
+## Wersja 12.1
+
+47. **Mapa trasy** — trasa każdego aparatu w kolejności czasu (kolor telefonu, godziny, długość), zdjęcia z zamrożonym GPS poza linią.
+48. **„Co pominąłem”** — budynki z listy obiektów do 30 m od trasy bez zdjęcia, jako czerwone znaczniki na mapie trasy.
+49. **Trasa GPX** — przycisk „Trasa GPX…”; podpowiedź adresu („⌖ trasa GPX”) dla zdjęć bez GPS lub z zamrożonym GPS według pozycji na trasie w chwili zdjęcia (do 40 m od znanego punktu adresowego, przerwy w trasie > 2 min pomijane).
+50. **Statystyki aparatów** — przycisk na pierwszym ekranie; dane ze wszystkich analiz w `%LOCALAPPDATA%\GPS_Renamer\Statystyki` (`zdjecia.json`, `statystyki_aparatow.csv`).
+51. **Jedna instalacja „GPS Renamer”** — folder, wpis w rejestrze, plik EXE i plik główny (`GPS_Renamer.py`) bez numeru wersji; instalator aktualizuje poprzednią instalację w tym samym folderze (usuwa tylko pliki ze spisu poprzedniej instalacji). Numer wersji jest w nazwie instalatora (`GPS_Renamer_12.1_Setup.exe`). Raport dla klienta: `Raport_dla_klienta_GPS_Renamer.xlsx`.
+52. **Autorzy** w README, Pomocy i przeglądzie funkcji: Rafał Kotyła — kierownik projektu; ChatGPT — pierwsze wersje i kompilacja dla Windows; Claude — rozwój od wersji 12.
+53. **Kilka plików GPX naraz** (np. dwa treningi z jednego dnia) — łączone w jedną trasę; w Pomocy opis pobrania trasy z zegarka przez Stravę (Export GPX).
