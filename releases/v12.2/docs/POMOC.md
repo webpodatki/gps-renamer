@@ -90,16 +90,35 @@ Każdy budynek z listy obiektów ma jeden z trzech stanów — taki sam na mapie
 
 Cofnięcie zmiany nazw przywraca stan ◐. Zdjęcia zatwierdzone w wersjach 12.0–12.1 liczą się jako udokumentowane.
 
-**Zapisz w Excelu** (pierwszy ekran, blok „Lista obiektów”):
+**Zakładka „Dokumentacja zdjęciowa” w Excelu:**
 
-1. Zamknij plik listy w Excelu.
-2. Kliknij **Zapisz w Excelu**.
-3. Program dopisze do pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
-4. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
+1. Zakładka zapisuje się **sama** po każdym kliknięciu **Wykonaj** (zmiana nazw) i po **Cofnij zmianę** w oknie sprawdzania. Na dole okna widać krótki wynik, np. „Excel ✔ 45 · ◐ 3 · ✖ 650”.
+2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik i kliknij **Zapisz Excel** na dole okna (albo poczekaj na następną zmianę nazw).
+3. **Otwórz listę** (pierwszy ekran, blok „Lista obiektów”) otwiera plik w Excelu od razu na tej zakładce.
+4. Program zapisuje w pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
+5. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
 
 Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Przed każdym zapisem program robi kopię pliku w folderze projektu (`%LOCALAPPDATA%\GPS_Renamer\Projekty\<nazwa>\Kopie_Excela`, ostatnie 20 kopii). Jeśli plik jest otwarty w Excelu, program o tym powie i niczego nie zapisze. Dla listy w CSV powstaje obok osobny plik `<nazwa>_dokumentacja.xlsx`. Pliki z makrami (.xlsm) nie są zmieniane. Uwaga: wykresy i obrazki wstawione do pliku listy mogą nie przetrwać zapisu — w razie potrzeby są w kopii.
 
 **Mapa trasy** pokazuje budynki z listy w kolorach stanów. Kliknięcie kulki otwiera dymek z adresem, ID, stanem, liczbą i datami zdjęć. Przełącznik w legendzie **„Pokaż: przy trasie / wszystkie z listy”** zmienia, czy widać tylko budynki do 30 m od trasy, czy całą listę.
+
+## Kilka list obiektów (od wersji 12.2)
+
+- Każda wczytana lista (np. Braniewo, Olsztyn) zostaje zapamiętana. W bloku „Lista obiektów” pojawia się rozwijana lista.
+- **Automatycznie** (domyślnie): po każdej analizie program wybiera listę, której miejscowości pasują do zdjęć.
+- Wybranie konkretnej listy wyłącza wybór automatyczny, dopóki nie wybierzesz znowu „Automatycznie”.
+- Ponowne wczytanie tej samej listy (np. z nową kolumną `fid` z QGIS-a) zachowuje dotychczasowy postęp.
+
+## Ręczne wpisywanie adresu (od wersji 12.2)
+
+- **Podpowiedzi:** w polu **Ulica** zacznij pisać (np. „Buk”) — na górze są ulice z listy obiektów (✔ lista), niżej ulice z PRG w okolicy zdjęcia. W polu **Numer** podpowiedzi pokazują odległość od zdjęcia i ID budynku z listy, np. „2 · 85 m · ✔ 1234”. Działa bez internetu.
+- **Klik na mapie:** otwórz **Mapę kierunków**, kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer. Sprawdź i zatwierdź jak zwykle. Okno „Sprawdź i zmień nazwy” musi być otwarte; połączenie działa tylko na tym komputerze.
+- Na mapie kierunków są też budynki z listy w promieniu 300 m, w kolorach stanu (✔ / ◐ / ✖).
+
+## Sortowanie według czasu i kilka aparatów (od wersji 12.2)
+
+- Przyciski **Sortuj: Adres / Czas** zajmują całą szerokość.
+- Przy **Czas** i co najmniej dwóch aparatach pojawia się drugi rząd: **Wszystkie aparaty** i przycisk każdego aparatu (marka u góry, model niżej, kropka w kolorze trasy z mapy trasy). Wybór aparatu pokazuje tylko jego zdjęcia — przydatne, gdy dwie osoby fotografują w różnych częściach miasta. Przy sortowaniu według adresu aparat nie ma znaczenia.
 
 ## Kierunek zdjęcia (od wersji 12.0)
 

@@ -292,8 +292,7 @@ class Review(QDialog):
             self.load_report(report)
 
     def open_report(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Raport zdjęć GPS Renamera", "", "Raport CSV (*.csv)",
-                                              options=QFileDialog.Option.DontUseNativeDialog)
+        path, _ = QFileDialog.getOpenFileName(self, "Raport zdjęć GPS Renamera", "", "Raport CSV (*.csv)")
         if path:
             self.load_report(Path(path))
 

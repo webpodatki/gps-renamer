@@ -24,11 +24,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from PySide6.QtCore import QSortFilterProxyModel, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QDialog, QFileDialog, QHBoxLayout,
-    QGridLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QComboBox, QGridLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QSizePolicy, QStyle, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget,
 )
 from qt_interface import (
@@ -42,7 +42,8 @@ from address_engine import NUMBER_LIMIT_M, address_key, covers, evaluate
 from photo_direction import (apply_direction, direction_candidates, frozen_gps, gps_fix_age_seconds, neighbour_after,
                              neighbour_before,
                              parse_pose, true_direction)
-from object_list import DONE, MISSING, PENDING, Project, apply_object_list, photo_key, projects_root
+from object_list import (DONE, MISSING, PENDING, ObjectList, Project, apply_object_list, fold, photo_key, projects_root,
+                         saved_projects)
 from countries import HOME_COUNTRY, country_at
 from overpass_area import OverpassArea
 from camera_stats import COLUMNS as STATS_COLUMNS, CameraStats
@@ -1275,9 +1276,32 @@ class WorkbenchBackend:
             result = execute_rename_transaction(self.folder, rows)
         finally:
             self._mark_project_renamed(rows)
+            self.excel_text = self.save_excel()
         self.app.active_photo_folder = self.folder.resolve()
         self.app._refresh_counts_from_report(self.folder)
         return result
+
+    def map_bridge(self):
+        """12.2: jeden „most” mapa → program na cały czas działania programu."""
+        if getattr(self.app, "_map_bridge", None) is None:
+            from map_bridge import MapBridge
+            self.app._map_bridge = MapBridge()
+        return self.app._map_bridge
+
+    def address_lookup(self):
+        """12.2: podpowiedzi adresów i „adres w tym miejscu” — lista obiektów + lokalne bazy PRG."""
+        from address_lookup import AddressLookup, prg_databases
+        project = getattr(self.app, "project", None)
+        return AddressLookup(prg_databases([data_directory(), PRG_PATH]), project.objects if project else None)
+
+    def save_excel(self):
+        """12.2: zakładka „Dokumentacja zdjęciowa” zapisuje się sama; zwraca krótki tekst do okna."""
+        if getattr(self.app, "project", None) is None:
+            return ""
+        return self.app.save_documentation_excel()
+
+    def excel_pending(self):
+        return bool(getattr(self.app, "_excel_pending", False)) and getattr(self.app, "project", None) is not None
 
     def _mark_project_renamed(self, rows):
         """12.2: po zmianie nazw budynki z listy przechodzą z ◐ (czeka na zapis) na ✔ (udokumentowany)."""
@@ -1314,6 +1338,7 @@ class WorkbenchBackend:
                     project.save()
             except OSError as exc:
                 log_error(f"Postęp listy po cofnięciu zmiany nazw: {exc}")
+            self.excel_text = self.save_excel()
         self.app._refresh_counts_from_report(self.folder)
         return result
 
@@ -1329,13 +1354,17 @@ class WorkbenchBackend:
                      if row.get("Oryginalna nazwa") == name), "")
 
 
-class PhotoFolderFilter(QSortFilterProxyModel):
-    """Keep the internal data folder out of the photo selection."""
+class _ResizeWatcher(QObject):
+    """12.2: przy zmianie rozmiaru okna przestawia bloki ustawień."""
 
-    def filterAcceptsRow(self, row, parent):
-        source = self.sourceModel()
-        index = source.index(row, 0, parent)
-        return not (source.isDir(index) and source.fileName(index).casefold() == DATA_FOLDER_NAME.casefold())
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self.callback = callback
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            QTimer.singleShot(0, self.callback)
+        return False
 
 
 class GPSRenamerApp:
@@ -1349,8 +1378,14 @@ class GPSRenamerApp:
         icon.loadFromData(base64.b64decode(_icon_png_b64))
         QApplication.instance().setWindowIcon(QIcon(icon))
         self.root.setWindowTitle(f"GPS Renamer {APP_VERSION} — Analiza zdjęć")
-        self.root.resize(1200, 760)
-        self.root.setMinimumSize(1100, 690)
+        # 12.2: okno mieści się na ekranie 1280 × 720 (także Full HD ze skalą 150%).
+        self.root.setMinimumSize(900, 600)
+        screen = QApplication.primaryScreen()
+        free = screen.availableGeometry() if screen is not None else None
+        width, height = 1200, 760
+        if free is not None:
+            width, height = min(width, free.width() - 16), min(height, free.height() - 40)
+        self.root.resize(width, height)
         self.events = queue.Queue()
         self.worker = None
         self.pause_event = threading.Event()
@@ -1390,19 +1425,31 @@ class GPSRenamerApp:
         settings = QHBoxLayout()
         settings.setSpacing(10)
         layout.addLayout(settings)
+        # 12.2: gdy okno jest wąskie, blok „Lista obiektów” przechodzi do drugiego rzędu.
+        self._settings_second_row = QHBoxLayout()
+        layout.addLayout(self._settings_second_row)
         naming = section(settings, "Kolejność w nazwie pliku")
         naming_row = QHBoxLayout()
         naming.addLayout(naming_row)
+        naming_row.setSpacing(4)
+        # 12.2: z lewej wybór kolejności (jedno z dwóch), z prawej dodatki włączane osobno.
         self.place_date_btn = button(naming_row, "Od miejsca", lambda: self.set_naming_order("place_date"))
         self.date_place_btn = button(naming_row, "Od daty", lambda: self.set_naming_order("date_place"))
-        self.camera_name_btn = button(naming_row, "Nazwa aparatu", self._toggle_camera_name)
+        divider = QLabel("|")
+        divider.setStyleSheet("color: #9aa4ae; padding: 0 3px;")
+        naming_row.addWidget(divider)
         self.country_btn = button(naming_row, "Kraj", self._toggle_country_name)
+        self.camera_name_btn = button(naming_row, "Aparat", self._toggle_camera_name)
+        self.place_date_btn.setToolTip("Nazwa zaczyna się od miejsca: Miasto - Ulica - Numer - … - data.")
+        self.date_place_btn.setToolTip("Nazwa zaczyna się od daty: data - godzina - Miasto - Ulica - Numer - …")
+        self.camera_name_btn.setToolTip("Włączony (✔): nazwa aparatu w nazwie pliku.")
         self.country_btn.setToolTip("Wyłączony: kraj tylko w nazwach zdjęć spoza Polski.\n"
-                                    "Włączony: kraj w nazwie każdego zdjęcia, także „Polska”.")
+                                    "Włączony (✔): kraj w nazwie każdego zdjęcia, także „Polska” (przed miejscowością).")
         naming_buttons = (self.place_date_btn, self.date_place_btn, self.camera_name_btn, self.country_btn)
         for control in naming_buttons:
             control.setStyleSheet("font-size: 8pt;")
-        naming_size = max(control.sizeHint().width() for control in naming_buttons)
+        naming_size = max(control.fontMetrics().horizontalAdvance(text) for control in naming_buttons
+                          for text in ("Od miejsca", "✔ Aparat")) + 22
         naming_height = max(control.sizeHint().height() for control in naming_buttons)
         for control in naming_buttons:
             control.setFixedSize(naming_size, naming_height)
@@ -1444,18 +1491,34 @@ class GPSRenamerApp:
         self.objects_label = QLabel()
         self.objects_label.setStyleSheet("font-size: 8pt;")
         objects_row.addWidget(self.objects_label)
+        # 12.2: kilka list naraz — wybór z listy, „Automatycznie” = według miejscowości ze zdjęć.
+        self.objects_combo = QComboBox()
+        self.objects_combo.setStyleSheet("font-size: 8pt;")
+        self.objects_combo.setToolTip("Wczytane listy obiektów. „Automatycznie” wybiera listę według miejscowości "
+                                      "ze zdjęć po każdej analizie.")
+        self.objects_combo.setMinimumContentsLength(12)
+        self.objects_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.objects_combo.activated.connect(self._on_objects_combo)
+        objects_row.addWidget(self.objects_combo)
         load_list = button(objects_row, "Wczytaj…", self.choose_object_list)
         drop_list = button(objects_row, "Odłącz", self.detach_object_list)
-        # 12.2: zakładka „Dokumentacja zdjęciowa” w pliku Excela listy.
-        self.excel_btn = button(objects_row, "Zapisz w Excelu", self.save_documentation_excel)
-        self.excel_btn.setToolTip("Dopisuje do pliku listy zakładkę „Dokumentacja zdjęciowa” ze stanem każdego budynku.\n"
-                                  "Pierwsza zakładka i Twoje „Uwagi” zostają bez zmian; przed zapisem powstaje kopia pliku.")
+        # 12.2: zakładka „Dokumentacja zdjęciowa” zapisuje się sama po zmianie nazw; tu tylko podgląd pliku.
+        self.excel_btn = button(objects_row, "Otwórz listę", self.open_object_list_file)
+        self.excel_btn.setToolTip("Otwiera wczytaną listę w Excelu na zakładce „Dokumentacja zdjęciowa”.\n"
+                                  "Zakładka zapisuje się sama po każdej zmianie nazw (i po cofnięciu).")
         self.track = self._load_saved_track()
         self.track_btn = button(objects_row, "Trasa GPX…", self.choose_track)
         self._refresh_track_button()
         for control in (load_list, drop_list, self.excel_btn, self.track_btn):
             control.setStyleSheet("font-size: 8pt;")
             control.setFixedHeight(naming_height)
+        self.objects_combo.setFixedHeight(naming_height)
+        objects_row.addStretch()
+        self._objects_frame = objects_box.parentWidget()
+        self._settings_frames = [settings.itemAt(i).widget() for i in range(settings.count())
+                                 if settings.itemAt(i).widget()]
+        self._resize_watcher = _ResizeWatcher(self._arrange_settings, self.root)
+        self.root.installEventFilter(self._resize_watcher)
         self._refresh_objects_label()
         if self.project is not None:
             objects = self.project.objects
@@ -1526,7 +1589,7 @@ class GPSRenamerApp:
         self.error_var = bound_label(stats, "Błędy usług: 0")
         content = QHBoxLayout()
         layout.addLayout(content, 1)
-        summary = section(content, "Podsumowanie analizy", stretch=1)
+        summary = section(content, "Podsumowanie analizy")  # 12.2: wąskie — liczby tuż przy napisach
         self.summary_vars = {}
         for key, title in (
             ("photos", "Zdjęcia łącznie"), ("gps", "Zdjęcia z GPS"), ("no_gps", "Zdjęcia bez GPS"),
@@ -1545,6 +1608,7 @@ class GPSRenamerApp:
             label.setStyleSheet("font-size: 8pt;")
             label.setMinimumWidth(label.sizeHint().width())
             row.addWidget(label, 1)
+            row.addSpacing(10)
             count = QLabel("—")
             count.setAlignment(Qt.AlignmentFlag.AlignRight)
             count.setStyleSheet("font-size: 8pt;")
@@ -1552,7 +1616,7 @@ class GPSRenamerApp:
             row.addWidget(count)
             self.summary_vars[key] = Value("—", count.setText)
         summary.addStretch()
-        messages = section(content, "Komunikaty programu", stretch=2)
+        messages = section(content, "Komunikaty programu", stretch=1)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setStyleSheet("font-size: 8pt;")
@@ -1669,9 +1733,10 @@ class GPSRenamerApp:
         selected = self.naming_order.get()
         set_button(self.place_date_btn, primary=selected == "place_date")
         set_button(self.date_place_btn, primary=selected == "date_place")
-        set_button(self.camera_name_btn, primary=bool(self.include_camera.get()))
+        camera, country = bool(self.include_camera.get()), bool(self.include_country.get())
+        set_button(self.camera_name_btn, text=("✔ Aparat" if camera else "Aparat"), primary=camera)
         if hasattr(self, "country_btn"):
-            set_button(self.country_btn, primary=bool(self.include_country.get()))
+            set_button(self.country_btn, text=("✔ Kraj" if country else "Kraj"), primary=country)
         if hasattr(self, "name_example"):
             address = ["Gdańsk", "Ogarna", "128"]
             if self.include_country.get():
@@ -1754,25 +1819,46 @@ class GPSRenamerApp:
         return None
 
     def _fit_minimum_width(self):
-        """12.0: okno nie może być węższe niż suma bloków ustawień — przyciski nie są obcinane."""
-        layout = getattr(self, "_settings_layout", None)
-        if layout is None:
+        """Okno nie może być węższe niż bloki ustawień. 12.2: liczy się szerszy z dwóch rzędów
+        (blok „Lista obiektów” może przejść do drugiego rzędu), więc okno mieści się na 1280 × 720."""
+        frames = getattr(self, "_settings_frames", None)
+        if not frames:
             return
-        frames = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget()]
-        needed = sum(frame.sizeHint().width() for frame in frames) + layout.spacing() * max(0, len(frames) - 1)
-        outer = self.root.layout() or (self.root.centralWidget().layout() if hasattr(self.root, "centralWidget")
-                                       and self.root.centralWidget() else None)
-        if outer is not None:
-            margins = outer.contentsMargins()
-            needed += margins.left() + margins.right()
-        needed += 24
-        if needed > self.root.minimumWidth():
+        needed = max(sum(frame.sizeHint().width() for frame in frames[:-1]) + 10 * (len(frames) - 2),
+                     frames[-1].sizeHint().width())
+        needed += self._outer_margins() + 24
+        if needed != self.root.minimumWidth():
             self.root.setMinimumWidth(needed)
             if self.root.width() < needed:
                 self.root.resize(needed, self.root.height())
+        self._arrange_settings()
+
+    def _outer_margins(self):
+        outer = self.root.layout()
+        if outer is None:
+            return 0
+        margins = outer.contentsMargins()
+        return margins.left() + margins.right()
+
+    def _arrange_settings(self):
+        """12.2: trzy bloki w jednym rzędzie, gdy się mieszczą; inaczej „Lista obiektów” w drugim rzędzie."""
+        frames = getattr(self, "_settings_frames", None)
+        if not frames:
+            return
+        one_row = (sum(frame.sizeHint().width() for frame in frames) + 10 * (len(frames) - 1)
+                   + self._outer_margins() + 24)
+        target = self._settings_layout if self.root.width() >= one_row else self._settings_second_row
+        frame = self._objects_frame
+        if frame.parentWidget() is not None and target.indexOf(frame) >= 0:
+            return
+        for layout in (self._settings_layout, self._settings_second_row):
+            if layout.indexOf(frame) >= 0:
+                layout.removeWidget(frame)
+        target.addWidget(frame, 1 if target is self._settings_second_row else 0)
 
     def _refresh_objects_label(self):
         title = getattr(self, "objects_title", None)
+        self._refresh_objects_combo()
         if self.project is None:
             self.objects_label.setText("")
             self.objects_label.hide()
@@ -1799,16 +1885,21 @@ class GPSRenamerApp:
         if not path:
             return
         try:
-            project = Project.create(path)
+            objects = ObjectList.from_table(path)
         except Exception as exc:
             QMessageBox.warning(self.root, "Lista obiektów", f"Nie udało się wczytać listy.\n\n{exc}")
             return
-        objects = project.objects
         answer = QMessageBox.question(self.root, "Lista obiektów",
                                       f"{objects.summary()}\n\nRozpoznane kolumny:\n{objects.mapping_text}\n\n"
                                       "Pozostałe kolumny zostaną pominięte. Czy rozpoznanie jest prawidłowe?")
         if answer != QMessageBox.StandardButton.Yes:
             return
+        try:
+            project = Project.from_objects(objects)
+        except OSError as exc:
+            QMessageBox.warning(self.root, "Lista obiektów", f"Nie udało się zapisać projektu.\n\n{exc}")
+            return
+        _save_user_setting("project_auto", True)
         self.project = project
         _save_user_setting("active_project", str(project.folder))
         self._refresh_objects_label()
@@ -1816,27 +1907,97 @@ class GPSRenamerApp:
                                 + objects.summary() + f" Projekt zapisany w: {project.folder}"))
         self.status_var.set(f"Wczytano listę obiektów: {objects.name} ({len(objects.entries)} adresów).")
 
-    def save_documentation_excel(self):
-        """12.2: zapis zakładki „Dokumentacja zdjęciowa” w pliku Excela listy obiektów."""
-        if self.project is None:
-            QMessageBox.information(self.root, "Zapisz w Excelu", "Najpierw wczytaj listę obiektów (przycisk „Wczytaj…”).")
+    def _refresh_objects_combo(self):
+        """12.2: rozwijana lista wczytanych list obiektów; pierwsza pozycja „Automatycznie”."""
+        combo = getattr(self, "objects_combo", None)
+        if combo is None:
             return
+        self._saved_projects = saved_projects()
+        auto = load_json(USER_SETTINGS_FILE, {}).get("project_auto", True)
+        with QSignalBlocker(combo):
+            combo.clear()
+            combo.addItem("Automatycznie", "auto")
+            for folder, name, _cities in self._saved_projects:
+                combo.addItem(name, str(folder))
+            current = str(self.project.folder) if self.project is not None else ""
+            index = 0 if auto else max(0, combo.findData(current))
+            combo.setCurrentIndex(index)
+        combo.setVisible(len(self._saved_projects) > 1)
+
+    def _on_objects_combo(self, index):
+        data = self.objects_combo.itemData(index)
+        if data == "auto":
+            _save_user_setting("project_auto", True)
+            self.events.put(("log", "Lista obiektów: wybór automatyczny według miejscowości ze zdjęć."))
+            return
+        _save_user_setting("project_auto", False)
+        self._switch_project(Path(data), "wybrana ręcznie")
+
+    def _switch_project(self, folder, reason):
+        try:
+            project = Project(folder)
+        except (OSError, ValueError, KeyError) as exc:
+            log_error(f"Nie można wczytać projektu {folder}: {exc}")
+            return False
+        self.project = project
+        _save_user_setting("active_project", str(project.folder))
+        self.events.put(("log", f"Lista obiektów: {project.objects.name} ({reason}) — udokumentowano "
+                                f"{len(project.documented())} z {len(project.objects.entries)}."))
+        self.events.put(("objects_refresh",))
+        return True
+
+    def _auto_select_project(self, photo_cities):
+        """12.2: po analizie wybiera listę, której miejscowości pasują do zdjęć (tylko w trybie automatycznym)."""
+        if not load_json(USER_SETTINGS_FILE, {}).get("project_auto", True):
+            return
+        from object_list import best_project_for_cities
+        projects = getattr(self, "_saved_projects", None) or saved_projects()
+        if len(projects) < 2:
+            return
+        folder = best_project_for_cities(projects, photo_cities)
+        if folder is None or (self.project is not None and Path(folder) == Path(self.project.folder)):
+            return
+        self._switch_project(folder, "wybrana automatycznie według miejscowości ze zdjęć")
+
+    def open_object_list_file(self):
+        """12.2: otwiera plik wczytanej listy (Excel otwiera się na zakładce „Dokumentacja zdjęciowa”)."""
+        if self.project is None:
+            QMessageBox.information(self.root, "Otwórz listę", "Najpierw wczytaj listę obiektów (przycisk „Wczytaj…”).")
+            return
+        source = Path(self.project.objects.source)
+        target = source if source.suffix.lower() in {".xlsx", ".xlsm"} else source.with_name(source.stem + "_dokumentacja.xlsx")
+        if not target.is_file():
+            target = source
+        if not target.is_file():
+            QMessageBox.warning(self.root, "Otwórz listę", f"Nie znaleziono pliku listy: {source}")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+
+    def save_documentation_excel(self, quiet=True):
+        """12.2: zapis zakładki „Dokumentacja zdjęciowa” — wywoływany sam po zmianie nazw i po cofnięciu.
+        Zwraca krótki tekst (jedna linijka) do pokazania w oknie sprawdzania."""
+        if self.project is None:
+            return ""
         from excel_status import ExcelBusy, write_documentation
         try:
             target, backup, counts = write_documentation(self.project, getattr(self.project, "session", None))
-        except ExcelBusy as exc:
-            QMessageBox.warning(self.root, "Zapisz w Excelu", str(exc))
-            return
+        except ExcelBusy:
+            self._excel_pending = True
+            self.events.put(("log", "Excel: plik listy jest otwarty — zamknij go; zapis przy następnej zmianie nazw "
+                                    "albo przyciskiem „Zapisz Excel”."))
+            return "Excel: zamknij plik"
         except Exception as exc:
+            self._excel_pending = True
             log_error(f"Zapis w Excelu: {exc}")
-            QMessageBox.warning(self.root, "Zapisz w Excelu", f"Nie udało się zapisać zakładki w Excelu.\n\n{exc}")
-            return
-        text = (f"Zapisano zakładkę „Dokumentacja zdjęciowa” w pliku {target.name}: "
-                f"✔ {counts[DONE]} udokumentowanych, ◐ {counts[PENDING]} czeka na zapis, ✖ {counts[MISSING]} bez zdjęcia.")
-        if backup is not None:
-            text += f" Kopia zapasowa: {backup}"
-        self.events.put(("log", text))
-        self.status_var.set(f"Zapisano w Excelu: {target.name}")
+            self.events.put(("log", f"Excel: nie udało się zapisać zakładki ({exc})."))
+            return "Excel: błąd zapisu"
+        self._excel_pending = False
+        text = f"Excel ✔ {counts[DONE]} · ◐ {counts[PENDING]} · ✖ {counts[MISSING]}"
+        self.events.put(("log", f"Zapisano zakładkę „Dokumentacja zdjęciowa” w pliku {target.name}: {text}."
+                                + (f" Kopia: {backup.name}" if backup is not None else "")))
+        if not quiet:
+            QMessageBox.information(self.root, "Excel", text)
+        return text
 
     def _start_update_check(self):
         """12.2: raz na dobę, w tle — czy na GitHubie jest nowsza wersja (tylko informacja i link)."""
@@ -1882,21 +2043,17 @@ class GPSRenamerApp:
 
     def choose_photos(self):
         """Wybór konkretnych zdjęć; analiza obejmuje wyłącznie wskazane pliki."""
-        dialog = QFileDialog(self.root)
-        dialog.setOptions(FILE_DIALOG_OPTIONS | QFileDialog.Option.DontUseCustomDirectoryIcons)
-        dialog.setWindowTitle("Wybierz zdjęcia do zmiany nazw")
-        dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
-        folder_filter = PhotoFolderFilter(dialog)
-        dialog.setProxyModel(folder_filter)
-        dialog.setNameFilters(["Zdjęcia JPG/JPEG (*.jpg *.jpeg)", "Wszystkie pliki (*)"])
+        # 12.2: zwykłe okno Windows, takie jak przy wyborze listy obiektów.
         folder = PHOTO_FOLDER.parent if PHOTO_FOLDER.name.casefold() == DATA_FOLDER_NAME.casefold() else PHOTO_FOLDER
-        dialog.setDirectory(str(folder if folder.is_dir() else _default_photo_folder()))
-        dialog.setLabelText(QFileDialog.DialogLabel.LookIn, "Folder:")
-        dialog.setLabelText(QFileDialog.DialogLabel.FileType, "Typ pliku:")
-        try:
-            selected = dialog.selectedFiles() if dialog.exec() == QDialog.DialogCode.Accepted else []
-        finally:
-            dialog.deleteLater()
+        selected, _ = QFileDialog.getOpenFileNames(
+            self.root, "Wybierz zdjęcia do zmiany nazw",
+            str(folder if folder.is_dir() else _default_photo_folder()),
+            "Zdjęcia JPG/JPEG (*.jpg *.jpeg);;Wszystkie pliki (*)", options=FILE_DIALOG_OPTIONS)
+        if any(Path(item).parent.name.casefold() == DATA_FOLDER_NAME.casefold() for item in selected):
+            QMessageBox.information(self.root, "Wybierz zdjęcia",
+                                    f"Folder „{DATA_FOLDER_NAME}” zawiera dane robocze programu, a nie zdjęcia do zmiany "
+                                    "nazw. Wybierz zdjęcia z folderu nadrzędnego.")
+            return
         if not selected:
             return
         paths = [Path(item) for item in selected]
@@ -2668,6 +2825,15 @@ class GPSRenamerApp:
 
     def _write_report(self, photo_data, results, decisions=None):
         decisions = decisions or {}
+        # 12.2: przy kilku wczytanych listach — lista według miejscowości ze zdjęć (tryb „Automatycznie”).
+        photo_cities = collections.Counter()
+        for _path, _dt, gps, _camera in photo_data:
+            found = results.get(coord_key(*gps), {}) if gps else {}
+            city = (found.get("parts") or ("",))[0] or (found.get("shadow_parts") or ("",))[0]
+            if city:
+                photo_cities[city] += 1
+        if photo_cities:
+            self._auto_select_project(photo_cities)
         # Stałe identyfikatory aparatów: numer seryjny, a gdy go brak — producent + model.
         signatures = sorted({camera_signature(cam) for _, _, _, cam in photo_data if camera_signature(cam)})
         # Mapa jest trwała: ten sam aparat zachowuje identyfikator w kolejnych analizach.
@@ -2976,6 +3142,8 @@ class GPSRenamerApp:
                     self.hard_progress_label.set(f"Zasięg OSM: {done} / {total} lokalizacji · zapytania: {queries}")
                 elif kind == "stats":
                     self.error_var.set(f"Błędy usług: {item[1]}")
+                elif kind == "objects_refresh":
+                    self._refresh_objects_label()
                 elif kind == "update":
                     self._show_update(item[1], item[2])
                 elif kind == "summary":

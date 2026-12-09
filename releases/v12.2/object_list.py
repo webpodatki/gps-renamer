@@ -323,6 +323,45 @@ def projects_root():
     return root / "GPS_Renamer" / "Projekty"
 
 
+def saved_projects(root=None):
+    """12.2: wszystkie wczytane wcześniej listy (projekty) — [(folder, nazwa, miejscowości {fold: liczba})]."""
+    root = Path(root) if root else projects_root()
+    out = []
+    if not root.is_dir():
+        return out
+    for folder in sorted(root.iterdir(), key=lambda item: item.name.casefold()):
+        path = folder / "lista.json"
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        cities = {}
+        for entry in data.get("entries", []):
+            key = fold(entry.get("city", ""))
+            if key:
+                cities[key] = cities.get(key, 0) + 1
+        out.append((folder, data.get("name") or folder.name, cities))
+    return out
+
+
+def best_project_for_cities(projects, photo_cities):
+    """12.2: lista, której miejscowości najlepiej pasują do miejscowości ze zdjęć.
+    projects — wynik saved_projects(); photo_cities — {miejscowość: liczba zdjęć}. Zwraca folder albo None."""
+    wanted = {}
+    for city, count in photo_cities.items():
+        key = fold(city)
+        if key:
+            wanted[key] = wanted.get(key, 0) + count
+    best, best_score = None, 0
+    for folder, _name, cities in projects:
+        score = sum(count for city, count in wanted.items() if city in cities)
+        if score > best_score:
+            best, best_score = folder, score
+    return best
+
+
 def safe_name(name):
     cleaned = re.sub(r"[^\w\- ]+", "_", str(name), flags=re.UNICODE).strip() or "Projekt"
     return cleaned[:60]
@@ -349,11 +388,32 @@ class Project:
 
     @classmethod
     def create(cls, table_path, name=None):
-        objects = ObjectList.from_table(table_path, name)
-        folder = projects_root() / safe_name(objects.name)
+        return cls.from_objects(ObjectList.from_table(table_path, name))
+
+    @classmethod
+    def from_objects(cls, objects, root=None):
+        """Zapisuje listę jako projekt. 12.2: przy ponownym wczytaniu tej samej listy postęp zostaje —
+        identyfikatory obiektów są przenoszone według wiersza tabeli (np. gdy ID zmienia się z „W5” na „fid”)."""
+        folder = (Path(root) if root else projects_root()) / safe_name(objects.name)
         folder.mkdir(parents=True, exist_ok=True)
+        old_ids = {}
+        try:
+            old = json.loads((folder / "lista.json").read_text(encoding="utf-8"))
+            old_ids = {entry["id"]: entry.get("row") for entry in old.get("entries", [])}
+        except (OSError, ValueError, KeyError):
+            pass
         (folder / "lista.json").write_text(json.dumps(objects.to_json(), ensure_ascii=False), encoding="utf-8")
-        return cls(folder)
+        project = cls(folder)
+        by_row = {entry.get("row"): entry["id"] for entry in objects.entries}
+        changed = False
+        for item in project.progress.values():
+            new_id = by_row.get(old_ids.get(item.get("id")))
+            if new_id is not None and new_id != item.get("id"):
+                item["id"] = new_id
+                changed = True
+        if changed:
+            project.save()
+        return project
 
     def record(self, key, entry_id, address, when, file="", renamed=False):
         """12.2: zapamiętuje też nazwę pliku i to, czy nazwa została już zmieniona (stan ✔)."""

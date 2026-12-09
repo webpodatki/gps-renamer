@@ -166,5 +166,87 @@ class UpdateCheckTest(unittest.TestCase):
             self.assertIsNone(update_check.latest_release("test"))
 
 
+def make_prg(folder, rows):
+    import sqlite3
+    path = Path(folder) / "prg-28.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE addresses(lat REAL, lon REAL, city TEXT, street TEXT, number TEXT)")
+        db.executemany("INSERT INTO addresses VALUES (?,?,?,?,?)", rows)
+    return path
+
+
+class AddressLookupTest(unittest.TestCase):
+    def setUp(self):
+        from address_lookup import AddressLookup, prg_databases
+        folder = tempfile.mkdtemp()
+        make_prg(folder, [(53.73400, 20.48600, "Olsztyn", "Jerzego Bukowskiego", "2"),
+                          (53.73420, 20.48640, "Olsztyn", "Jerzego Bukowskiego", "4"),
+                          (53.73300, 20.48500, "Olsztyn", "Jarocka", "78F")])
+        csv_path = Path(tempfile.mkdtemp()) / "olsztyn.csv"
+        csv_path.write_text("fid;miasto;ulica;nr;lat;lon\n1234;Olsztyn;Bukowskiego;2;53.73401;20.48601\n",
+                            encoding="utf-8")
+        self.objects = ObjectList.from_table(csv_path)
+        self.lookup = AddressLookup(prg_databases([folder]), self.objects)
+        self.gps = (53.7336, 20.4857)
+
+    def test_streets_list_first(self):
+        streets = self.lookup.streets("Olsztyn", self.gps)
+        self.assertEqual(streets[0], ("Bukowskiego", True))
+        self.assertIn(("Jarocka", False), streets)
+        self.assertNotIn(("Jerzego Bukowskiego", False), streets)  # ta sama ulica co z listy
+
+    def test_numbers_with_list_id(self):
+        numbers = self.lookup.numbers("Olsztyn", "Bukowskiego", self.gps)
+        self.assertEqual(numbers[0][0], "2")
+        self.assertEqual(numbers[0][2], "1234")
+        self.assertEqual([n for n, _m, _i in numbers], ["2", "4"])
+
+    def test_at_point(self):
+        found = self.lookup.at_point(53.73402, 20.48603)
+        self.assertEqual(found[:3], ("Olsztyn", "Bukowskiego", "2"))
+        self.assertEqual(found[4], "1234")
+        prg = self.lookup.at_point(53.73301, 20.48502)
+        self.assertEqual(prg[:3], ("Olsztyn", "Jarocka", "78F"))
+
+
+class ManyListsTest(unittest.TestCase):
+    def test_best_list_by_city_and_progress_kept(self):
+        from object_list import best_project_for_cities, saved_projects
+        root = Path(tempfile.mkdtemp())
+        folder = Path(tempfile.mkdtemp())
+        braniewo = folder / "Braniewo.csv"
+        braniewo.write_text("miasto;ulica;nr\nBraniewo;Gdańska;1\nBraniewo;Gdańska;3\n", encoding="utf-8")
+        olsztyn = folder / "Olsztyn.csv"
+        olsztyn.write_text("miasto;ulica;nr\nOlsztyn;Bukowskiego;2\n", encoding="utf-8")
+        first = Project.from_objects(ObjectList.from_table(braniewo), root)
+        Project.from_objects(ObjectList.from_table(olsztyn), root)
+        projects = saved_projects(root)
+        self.assertEqual(len(projects), 2)
+        self.assertEqual(best_project_for_cities(projects, {"Olsztyn": 5, "Braniewo": 1}).name, "Olsztyn")
+        # Ponowne wczytanie listy z kolumną fid: postęp przechodzi na nowe ID według wiersza.
+        first.record("k", "W3", "Gdańska 3", "2026-12-10", file="a.jpg", renamed=True)
+        first.save()
+        braniewo.write_text("fid;miasto;ulica;nr\n11;Braniewo;Gdańska;1\n13;Braniewo;Gdańska;3\n", encoding="utf-8")
+        again = Project.from_objects(ObjectList.from_table(braniewo), root)
+        self.assertEqual(again.progress["k"]["id"], "13")
+        self.assertEqual(again.states()["13"]["state"], DONE)
+
+
+class MapBridgeTest(unittest.TestCase):
+    def test_only_with_key(self):
+        import urllib.error
+        import urllib.request
+        from map_bridge import MapBridge
+        bridge = MapBridge()
+        url = bridge.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(url.replace(bridge.token, "zly") + "&lat=1&lon=2", timeout=5)
+            urllib.request.urlopen(url + "&lat=53.7&lon=20.4&id=1234", timeout=5).read()
+            self.assertEqual(bridge.take(), (53.7, 20.4, "1234"))
+        finally:
+            bridge.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

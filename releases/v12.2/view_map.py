@@ -43,8 +43,10 @@ def cone(lat, lon, direction, half_angle=CONE_HALF_ANGLE, length=CONE_LENGTH_M):
     return [[round(a, 7), round(b, 7)] for a, b in points]
 
 
-def build_html(photos, title="GPS Renamer — mapa kierunków"):
-    """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}"""
+def build_html(photos, title="GPS Renamer — mapa kierunków", bridge_url="", buildings=None):
+    """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}
+    12.2: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
+    [{lat, lon, label, id, state}] w kolorach stanu."""
     features = []
     for photo in photos:
         item = {"name": photo["name"], "time": photo.get("time", ""), "lat": photo["lat"], "lon": photo["lon"],
@@ -63,6 +65,8 @@ def build_html(photos, title="GPS Renamer — mapa kierunków"):
             })
         features.append(item)
     data = json.dumps(features, ensure_ascii=False)
+    extra = json.dumps({"bridge": bridge_url, "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
+                       ensure_ascii=False)
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8">
 <title>{html.escape(title)}</title>
@@ -150,12 +154,54 @@ photos.forEach((p, i) => {{
         (c.view === 'view' ? '<br>◎ aparat skierowany tutaj' : (c.view === 'behind' ? '<br>✖ za aparatem' : '')));
   }});
 }});
+// 12.2: budynki z listy obiektów w kolorach stanu i wybór adresu kliknięciem (wysyłany tylko do programu na tym komputerze).
+const extra = {extra};
+const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#1a7f37', '#e5534b', '◐ czeka na zapis'],
+                     missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
+function sendPick(lat, lon, id) {{
+  if (!extra.bridge) return;
+  const img = new Image();
+  img.onload = () => map.closePopup();
+  img.onerror = () => alertBox('Program GPS Renamer nie odpowiada — czy okno „Sprawdź i zmień nazwy” jest otwarte?');
+  img.src = extra.bridge + '&lat=' + lat.toFixed(7) + '&lon=' + lon.toFixed(7) + (id ? '&id=' + encodeURIComponent(id) : '');
+  showToast('Wysłano do programu — sprawdź pola adresu w oknie GPS Renamera.');
+}}
+function showToast(text) {{
+  let t = document.getElementById('toast');
+  if (!t) {{ t = document.createElement('div'); t.id = 'toast';
+    t.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#1f2328;color:#fff;padding:6px 12px;border-radius:6px;font:13px Segoe UI,sans-serif';
+    document.body.appendChild(t); }}
+  t.textContent = text; t.style.display = 'block';
+  clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 3500);
+}}
+function alertBox(text) {{ showToast(text); }}
+document.addEventListener('click', ev => {{
+  const btn = ev.target.closest ? ev.target.closest('button.pick') : null;
+  if (btn) sendPick(Number(btn.dataset.lat), Number(btn.dataset.lon), btn.dataset.id);
+}});
+extra.buildings.forEach(b => {{
+  const st = STATE_STYLE[b.state] || STATE_STYLE.missing;
+  const marker = L.circleMarker([b.lat, b.lon], {{radius: 6, color: st[0], weight: b.state === 'pending' ? 3 : 2,
+    fillColor: st[1], fillOpacity: 0.85}}).addTo(map);
+  marker.bindPopup('<b>' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') + '<br>' + st[2] +
+    (extra.bridge ? '<br><button class="pick" style="margin-top:6px" data-lat="' + b.lat + '" data-lon="' + b.lon +
+      '" data-id="' + esc(String(b.id)) + '">Wybierz ten budynek</button>' : ''));
+}});
+if (extra.bridge) {{
+  map.on('click', e => {{
+    L.popup().setLatLng(e.latlng).setContent('<button class="pick" data-lat="' + e.latlng.lat + '" data-lon="' +
+      e.latlng.lng + '" data-id="">Użyj adresu w tym miejscu</button><br><span style="color:#666">najbliższy adres z listy albo PRG</span>')
+      .openOn(map);
+  }});
+}}
 if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:19}}); else map.setView([52, 19], 6);
 const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   d.innerHTML = '<b>Mapa kierunków</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
   '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
   '<br><span class="lbl off">adres</span> spoza listy' +
+  (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#e5534b">●</span> ◐ ✖ budynki z listy (stan)' : '') +
+  (extra.bridge ? '<br><i>Kliknij mapę, aby wybrać adres w tym miejscu</i>' : '') +
   (photos.length > 1 ? '<hr style="margin:4px 0">' + photos.map((p, i) =>
      '<div class="ph" data-i="' + i + '" style="cursor:pointer"><span style="display:inline-block;width:10px;height:10px;' +
      'border-radius:5px;background:' + p.color + ';margin-right:5px"></span>' + esc(p.name) +
@@ -193,13 +239,14 @@ def photos_from_report_rows(rows):
     return out
 
 
-def write_map(rows, folder, colors=None):
-    """colors: {nazwa pliku: kolor} — 12.2: kolor zdjęcia zgodny z paskiem na liście w programie."""
+def write_map(rows, folder, colors=None, bridge_url="", buildings=None):
+    """colors: {nazwa pliku: kolor} — 12.2: kolor zdjęcia zgodny z paskiem na liście w programie;
+    bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów."""
     photos = photos_from_report_rows(rows)
     for photo in photos:
         photo["color"] = (colors or {}).get(photo["name"])
     path = Path(folder) / "GPS_Renamer_mapa_kierunkow.html"
-    path.write_text(build_html(photos), encoding="utf-8")
+    path.write_text(build_html(photos, bridge_url=bridge_url, buildings=buildings), encoding="utf-8")
     return path
 
 

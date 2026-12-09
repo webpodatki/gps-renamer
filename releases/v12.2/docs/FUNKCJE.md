@@ -80,7 +80,12 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 
 - **Mapa trasy** (12.1): trasa każdego telefonu w kolejności czasu (zdjęcia z zamrożonym GPS poza linią), trasa GPX, godziny i długość tras oraz **„co pominąłem”** — budynki z listy obiektów do 30 m od trasy, które nie mają jeszcze zdjęcia (czerwone znaczniki).
 - **Stany budynków na mapie trasy** (12.2): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
-- **Zakładka „Dokumentacja zdjęciowa”** (12.2, przycisk „Zapisz w Excelu”): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Zakładka „Dokumentacja zdjęciowa”** (12.2, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz listę”, „Zapisz Excel” gdy plik był otwarty): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Podpowiedzi adresu** (12.2): pola Ulica i Numer podpowiadają najpierw budynki z listy obiektów (✔, ID), potem PRG w okolicy zdjęcia (z odległością).
+- **Wybór adresu z mapy kierunków** (12.2): klik w mapę → „Użyj adresu w tym miejscu” → najbliższy adres z listy (do 25 m) lub PRG wpisany w pola; budynki z listy w kolorach stanu.
+- **Kilka list obiektów** (12.2): rozwijana lista wczytanych list, tryb „Automatycznie” według miejscowości ze zdjęć; ponowne wczytanie listy zachowuje postęp.
+- **Filtr aparatów** (12.2): przy sortowaniu według czasu — „Wszystkie aparaty” i przycisk każdego aparatu (marka/model, kolor trasy).
+- **Układ okna** (12.2): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (blok „Lista obiektów” przechodzi do drugiego rzędu, gdy okno jest wąskie); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
 - **Informacja o nowej wersji** (12.2): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
 
 ## 5. Nazwy plików

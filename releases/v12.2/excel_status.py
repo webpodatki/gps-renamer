@@ -138,6 +138,11 @@ def write_documentation(project, session=None, now=None):
         book.remove(old)
     sheet = book.create_sheet(DOCUMENTATION_SHEET, position if position is not None else len(book.sheetnames))
 
+    # 12.2: plik otwiera się w Excelu od razu na tej zakładce (dane pozostałych zakładek bez zmian).
+    for other in book.worksheets:
+        other.sheet_view.tabSelected = False
+    book.active = book.sheetnames.index(DOCUMENTATION_SHEET)
+    sheet.sheet_view.tabSelected = True
     sheet["A1"] = f"Stan na: {now:%Y-%m-%d, godz. %H:%M}"
     sheet["A1"].font = Font(bold=True, size=12)
     sheet["A2"] = " · ".join(f"{STATE_LABELS[s]} — {STATE_DESCRIPTIONS[s]}" for s in (DONE, PENDING, MISSING))

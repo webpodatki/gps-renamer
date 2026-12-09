@@ -7,18 +7,19 @@ from queue import Empty, Queue
 from threading import Thread
 
 from PySide6.QtCore import QSettings, QEvent, QItemSelectionModel, QPoint, QSignalBlocker, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImageReader, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import (QColor, QStandardItem, QStandardItemModel, QDesktopServices, QFont, QIcon, QImageReader, QKeySequence, QPainter, QPixmap,
+                           QShortcut)
 from PySide6.QtNetwork import QNetworkAccessManager
 from PySide6.QtWidgets import (
     QMenu,
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QVBoxLayout, QWidget,
+    QCompleter, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
 
 from address_engine import address_key
-from view_map import photo_color, write_map, write_route_map
+from view_map import ROUTE_COLORS, photo_color, write_map, write_route_map
 from explorer_select import show_in_folder
 from qt_address_review import Review
 from qt_interface import button, section, set_button
@@ -201,11 +202,22 @@ class Workbench(QDialog):
         for mode, text in (("address", "Adres"), ("time", "Czas")):
             control = button(sort_row, text, lambda _checked=False, value=mode: self.set_sort_mode(value))
             control.setCheckable(True)
+            # 12.2: przyciski rozciągnięte po równo na szerokość bloku (miejsce na kolejny, np. „Wydarzenia”).
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            sort_row.setStretch(sort_row.count() - 1, 1)
             self.sort_buttons[mode] = control
-        sort_row.addStretch()
+        # 12.2: przy sortowaniu „Czas” — wybór aparatu (każdy telefon ma swoją trasę).
+        self.camera_filter = str(self.sort_settings.value("camera_filter", "") or "")
+        self.camera_bar = QWidget()
+        self.camera_row = QHBoxLayout(self.camera_bar)
+        self.camera_row.setContentsMargins(0, 0, 0, 0)
+        self.camera_row.setSpacing(4)
+        self.camera_buttons = {}
+        self.camera_bar.hide()
         self.refresh_sort_buttons()
         left.addWidget(self.search)
         left.addLayout(sort_row)
+        left.addWidget(self.camera_bar)
         for widget in (self.only_review, self.photo_list):
             left.addWidget(widget)
         split.addWidget(self.sidebar)
@@ -266,6 +278,24 @@ class Workbench(QDialog):
             fields.addLayout(col, 1 if label == "Numer" else 2)
             self.fields.append(edit)
         right.addLayout(fields)
+        # 12.2: podpowiedzi ulic i numerów — najpierw lista obiektów (✔ i ID), potem PRG w okolicy zdjęcia.
+        self._lookup = None
+        self._completion_keys = {}
+        self.map_timer = QTimer(self)
+        self.map_timer.setInterval(400)
+        self.map_timer.timeout.connect(self.take_map_pick)
+        self.completers = []
+        for index, edit in enumerate(self.fields[1:], 1):
+            completer = QCompleter(QStandardItemModel(self), self)
+            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            completer.setFilterMode(Qt.MatchFlag.MatchContains if index == 1 else Qt.MatchFlag.MatchStartsWith)
+            completer.setCompletionRole(Qt.ItemDataRole.UserRole)
+            completer.setMaxVisibleItems(12)
+            edit.setCompleter(completer)
+            edit.textEdited.connect(lambda _text, i=index: self.refresh_completions(i))
+            edit.setProperty("completionField", index)
+            edit.installEventFilter(self)
+            self.completers.append(completer)
         self.context_actions = QHBoxLayout()
         right.addLayout(self.context_actions)
         self.preview = QLabel()
@@ -321,6 +351,12 @@ class Workbench(QDialog):
         self.message = QLabel()
         self.message.setWordWrap(True)
         footer.addWidget(self.message, 1)
+        # 12.2: gdy plik listy był otwarty w Excelu — ręczne ponowienie zapisu zakładki.
+        self.excel_now_btn = QPushButton("Zapisz Excel")
+        self.excel_now_btn.setToolTip("Zapisz zakładkę „Dokumentacja zdjęciowa” w pliku listy (zamknij go najpierw w Excelu).")
+        self.excel_now_btn.clicked.connect(self.save_excel_now)
+        self.excel_now_btn.hide()
+        footer.addWidget(self.excel_now_btn)
         self.selection_status = QLabel()
         footer.addWidget(self.selection_status)
         copyright_label = QLabel("Copyright © 2026 Rafał Kotyła · Licencja GNU GPL v3")
@@ -371,6 +407,7 @@ class Workbench(QDialog):
             return
         current = self.group.key if self.group else None
         self.rows, self.photos = self.backend.read()
+        self._lookup, self._completion_keys = None, {}  # 12.2: lista obiektów mogła się zmienić
         grouped = {}
         for photo in self.photos:
             row = self.rows[photo.name]
@@ -423,6 +460,74 @@ class Workbench(QDialog):
                                       f"{len(objects.entries)} obiektów — odświeża się po każdym zatwierdzeniu.")
         self.list_progress.show()
 
+    def camera_labels(self):
+        """12.2: {ID aparatu: (marka, model, kolor trasy)} — kolory jak na mapie trasy (alfabetycznie po modelu)."""
+        found = {}
+        for row in self.rows.values():
+            camera_id = str(row.get("ID aparatu", "")).strip()
+            if camera_id and camera_id not in found:
+                found[camera_id] = (str(row.get("Producent aparatu", "")).strip(),
+                                    str(row.get("Model aparatu", "")).strip() or "Nieznany aparat")
+        models = sorted({model for _brand, model in found.values()})
+        out = {}
+        for camera_id, (brand, model) in found.items():
+            short = model[len(brand):].strip() if brand and model.casefold().startswith(brand.casefold()) else model
+            out[camera_id] = (brand.title() if brand.islower() else brand, short or model,
+                              ROUTE_COLORS[models.index(model) % len(ROUTE_COLORS)])
+        return out
+
+    def refresh_camera_bar(self):
+        cameras = self.camera_labels() if self.sort_mode == "time" else {}
+        if self.camera_filter and self.camera_filter not in cameras:
+            self.camera_filter = ""
+        if len(cameras) < 2:
+            self.camera_bar.hide()
+            self.camera_filter = ""
+            return
+        if set(self.camera_buttons) != {""} | set(cameras):
+            while self.camera_row.count():
+                item = self.camera_row.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self.camera_buttons = {}
+            for camera_id, text, color in [("", "Wszystkie\naparaty", None)] + [
+                    (key, f"{brand}\n{model}" if brand else model, color)
+                    for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]:
+                control = QPushButton(text)
+                control.setCheckable(True)
+                control.setStyleSheet("font-size: 8pt; padding: 2px 4px;")
+                control.setFixedHeight(40)
+                control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                if color:
+                    dot = QPixmap(12, 12)
+                    dot.fill(Qt.GlobalColor.transparent)
+                    painter = QPainter(dot)
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    painter.setBrush(QColor(color))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawEllipse(0, 0, 12, 12)
+                    painter.end()
+                    control.setIcon(QIcon(dot))
+                    control.setToolTip("Tylko zdjęcia z tego aparatu · kolor trasy na mapie trasy")
+                control.clicked.connect(lambda _checked=False, value=camera_id: self.set_camera_filter(value))
+                self.camera_row.addWidget(control, 1)
+                self.camera_buttons[camera_id] = control
+        for camera_id, control in self.camera_buttons.items():
+            control.setChecked(camera_id == self.camera_filter)
+            set_button(control, primary=camera_id == self.camera_filter)
+        self.camera_bar.show()
+
+    def set_camera_filter(self, camera_id):
+        self.camera_filter = camera_id
+        self.sort_settings.setValue("camera_filter", camera_id)
+        self.render_groups()
+
+    def camera_matches(self, group):
+        if not self.camera_filter or self.sort_mode != "time":
+            return True
+        return any(str(self.rows.get(p.name, {}).get("ID aparatu", "")).strip() == self.camera_filter
+                   for p in group.members)
+
     def set_sort_mode(self, mode):
         self.sort_mode = mode
         self.sort_settings.setValue("sort_mode", mode)
@@ -465,13 +570,14 @@ class Workbench(QDialog):
     def render_groups(self, preferred=None):
         current = preferred if isinstance(preferred, tuple) else (self.group.key if self.group else None)
         term = self.search.text().strip().casefold()
+        self.refresh_camera_bar()
         self.photo_list.blockSignals(True)
         self.photo_list.clear()
         items = {}
         for phase, label in PHASES.items():
             if self.only_review.isChecked() and phase != "review":
                 continue
-            candidates = [g for g in self.groups.values() if g.phase == phase
+            candidates = [g for g in self.groups.values() if g.phase == phase and self.camera_matches(g)
                           and term in (g.title + " " + " ".join(p.name for p in g.members)).casefold()]
             if self.sort_mode == "time":
                 candidates.sort(key=lambda g: (self.group_start(g), g.title.casefold()))
@@ -613,7 +719,31 @@ class Workbench(QDialog):
         # 12.2: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
         everyone = list(self.group.members) if self.group else members
         colors = {p.name: photo_color(i) for i, p in enumerate(everyone)}
-        path = write_map(rows, tempfile.gettempdir(), colors)
+        # 12.2: budynki z listy w okolicy (kolory stanu) i wybór adresu kliknięciem na mapie.
+        bridge_factory = getattr(self.backend, "map_bridge", None)
+        bridge = bridge_factory() if bridge_factory else None
+        url = ""
+        if bridge is not None:
+            try:
+                url = bridge.start()
+            except OSError as exc:
+                self.message.setText(f"Wybór adresu z mapy niedostępny: {exc}")
+            else:
+                self.map_timer.start()
+        buildings = []
+        project = getattr(self.app, "project", None)
+        gps_points = [p.gps for p in members if p.gps]
+        if project is not None and gps_points:
+            states = project.states(getattr(project, "session", None))
+            seen = set()
+            for lat, lon in gps_points:
+                for _meters, entry in project.objects.near(lat, lon, 300):
+                    if entry["id"] not in seen:
+                        seen.add(entry["id"])
+                        buildings.append({"lat": entry["lat"], "lon": entry["lon"], "id": entry["id"],
+                                          "label": project.objects.label(entry),
+                                          "state": states.get(entry["id"], {}).get("state", "missing")})
+        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def select_photo(self, item, *_):
@@ -886,6 +1016,9 @@ class Workbench(QDialog):
         self.context_actions.addWidget(picker)
 
     def eventFilter(self, obj, event):
+        completion_field = obj.property("completionField")
+        if completion_field and event.type() == QEvent.Type.FocusIn:
+            self.refresh_completions(int(completion_field))  # 12.2: podpowiedzi gotowe przed pierwszą literą
         name = obj.property("photoRow")
         mouse_events = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
         if name and event.type() in mouse_events and event.button() == Qt.MouseButton.LeftButton:
@@ -1077,6 +1210,69 @@ class Workbench(QDialog):
             f"Bez automatycznego wyboru · {quantity(remaining)}."
         )
 
+    def take_map_pick(self):
+        """12.2: adres wybrany kliknięciem na mapie kierunków trafia do pól Miejscowość / Ulica / Numer."""
+        bridge_factory = getattr(self.backend, "map_bridge", None)
+        bridge = bridge_factory() if bridge_factory else None
+        pick = bridge.take() if bridge is not None else None
+        if pick is None:
+            return
+        lat, lon, object_id = pick
+        lookup = self.lookup()
+        project = getattr(self.app, "project", None)
+        entry = next((e for e in project.objects.entries if e["id"] == object_id), None) if project and object_id else None
+        if entry is not None:
+            found = (entry["city"], entry["street"], entry["number"], 0, entry["id"])
+        else:
+            found = lookup.at_point(lat, lon) if lookup is not None else None
+        if not found:
+            self.message.setText("Z mapy: w tym miejscu nie znaleziono adresu (lista obiektów i PRG).")
+            return
+        city, street, number, meters, list_id = found
+        self.fill_fields((city, street, number))
+        self.remember_current()
+        self.raise_()
+        self.activateWindow()
+        where = f"{street} {number}".strip() or city
+        self.message.setText(f"Z mapy: {city}, {where}" + (f" · ✔ lista ({list_id})" if list_id else "")
+                             + (f" · {meters:.0f} m od kliknięcia" if meters else "") + " — sprawdź i zatwierdź.")
+
+    def lookup(self):
+        if self._lookup is None:
+            factory = getattr(self.backend, "address_lookup", None)
+            self._lookup = factory() if factory else None
+        return self._lookup
+
+    def refresh_completions(self, index):
+        """12.2: przebudowuje podpowiedzi pola Ulica (index 1) albo Numer (index 2)."""
+        lookup = self.lookup()
+        if lookup is None:
+            return
+        photo = self.look_at or self.current_photo()
+        gps = photo.gps if photo is not None and photo.gps else None
+        city, street, _number = self.parts()
+        key = (city.casefold(), street.casefold() if index == 2 else "", gps)
+        if self._completion_keys.get(index) == key:
+            return
+        self._completion_keys[index] = key
+        model = self.completers[index - 1].model()
+        model.clear()
+        try:
+            if index == 1:
+                for name, on_list in lookup.streets(city, gps):
+                    item = QStandardItem(f"{name}  ✔ lista" if on_list else name)
+                    item.setData(name, Qt.ItemDataRole.UserRole)
+                    model.appendRow(item)
+            else:
+                for number, meters, object_id in lookup.numbers(city, street, gps):
+                    text = number + (f" · {meters:.0f} m" if meters is not None else "")
+                    text += f" · ✔ {object_id}" if object_id else ""
+                    item = QStandardItem(text)
+                    item.setData(number, Qt.ItemDataRole.UserRole)
+                    model.appendRow(item)
+        except Exception as exc:  # noqa: BLE001 — podpowiedzi nigdy nie mogą przerwać pracy
+            self.message.setText(f"Podpowiedzi adresów niedostępne: {exc}")
+
     def fill_fields(self, parts):
         for field, part in zip(self.fields, parts):
             field.setText(part)
@@ -1093,6 +1289,8 @@ class Workbench(QDialog):
         return tuple(field.text().strip() for field in self.fields)
 
     def update_status(self, *_):
+        pending = getattr(self.backend, "excel_pending", None)
+        self.excel_now_btn.setVisible(bool(pending and pending()))
         groups = self.selected_groups()
         targets = self.targets([self.group] if self.group else [])
         city, street, number = self.parts()
@@ -1259,7 +1457,8 @@ class Workbench(QDialog):
         try:
             self.backend.rename(ready)
             self.history.append(None)
-            self.message.setText(f"Zmieniono nazwy · {quantity(len(ready))}")
+            excel = getattr(self.backend, "excel_text", "")
+            self.message.setText(f"Zmieniono nazwy · {quantity(len(ready))}" + (f" · {excel}" if excel else ""))
         except (OSError, RuntimeError, ValueError) as exc:
             if self.backend.can_undo():
                 self.history.append(None)
@@ -1287,7 +1486,16 @@ class Workbench(QDialog):
         if self.history:
             self.history.pop()
         self._refresh()
-        self.message.setText("Cofnięto ostatnią operację.")
+        excel = getattr(self.backend, "excel_text", "")
+        self.message.setText("Cofnięto ostatnią operację." + (f" · {excel}" if excel else ""))
+        self.backend.excel_text = ""
+
+    def save_excel_now(self):
+        """12.2: ponowienie zapisu zakładki w Excelu."""
+        save = getattr(self.backend, "save_excel", None)
+        text = save() if save else ""
+        self.message.setText(text or "Brak wczytanej listy obiektów.")
+        self.update_status()
 
     def load_pixmap(self, photo, size):
         path = self.photo_path(photo)
