@@ -116,5 +116,5 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
 62. Instalator: na ostatniej stronie ptaszek „Uruchom GPS Renamer po zakończeniu instalacji” (domyślnie zaznaczony). Program startuje przez Eksploratora, czyli jako zwykły użytkownik, a nie administrator.
 63. Przyciski w blokach „Wyszukiwanie adresów” i „Lista obiektów” rozłożone równo na całą szerokość bloku.
 64. Przyciski aparatów: napisy wyśrodkowane (kropka koloru trasy przy marce nie przesuwa tekstu).
-65. Okno sprawdzania: przycisk „Mapa kierunków” nazywa się „Wybierz na mapie” (mapa wyboru adresu i kierunków zdjęć). Kolejność przycisków map: Mapa trasy, Wybierz na mapie │ Mapa OSM, Geoportal.
+65. Okno sprawdzania: przycisk „Mapa kierunków” nazywa się „Wybierz na mapie / zobacz kierunki” (dwie linie; mapa wyboru adresu i kierunków zdjęć). Kolejność przycisków map: Mapa trasy, Wybierz na mapie │ Mapa OSM, Geoportal.
 66. Testy: `python -m pytest tests` (42 testy, w tym 20 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.

@@ -46,7 +46,7 @@ Próg 8 m dotyczy różnicy odległości, a promień wyszukiwania określa, jak 
 - Po zatwierdzeniu program przechodzi do następnej grupy wymagającej decyzji.
 - **Sortuj: Adres / Czas** nad listą grup. „Czas” układa grupy w kolejności chodzenia po terenie (godzina na początku nazwy, nagłówki dni). Grupa oznaczona „⚠ w trakcie serii” powstała ze zdjęć zrobionych w czasie zamrożonego GPS tym samym telefonem — to często ten sam budynek.
 - W polach Miejscowość / Ulica / Numer Enter przechodzi do następnego pola. Zatwierdza Enter poza polami albo Ctrl + Enter.
-- **Wybierz na mapie** (mapa wyboru adresu) pokazuje zdjęcia podświetlone na niebiesko (co najmniej 2), w przeciwnym razie zaznaczone ✔.
+- **Wybierz na mapie / zobacz kierunki** (mapa wyboru adresu) pokazuje zdjęcia podświetlone na niebiesko (co najmniej 2), w przeciwnym razie zaznaczone ✔.
 - **📂 Pokaż w folderze** (w nagłówku grupy) otwiera Eksplorator z podświetlonymi zdjęciami. Prawy przycisk myszy na zdjęciu pokazuje w folderze to jedno zdjęcie.
 - Kliknięcie miniatury otwiera podgląd w oknie wielkości zdjęcia; **Powiększ / dopasuj** i kółko myszy powiększają, strzałki lewo/prawo przechodzą między zdjęciami.
 
@@ -112,7 +112,7 @@ Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Prz
 ## Ręczne wpisywanie adresu (od wersji 12.2)
 
 - **Podpowiedzi:** w polu **Ulica** zacznij pisać (np. „Buk”) — na górze są ulice z listy obiektów (✔ lista), niżej ulice z PRG w okolicy zdjęcia. W polu **Numer** podpowiedzi pokazują odległość od zdjęcia i ID budynku z listy, np. „2 · 85 m · ✔ 1234”. Działa bez internetu.
-- **Klik na mapie:** kliknij **Wybierz na mapie**, kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer. Sprawdź i zatwierdź jak zwykle. Okno „Sprawdź i zmień nazwy” musi być otwarte; połączenie działa tylko na tym komputerze.
+- **Klik na mapie:** kliknij **Wybierz na mapie / zobacz kierunki**, kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer. Sprawdź i zatwierdź jak zwykle. Okno „Sprawdź i zmień nazwy” musi być otwarte; połączenie działa tylko na tym komputerze.
 - Na mapie wyboru adresu są też budynki z listy w promieniu 300 m, w kolorach stanu (✔ / ◐ / ✖).
 
 ## Sortowanie według czasu i kilka aparatów (od wersji 12.2)
@@ -125,7 +125,7 @@ Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Prz
 - Program odczytuje z EXIF kierunek, w którym był skierowany aparat. Zapisuje go m.in. aplikacja **Open Camera** (Android) po włączeniu w ustawieniach opcji **Zapisuj dane lokalizacji**, **Zapisuj kierunek kompasu** i **Wymagaj danych geolokalizacji**. Fabryczne aplikacje aparatu zwykle tego nie robią.
 - Kierunek może tylko **obniżyć** pewność propozycji. Jeśli pewny adres leży za aparatem albo poza kadrem, a w kierunku zdjęcia jest inny budynek do 18 m, zdjęcie trafia do sprawdzenia z powodem „Aparat skierowany na …”.
 - Kierunek z kompasu jest magnetyczny; program dolicza deklinację (ok. 5,5–7,5° w Polsce). Kompas telefonu myli się zwykle o 10–20°, dlatego przed wyjazdem w teren warto go skalibrować ruchem telefonu w kształcie ósemki.
-- Przycisk **Wybierz na mapie** (do 12.1 „Mapa kierunków”) w oknie sprawdzania otwiera w przeglądarce mapę z polem widzenia aparatu (kolorowy klin dla każdego zdjęcia) i propozycjami adresów dla zdjęć z wybranej grupy. Do podkładu mapy potrzebny jest internet.
+- Przycisk **Wybierz na mapie / zobacz kierunki** (do 12.1 „Mapa kierunków”) w oknie sprawdzania otwiera w przeglądarce mapę z polem widzenia aparatu (kolorowy klin dla każdego zdjęcia) i propozycjami adresów dla zdjęć z wybranej grupy. Do podkładu mapy potrzebny jest internet.
 - Raport ma nowe kolumny: kierunek zdjęcia, adres w kierunku zdjęcia, zgodność kierunku, nachylenie aparatu i wiek pozycji GPS. „Pozycja GPS nieaktualna” oznacza, że telefon wpisał pozycję zmierzoną ponad 15 s przed zdjęciem — przy przechodzeniu między budynkami może to być pozycja poprzedniego budynku.
 - Mapa wyboru adresu pokazuje tylko zdjęcia zaznaczone w grupie (bez zaznaczeń — całą grupę). Warstwa budynków EGiB jest włączona od razu.
 - Każde zdjęcie ma na mapie własny kolor. Od wersji 12.2 ten sam kolor ma **pasek z lewej strony zdjęcia** na liście w oknie sprawdzania; kolor zależy od miejsca zdjęcia w grupie, więc nie zmienia się, gdy zaznaczysz tylko część zdjęć. Lista zdjęć w legendzie pomaga znaleźć to, które „patrzy” na inny budynek — takie zdjęcie odznacz w grupie i przypisz osobno. Gdy kilka zdjęć ma tę samą pozycję, przy kropce jest ich liczba.

@@ -306,12 +306,16 @@ class Workbench(QDialog):
         tools.addWidget(self.preview, 1)
         # 12.2: najpierw mapy programu (trasa, wybór na mapie), za kreską mapy zewnętrzne.
         self.route_map = button(tools, "Mapa trasy", self.open_route_map)
-        self.direction_map = button(tools, "Wybierz na mapie", self.open_direction_map)
+        self.direction_map = button(tools, "Wybierz na mapie\nzobacz kierunki", self.open_direction_map)
+        self.direction_map.setStyleSheet("font-size: 8pt; padding: 1px 8px;")
         maps_divider = QLabel("│")
         maps_divider.setStyleSheet("color: #9aa4ae; padding: 0 3px; background: transparent;")
         tools.addWidget(maps_divider)
         self.map_button = button(tools, "Mapa OSM", self.open_map)
         self.geoportal = button(tools, "Geoportal", self.open_geoportal)
+        maps_height = self.direction_map.sizeHint().height()
+        for control in (self.route_map, self.direction_map, self.map_button, self.geoportal):
+            control.setFixedHeight(maps_height)
         self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
                                   "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
         self.direction_map.setToolTip("Mapa wyboru adresu: miejsca i kierunki zdjęć z grupy, propozycje adresów\n"
