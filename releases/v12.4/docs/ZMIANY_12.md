@@ -133,3 +133,11 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-09):
 5. **Dolna belka**: pod listą grup „Wybierz najbliższe adresy” i „Zatwierdź pewne” — razem szerokość listy, kreska pod jej granicą, przesuwa się z suwakiem; za kreską „Zatwierdź zapisane wybory” (dawniej „Zatwierdź wszystkie wybory”); w ramce „Zmień nazwy plików” (dawniej „Wykonaj”) i „Cofnij ostatnie” (dawniej „Cofnij zmianę”); w rogu „Zapisz Excel” i „Mapa trasy”.
 6. **Nazwy na liście**: zatwierdzone zdjęcia pokazują nową nazwę (obecna drobnym drukiem); po zmianie nazw zdjęcia zostają w nowej sekcji „Zmienione nazwy” (`WorkbenchBackend.renamed` — z dziennika zmian, także po ponownej analizie).
 7. Numer wersji 12.4 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `python tests/test_notes_12_4.py`.
+
+Pierwszy ekran i dolna belka (uwagi Rafała z 2026-12-09, 15:14–15:25):
+
+8. **Blok „Trasa z zegarka lub telefonu (GPX)”** — trasa w osobnym bloku obok listy (drugi rząd: lista szeroka, trasa wąska). Rozwijana lista „Wszystkie trasy (n)” i każdy plik osobno (`gpx_choice` w ustawieniach); „Wczytaj…” dodaje pliki do wczytanych; „Odłącz” odłącza wybraną trasę albo wszystkie. `Track.length_m()` (przy kilku plikach suma długości plików, bez przeskoków między nimi) i `Track.stats_text()`.
+9. **Blok „Lista budynków”** (dawniej „Lista obiektów i trasa”) — w tytule pełna nazwa pliku (do 60 znaków), licznik „✔ 12 z 40”, przycisk „Otwórz w Excelu” (dawniej „Otwórz listę”).
+10. **Statystyki pod blokami**, w wierszu „Przykładowa nazwa”: „Lista: ✔ 12 · ◐ 3 · ✖ 25 z 40” kończy się pod prawą krawędzią „Otwórz w Excelu”, „Trasy: 2 pliki · 14,2 km · 08:05–13:40” zaczyna się pod początkiem bloku trasy; wyrównanie liczone przy każdej zmianie rozmiaru okna. Puste statystyki nie zajmują miejsca.
+11. **„Otwórz Excel”** w dolnej belce okna sprawdzania, między „Zapisz Excel” a „Mapa trasy” — zapisuje zakładkę „Dokumentacja zdjęciowa” i otwiera plik listy (gdy plik jest już otwarty w Excelu — tylko go pokazuje). Ikonka: arkusz ze strzałką. Trzy przyciski mają tę samą szerokość (według najdłuższego napisu).
+12. Testy: `tests/test_gpx_stats_12_4.py` (długość i statystyka kilku tras, odmiana „plik / pliki / plików”).

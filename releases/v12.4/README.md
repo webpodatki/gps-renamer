@@ -10,7 +10,8 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 - **Poprawianie zatwierdzonych adresów** — „Zmień adres” dla pojedynczych zdjęć albo kilku grup naraz (Ctrl/Shift, także nie obok siebie); ptaszek można zdjąć także w zatwierdzonej grupie.
 - **Nowe nazwy widać od razu** — po zatwierdzeniu zdjęcie pokazuje nową nazwę, a po „Zmień nazwy plików” zostaje widoczne w sekcji „Zmienione nazwy”.
 - **Notatka** do zdjęć — widoczna przy zdjęciu, w kolumnie „Notatka” w Excelu listy i opcjonalnie w nazwie pliku.
-- **Czytelna dolna belka** — pod listą grup to, co dotyczy wszystkich grup; w ramce „Zmień nazwy plików” (dawniej „Wykonaj”) i „Cofnij ostatnie”; w rogu „Zapisz Excel” i „Mapa trasy”.
+- **Czytelna dolna belka** — pod listą grup to, co dotyczy wszystkich grup; w ramce „Zmień nazwy plików” (dawniej „Wykonaj”) i „Cofnij ostatnie”; w rogu „Zapisz Excel”, „Otwórz Excel” (zapisuje i od razu otwiera plik) i „Mapa trasy”.
+- **Trasa z zegarka lub telefonu (GPX)** w osobnym bloku — kilka tras na liście wyboru („Wszystkie trasy” albo jeden plik); pod blokami stan listy budynków („✔ 12 · ◐ 3 · ✖ 25 z 40”) i tras („2 pliki · 14,2 km · 08:05–13:40”).
 
 ## Najważniejsze w wersji 12.3
 

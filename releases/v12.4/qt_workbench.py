@@ -98,7 +98,23 @@ def session_icon(kind):
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     from PySide6.QtGui import QPen
-    if kind == "sheet":
+    if kind == "sheet_open":
+        # 12.4: mniejszy arkusz i cienka strzałka „otwórz” w prawym górnym rogu
+        painter.setPen(QPen(QColor("#2e8b57"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(5, 13, 26, 26, 4, 4)
+        painter.setPen(QPen(QColor("#2e8b57"), 1.4))
+        for x in (14, 22):
+            painter.drawLine(x, 14, x, 38)
+        for y in (22, 30):
+            painter.drawLine(6, y, 30, y)
+        arrow = QPen(QColor("#2e8b57"), 2.2)
+        arrow.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(arrow)
+        painter.drawLine(24, 20, 38, 6)
+        painter.drawLine(38, 6, 30, 6)
+        painter.drawLine(38, 6, 38, 14)
+    elif kind == "sheet":
         # lekki arkusz: cienki zielony kontur i cienka kratka
         painter.setPen(QPen(QColor("#2e8b57"), 2.2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -467,19 +483,27 @@ class Workbench(QDialog):
         self.excel_now_btn.setToolTip("Zapisuje zakładkę „Dokumentacja zdjęciowa” w pliku listy obiektów.\n"
                                       "Zapis dzieje się sam po „Zmień nazwy plików” i „Cofnij ostatnie”; ręcznie — gdy plik był otwarty.")
         self.excel_now_btn.clicked.connect(self.save_excel_now)
+        # 12.4: „Otwórz Excel” — zapisuje zakładkę i od razu otwiera plik listy.
+        self.excel_open_btn = QToolButton()
+        self.excel_open_btn.setText("Otwórz Excel")
+        self.excel_open_btn.setIcon(session_icon("sheet_open"))
+        self.excel_open_btn.setToolTip("Zapisuje zakładkę „Dokumentacja zdjęciowa” i otwiera plik listy w Excelu.")
+        self.excel_open_btn.clicked.connect(self.open_excel_now)
         self.route_map = QToolButton()
         self.route_map.setText("Mapa trasy")
         self.route_map.setIcon(session_icon("route"))
         self.route_map.clicked.connect(self.open_route_map)
         session_width = 0
-        for control in (self.excel_now_btn, self.route_map):
+        session_buttons = (self.excel_now_btn, self.excel_open_btn, self.route_map)
+        for control in session_buttons:
             control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             control.setIconSize(QSize(24, 24))
             control.setStyleSheet(session_style)
             control.setFixedHeight(button_size.height())
             session_width = max(session_width, control.sizeHint().width() + 8)
-        for control in (self.excel_now_btn, self.route_map):
-            control.setMinimumWidth(session_width)
+        # 12.4: trzy przyciski tej samej szerokości — według najdłuższego napisu.
+        for control in session_buttons:
+            control.setFixedWidth(session_width)
             decision.addWidget(control)
         self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
                                   "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
@@ -1597,6 +1621,7 @@ class Workbench(QDialog):
         has_list = getattr(self.app, "project", None) is not None
         waiting = bool(has_list and pending and pending())
         self.excel_now_btn.setEnabled(has_list)
+        self.excel_open_btn.setEnabled(has_list)
         if self.excel_now_btn.property("pending") != waiting:
             self.excel_now_btn.setProperty("pending", waiting)
             self.excel_now_btn.style().unpolish(self.excel_now_btn)
@@ -1829,6 +1854,16 @@ class Workbench(QDialog):
         """12.3: ponowienie zapisu zakładki w Excelu."""
         save = getattr(self.backend, "save_excel", None)
         text = save() if save else ""
+        self.message.setText(text or "Brak wczytanej listy obiektów.")
+        self.update_status()
+
+    def open_excel_now(self):
+        """12.4: zapis zakładki i otwarcie pliku listy (gdy plik jest już otwarty — tylko otwarcie)."""
+        save = getattr(self.backend, "save_excel", None)
+        text = save() if save else ""
+        opener = getattr(self.app, "open_object_list_file", None)
+        if opener is not None and getattr(self.app, "project", None) is not None:
+            opener()
         self.message.setText(text or "Brak wczytanej listy obiektów.")
         self.update_status()
 

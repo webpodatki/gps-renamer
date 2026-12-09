@@ -60,7 +60,7 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 - **Przy polach adresu** (12.4, zdjęcia na ekranie): Zatwierdź adres / Zmień adres (także w zatwierdzonej grupie, dla kilku grup zaznaczonych Ctrl/Shift albo podświetlonych zdjęć), Użyj nazwy obszaru (sama miejscowość); pasek „Adres dla grupy” ze źródłem adresu i nową nazwą; ptaszek do zdjęcia także w zatwierdzonej grupie (zdjęcie wraca do sprawdzenia).
 - **Nazwy na liście** (12.4): przy zatwierdzonych zdjęciach od razu nowa nazwa (obecna pod spodem); po zmianie nazw zdjęcia zostają widoczne w sekcji „Zmienione nazwy”.
 - **Notatka** (12.4): dla grupy, kilku grup lub podświetlonych zdjęć; widoczna przy zdjęciu, w kolumnie „Notatka” w Excelu listy i opcjonalnie w nazwie pliku (za adresem, do 40 znaków); zostaje po zmianie nazwy.
-- **Dolna belka** (12.4): pod listą grup Wybierz najbliższe adresy i Zatwierdź pewne (szerokość listy, kreska pod jej granicą), za kreską Zatwierdź zapisane wybory, w ramce Zmień nazwy plików i Cofnij ostatnie, w rogu Zapisz Excel i Mapa trasy.
+- **Dolna belka** (12.4): pod listą grup Wybierz najbliższe adresy i Zatwierdź pewne (szerokość listy, kreska pod jej granicą), za kreską Zatwierdź zapisane wybory, w ramce Zmień nazwy plików i Cofnij ostatnie, w rogu Zapisz Excel, Otwórz Excel (12.4: zapisuje i otwiera plik) i Mapa trasy — trzy przyciski tej samej szerokości.
 - **Po zatwierdzeniu** program przechodzi do następnej grupy wymagającej decyzji.
 - **Zdjęcia bez GPS**: podpowiedź z sąsiedniego zdjęcia i przeniesienie do wybranej grupy.
 - **Podgląd zdjęcia** w oknie dopasowanym do zdjęcia, z powiększaniem (przycisk, kółko myszy) i przechodzeniem strzałkami.
@@ -78,12 +78,12 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 
 - **Mapa trasy** (12.1): trasa każdego telefonu w kolejności czasu (zdjęcia z zamrożonym GPS poza linią), trasa GPX, godziny i długość tras oraz **„co pominąłem”** — budynki z listy obiektów do 30 m od trasy, które nie mają jeszcze zdjęcia (czerwone znaczniki).
 - **Stany budynków na mapie trasy** (12.3): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
-- **Zakładka „Dokumentacja zdjęciowa”** (12.3, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz listę”, „Zapisz Excel” gdy plik był otwarty): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, notatki zdjęć (12.4), uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Zakładka „Dokumentacja zdjęciowa”** (12.3, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz w Excelu” (dawniej „Otwórz listę”), „Zapisz Excel” gdy plik był otwarty, „Otwórz Excel” w oknie sprawdzania): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, notatki zdjęć (12.4), uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
 - **Podpowiedzi adresu** (12.3): pola Ulica i Numer podpowiadają najpierw budynki z listy obiektów (✔, ID), potem PRG w okolicy zdjęcia (z odległością).
 - **Wybór adresu z mapy (przycisk „Wybierz na mapie / zobacz kierunki”)** (12.3): klik w mapę → „Użyj adresu w tym miejscu” → najbliższy adres z listy (do 25 m) lub PRG wpisany w pola; budynki z listy w kolorach stanu.
 - **Kilka list obiektów** (12.3): rozwijana lista wczytanych list, tryb „Automatycznie” według miejscowości ze zdjęć; ponowne wczytanie listy zachowuje postęp.
 - **Filtr aparatów** (12.3): przy sortowaniu według czasu — „Wszystkie aparaty” i przycisk każdego aparatu (marka/model, kolor trasy).
-- **Układ okna** (12.3): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (blok „Lista obiektów” przechodzi do drugiego rzędu, gdy okno jest wąskie); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
+- **Układ okna** (12.3): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (12.4: drugi rząd — „Lista budynków” i „Trasa z zegarka lub telefonu (GPX)”, pod nimi statystyki listy i tras); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
 - **Informacja o nowej wersji** (12.3): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
 
 ## 5. Nazwy plików
@@ -104,7 +104,7 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 - **Raport CSV** z pełną oceną każdego zdjęcia (kandydaci, kierunek, wiek pozycji GPS, lista obiektów).
 - **Kontrola kompletności** listy obiektów (`kontrola_kompletnosci.csv`).
 - **Statystyki aparatów** (12.1): dla każdego telefonu — udział zdjęć z GPS i z kierunkiem, wiek pozycji GPS, zamrożony GPS, dokładność podawana przez telefon, **odległość punktu GPS od zatwierdzonego adresu** (rzeczywista celność) i udział zdjęć rozpoznanych pewnie. Dane zbierane ze wszystkich analiz (każde zdjęcie liczone raz), w katalogu programu `%LOCALAPPDATA%\GPS_Renamer\Statystyki` (także `statystyki_aparatow.csv`).
-- **Trasa GPX** (12.1, także kilka plików naraz, np. eksport GPX ze Stravy): przycisk „Trasa GPX…” na pierwszym ekranie (blok „Lista obiektów i trasa”); zdjęcia bez GPS lub z zamrożonym GPS dostają podpowiedź adresu z pozycji na trasie w chwili zdjęcia („⌖ trasa GPX”).
+- **Trasa GPX** (12.1, także kilka plików naraz, np. eksport GPX ze Stravy): na pierwszym ekranie osobny blok „Trasa z zegarka lub telefonu (GPX)” (12.4: lista wyboru „Wszystkie trasy” / jeden plik, Wczytaj…, Odłącz, statystyka „Trasy: 2 pliki · km · godziny”); zdjęcia bez GPS lub z zamrożonym GPS dostają podpowiedź adresu z pozycji na trasie w chwili zdjęcia („⌖ trasa GPX”).
 - **Instalacja** (12.1): jeden folder „GPS Renamer” i jeden wpis na liście programów; nowa wersja aktualizuje poprzednią w tym samym folderze.
 
 ## 7. Prywatność i licencja

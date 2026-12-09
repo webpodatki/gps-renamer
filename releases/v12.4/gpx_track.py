@@ -74,13 +74,15 @@ class Track:
     @classmethod
     def from_files(cls, paths, to_local=None):
         """12.1: kilka plików GPX naraz (np. dwa treningi w jednym dniu) — jedna wspólna trasa."""
-        points, names = [], []
+        points, names, tracks = [], [], []
         for path in paths:
             track = cls.from_file(path, to_local)
+            tracks.append(track)
             points.extend(track.points)
             names.append(track.name)
         merged = cls(points, names[0] if len(names) == 1 else f"{len(names)} pliki GPX")
         merged.files = [str(path) for path in paths]
+        merged._length = sum(track.length_m() for track in tracks)
         return merged
 
     def summary(self):
@@ -88,6 +90,27 @@ class Track:
         span = f"{start:%Y-%m-%d %H:%M}–{end:%H:%M}" if start.date() == end.date() else \
             f"{start:%Y-%m-%d %H:%M} – {end:%Y-%m-%d %H:%M}"
         return f"{self.name}: {len(self.points)} punktów, {span}"
+
+    def length_m(self):
+        """12.4: długość trasy w metrach (przy kilku plikach — suma długości każdego pliku)."""
+        if getattr(self, "_length", None) is None:
+            self._length = sum(_distance(a[1], a[2], b[1], b[2]) for a, b in zip(self.points, self.points[1:]))
+        return self._length
+
+    def stats_text(self):
+        """12.4: krótka statystyka pod blokiem trasy, np. „Trasy: 2 pliki · 14,2 km · 08:05–13:40”."""
+        count = len(getattr(self, "files", None) or [1])
+        if count == 1:
+            head = "Trasa: 1 plik"
+        else:
+            last = count % 10
+            word = "pliki" if 2 <= last <= 4 and not 12 <= count % 100 <= 14 else "plików"
+            head = f"Trasy: {count} {word}"
+        km = f"{self.length_m() / 1000:.1f}".replace(".", ",")
+        start, end = self.points[0][0], self.points[-1][0]
+        span = f"{start:%H:%M}–{end:%H:%M}" if start.date() == end.date() else \
+            f"{start:%d.%m %H:%M} – {end:%d.%m %H:%M}"
+        return f"{head} · {km} km · {span}"
 
     def position_at(self, moment):
         """Pozycja (lat, lon) w chwili zdjęcia albo None, gdy trasa nie obejmuje tej chwili."""

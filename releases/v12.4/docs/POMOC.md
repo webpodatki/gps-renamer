@@ -35,7 +35,7 @@ Oba przyciski są tak szerokie jak lista grup; pionowa kreska stoi pod granicą 
 8. **Zmień nazwy plików** (dawniej „Wykonaj”) zmienia nazwy plików z kolejki po potwierdzeniu. Jeśli są jeszcze zapisane wybory do zatwierdzenia, najpierw je zatwierdź.
 9. **Cofnij ostatnie** (dawniej „Cofnij zmianę”) cofa ostatnią decyzję adresową w bieżącym oknie albo przywraca poprzednie nazwy z ostatniej transakcji po potwierdzeniu. Do przywrócenia nazw zachowaj dziennik zmian w folderze zdjęć.
 
-W samym rogu, za kreską: **Zapisz Excel** i **Mapa trasy** (cała sesja).
+W samym rogu, za kreską: **Zapisz Excel**, **Otwórz Excel** (zapisuje i od razu otwiera plik listy) i **Mapa trasy** (cała sesja).
 
 **Nazwy na liście (od wersji 12.4):** zatwierdzone zdjęcia („Gotowe do zmiany nazwy”) pokazują od razu nową nazwę, a pod nią drobnym drukiem obecną („obecnie: IMG…”). Po **Zmień nazwy plików** zdjęcia nie znikają — przechodzą do sekcji **Zmienione nazwy** (z nową nazwą i „było: IMG…”). Tam adresu już się nie zmienia; aby przywrócić nazwy, użyj **Cofnij ostatnie**.
 
@@ -118,7 +118,7 @@ Cofnięcie zmiany nazw przywraca stan ◐. Zdjęcia zatwierdzone w wersjach 12.0
 
 1. Zakładka zapisuje się **sama** po każdym kliknięciu **Zmień nazwy plików** i po **Cofnij ostatnie** w oknie sprawdzania. Na dole okna widać krótki wynik, np. „Excel ✔ 45 · ◐ 3 · ✖ 650”.
 2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik i kliknij **Zapisz Excel** (prawy róg dolnej belki, obok „Mapa trasy”; podświetlony na żółto, gdy zapis czeka) albo poczekaj na następną zmianę nazw.
-3. **Otwórz listę** (pierwszy ekran, blok „Lista obiektów”) otwiera plik w Excelu od razu na tej zakładce.
+3. **Otwórz w Excelu** (pierwszy ekran, blok „Lista budynków”) albo **Otwórz Excel** (okno sprawdzania, dolna belka — najpierw zapisuje) otwiera plik w Excelu od razu na tej zakładce. Pod blokiem listy widać stan: „Lista: ✔ 12 · ◐ 3 · ✖ 25 z 40”.
 4. Program zapisuje w pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
 5. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
 
@@ -165,8 +165,8 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 
 - **Mapa trasy** (okno sprawdzania, osobny przycisk w prawym rogu dolnej belki, za „Cofnij ostatnie”) pokazuje trasę każdego telefonu w kolejności czasu, w osobnym kolorze, z godzinami i długością. Zdjęcia z zamrożonym GPS są pustymi kółkami poza linią trasy.
 - **Co pominąłem:** przy wczytanej liście obiektów czerwone znaczniki pokazują budynki z listy do 30 m od trasy, które nie mają jeszcze zdjęcia — przydatne przed kolejnym wyjazdem.
-- **Trasa GPX…** (pierwszy ekran, blok „Lista obiektów i trasa”): wczytaj plik GPX z zapisem trasy (np. OsmAnd, Geo Tracker, zegarek) i uruchom analizę ponownie. Można zaznaczyć kilka plików naraz (np. dwa treningi z jednego dnia).
-- **Trasa z zegarka przez Stravę:** na zegarku uruchom trening (np. „Spacer na zewnątrz”) na początku obchodu i zakończ po nim — zwykłe liczenie kroków nie zapisuje trasy. Potem na stronie strava.com otwórz aktywność i z menu „…” wybierz **Export GPX** (eksport działa tylko na stronie, nie w aplikacji). Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź „⌖ trasa GPX” — adres najbliższy pozycji na trasie w chwili zdjęcia (do 40 m). Ponowne kliknięcie przycisku odłącza trasę.
+- **Trasa z zegarka lub telefonu (GPX)** (pierwszy ekran, osobny blok obok listy budynków): **Wczytaj…** dodaje plik GPX z zapisem trasy (np. OsmAnd, Geo Tracker, zegarek) — można zaznaczyć kilka plików naraz albo dodawać je po kolei. Z rozwijanej listy wybierz **Wszystkie trasy** albo jeden plik. **Odłącz** odłącza wybraną trasę (przy „Wszystkie trasy” — wszystkie). Pod blokiem widać np. „Trasy: 2 pliki · 14,2 km · 08:05–13:40”. Po zmianie trasy uruchom analizę ponownie.
+- **Trasa z zegarka przez Stravę:** na zegarku uruchom trening (np. „Spacer na zewnątrz”) na początku obchodu i zakończ po nim — zwykłe liczenie kroków nie zapisuje trasy. Potem na stronie strava.com otwórz aktywność i z menu „…” wybierz **Export GPX** (eksport działa tylko na stronie, nie w aplikacji). Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź „⌖ trasa GPX” — adres najbliższy pozycji na trasie w chwili zdjęcia (do 40 m). Przycisk **Odłącz** odłącza trasę.
 - **Statystyki aparatów** (przycisk na dole pierwszego ekranu): porównanie telefonów zbierane ze wszystkich analiz. Najważniejsza kolumna to „Odległość od zatwierdzonego adresu” — prawdziwa celność GPS telefonu. Dane są w `%LOCALAPPDATA%\GPS_Renamer\Statystyki`, nie w folderze zdjęć.
 
 ## Instalacja i aktualizacja

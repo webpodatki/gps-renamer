@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, QPoint, QSignalBlocker, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QDialog, QFileDialog, QHBoxLayout,
@@ -1557,8 +1557,9 @@ class GPSRenamerApp:
         settings = QHBoxLayout()
         settings.setSpacing(10)
         layout.addLayout(settings)
-        # 12.3: gdy okno jest wąskie, blok „Lista obiektów” przechodzi do drugiego rzędu.
+        # 12.4: drugi rząd — „Lista budynków” (szeroki) i „Trasa z zegarka lub telefonu (GPX)” (wąski).
         self._settings_second_row = QHBoxLayout()
+        self._settings_second_row.setSpacing(10)
         layout.addLayout(self._settings_second_row)
         naming = section(settings, "Kolejność w nazwie pliku")
         naming_row = QHBoxLayout()
@@ -1619,7 +1620,7 @@ class GPSRenamerApp:
         self._refresh_radius_buttons()
 
         # 12.0: lista obiektów (projekt prowadzony przez wiele dni).
-        objects_box = section(settings, "Lista obiektów i trasa (opcja)")
+        objects_box = section(self._settings_second_row, "Lista budynków (opcja)", stretch=1)
         heading = objects_box.parentWidget().layout().itemAt(0).widget() if objects_box.parentWidget() else None
         self.objects_title = heading if isinstance(heading, QLabel) else None
         objects_row = QHBoxLayout()
@@ -1640,14 +1641,11 @@ class GPSRenamerApp:
         load_list = button(objects_row, "Wczytaj…", self.choose_object_list)
         drop_list = button(objects_row, "Odłącz", self.detach_object_list)
         # 12.3: zakładka „Dokumentacja zdjęciowa” zapisuje się sama po zmianie nazw; tu tylko podgląd pliku.
-        self.excel_btn = button(objects_row, "Otwórz listę", self.open_object_list_file)
+        self.excel_btn = button(objects_row, "Otwórz w Excelu", self.open_object_list_file)
         self.excel_btn.setToolTip("Otwiera wczytaną listę w Excelu na zakładce „Dokumentacja zdjęciowa”.\n"
                                   "Zakładka zapisuje się sama po każdej zmianie nazw (i po cofnięciu).")
-        self.track = self._load_saved_track()
-        self.track_btn = button(objects_row, "Trasa GPX…", self.choose_track)
-        self._refresh_track_button()
         # 12.3: lista wyboru i przyciski rozłożone równo na całą szerokość bloku.
-        for control in (load_list, drop_list, self.excel_btn, self.track_btn):
+        for control in (load_list, drop_list, self.excel_btn):
             control.setStyleSheet("font-size: 8pt;")
             control.setFixedHeight(naming_height)
             control.setMinimumWidth(control.sizeHint().width())
@@ -1657,11 +1655,30 @@ class GPSRenamerApp:
         self.objects_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         objects_row.setStretchFactor(self.objects_combo, 3)
         self._objects_frame = objects_box.parentWidget()
+        # 12.4: trasa w osobnym bloku; kilka plików GPX — lista wyboru jak przy liście budynków.
+        track_box = section(self._settings_second_row, "Trasa z zegarka lub telefonu (GPX)")
+        self._track_frame = track_box.parentWidget()
+        track_row = QHBoxLayout()
+        track_box.addLayout(track_row)
+        self.track_combo = QComboBox()
+        self.track_combo.setStyleSheet("font-size: 8pt;")
+        self.track_combo.setFixedHeight(naming_height)
+        self.track_combo.setMinimumContentsLength(16)
+        self.track_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.track_combo.activated.connect(self._on_track_combo)
+        track_row.addWidget(self.track_combo, 3)
+        self.track_btn = button(track_row, "Wczytaj…", self.choose_track)
+        self.track_drop_btn = button(track_row, "Odłącz", self.detach_track)
+        for control in (self.track_btn, self.track_drop_btn):
+            control.setStyleSheet("font-size: 8pt;")
+            control.setFixedHeight(naming_height)
+            control.setMinimumWidth(control.sizeHint().width() + 16)
+        self.track = self._load_saved_track()
         self._settings_frames = [settings.itemAt(i).widget() for i in range(settings.count())
                                  if settings.itemAt(i).widget()]
+        self._second_row_frames = [self._objects_frame, self._track_frame]
         self._resize_watcher = _ResizeWatcher(self._arrange_settings, self.root)
         self.root.installEventFilter(self._resize_watcher)
-        self._refresh_objects_label()
         if self.project is not None:
             objects = self.project.objects
             self.events.put(("log", f"Aktywna lista obiektów: {objects.name} — udokumentowano "
@@ -1671,10 +1688,23 @@ class GPSRenamerApp:
         QTimer.singleShot(3000, self._start_update_check)
 
         example = QHBoxLayout()
+        example.setSpacing(0)
         layout.addLayout(example)
         example.addWidget(QLabel("Przykładowa nazwa"))
+        example.addSpacing(8)
         self.name_example = bound_label(example)
-        example.setStretch(1,1)
+        example.setStretch(2, 1)
+        # 12.4: pod blokami — stan listy (do prawej, pod końcem „Otwórz w Excelu”)
+        # i trasy (do lewej, od początku bloku trasy).
+        self.list_stats = QLabel()
+        self.list_stats.setObjectName("muted")
+        self.list_stats.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        example.addWidget(self.list_stats)
+        self.track_stats = QLabel()
+        self.track_stats.setObjectName("muted")
+        example.addWidget(self.track_stats)
+        self._refresh_objects_label()
+        self._refresh_track_controls()
         self._refresh_naming_buttons()
 
         self.progress_panel = QWidget()
@@ -1961,13 +1991,13 @@ class GPSRenamerApp:
         return None
 
     def _fit_minimum_width(self):
-        """Okno nie może być węższe niż bloki ustawień. 12.3: liczy się szerszy z dwóch rzędów
-        (blok „Lista obiektów” może przejść do drugiego rzędu), więc okno mieści się na 1280 × 720."""
+        """Okno nie może być węższe niż bloki ustawień. 12.4: dwa stałe rzędy (nazwa + wyszukiwanie,
+        lista budynków + trasa), liczy się szerszy — okno mieści się na 1280 × 720."""
         frames = getattr(self, "_settings_frames", None)
         if not frames:
             return
-        needed = max(sum(frame.sizeHint().width() for frame in frames[:-1]) + 10 * (len(frames) - 2),
-                     frames[-1].sizeHint().width())
+        rows = (frames, getattr(self, "_second_row_frames", []))
+        needed = max(sum(frame.sizeHint().width() for frame in row) + 10 * max(0, len(row) - 1) for row in rows)
         needed += self._outer_margins() + 24
         if needed != self.root.minimumWidth():
             self.root.setMinimumWidth(needed)
@@ -1983,40 +2013,51 @@ class GPSRenamerApp:
         return margins.left() + margins.right()
 
     def _arrange_settings(self):
-        """12.3: trzy bloki w jednym rzędzie, gdy się mieszczą; inaczej „Lista obiektów” w drugim rzędzie."""
-        frames = getattr(self, "_settings_frames", None)
-        if not frames:
+        """12.4: po zmianie rozmiaru okna — statystyki pod blokami listy i trasy wyrównane do ich krawędzi."""
+        stats = getattr(self, "track_stats", None)
+        frame = getattr(self, "_track_frame", None)
+        if stats is None or frame is None:
             return
-        one_row = (sum(frame.sizeHint().width() for frame in frames) + 10 * (len(frames) - 1)
-                   + self._outer_margins() + 24)
-        target = self._settings_layout if self.root.width() >= one_row else self._settings_second_row
-        frame = self._objects_frame
-        if frame.parentWidget() is not None and target.indexOf(frame) >= 0:
+        # Puste statystyki nie zajmują miejsca (przykładowa nazwa ma wtedy cały wiersz); pusty napis trasy
+        # zostaje tylko wtedy, gdy trzyma statystykę listy na swoim miejscu.
+        self.list_stats.setVisible(bool(self.list_stats.text()))
+        stats.setVisible(bool(stats.text() or self.list_stats.text()))
+        if not self.excel_btn.isVisible():
             return
-        for layout in (self._settings_layout, self._settings_second_row):
-            if layout.indexOf(frame) >= 0:
-                layout.removeWidget(frame)
-        target.addWidget(frame, 1 if target is self._settings_second_row else 0)
+        origin = QPoint(0, 0)
+        track_left = self.track_combo.mapTo(self.root, origin).x()
+        excel_right = self.excel_btn.mapTo(self.root, QPoint(self.excel_btn.width(), 0)).x()
+        outer = self.root.layout()
+        row_right = self.root.width() - (outer.contentsMargins().right() if outer is not None else 0)
+        stats.setFixedWidth(max(0, row_right - track_left))
+        self.list_stats.setContentsMargins(0, 0, max(0, track_left - excel_right), 0)
 
     def _refresh_objects_label(self):
         title = getattr(self, "objects_title", None)
         self._refresh_objects_combo()
+        stats = getattr(self, "list_stats", None)
         if self.project is None:
             self.objects_label.setText("")
             self.objects_label.hide()
+            if stats is not None:
+                stats.setText("")
+                self._arrange_settings()
             if title is not None:
-                title.setText("Lista obiektów i trasa (opcja)")
+                title.setText("Lista budynków (opcja)")
                 title.setToolTip("Wczytaj Excel lub CSV z adresami budynków do udokumentowania.")
             return
         objects = self.project.objects
         done = len(self.project.documented())
-        self.objects_label.setText(f"{done}/{len(objects.entries)}")
+        self.objects_label.setText(f"✔ {done} z {len(objects.entries)}")
+        if stats is not None:
+            stats.setText(self._list_stats_text())
+            self._arrange_settings()
         self.objects_label.show()
         tip = f"{objects.name}\n" + objects.summary() + "\nRozpoznane kolumny: " + objects.mapping_text
         self.objects_label.setToolTip(tip)
         if title is not None:
-            name = objects.name if len(objects.name) <= 22 else objects.name[:21] + "…"
-            title.setText(f"Lista obiektów: {name}")
+            name = objects.name if len(objects.name) <= 60 else objects.name[:59] + "…"
+            title.setText(f"Lista budynków: {name}")
             title.setToolTip(tip)
         if getattr(self, "_settings_layout", None) is not None:
             QTimer.singleShot(0, self._fit_minimum_width)
@@ -2048,6 +2089,19 @@ class GPSRenamerApp:
         self.events.put(("log", f"Wczytano listę obiektów: {objects.name} — {len(objects.entries)} adresów. "
                                 + objects.summary() + f" Projekt zapisany w: {project.folder}"))
         self.status_var.set(f"Wczytano listę obiektów: {objects.name} ({len(objects.entries)} adresów).")
+
+    def _list_stats_text(self):
+        """12.4: „Lista: ✔ 12 · ◐ 3 · ✖ 25 z 40” — stany budynków z wczytanej listy."""
+        try:
+            states = self.project.states(getattr(self.project, "session", None))
+        except Exception as exc:
+            log_error(f"Stan listy: {exc}")
+            return ""
+        counts = {DONE: 0, PENDING: 0, MISSING: 0}
+        for info in states.values():
+            counts[info["state"]] = counts.get(info["state"], 0) + 1
+        return (f"Lista: <b>✔ {counts[DONE]}</b> · ◐ {counts[PENDING]} · ✖ {counts[MISSING]}"
+                f" z {len(self.project.objects.entries)}")
 
     def _refresh_objects_combo(self):
         """12.3: rozwijana lista wczytanych list obiektów; pierwsza pozycja „Automatycznie”."""
@@ -2104,14 +2158,14 @@ class GPSRenamerApp:
     def open_object_list_file(self):
         """12.3: otwiera plik wczytanej listy (Excel otwiera się na zakładce „Dokumentacja zdjęciowa”)."""
         if self.project is None:
-            QMessageBox.information(self.root, "Otwórz listę", "Najpierw wczytaj listę obiektów (przycisk „Wczytaj…”).")
+            QMessageBox.information(self.root, "Otwórz w Excelu", "Najpierw wczytaj listę budynków (przycisk „Wczytaj…”).")
             return
         source = Path(self.project.objects.source)
         target = source if source.suffix.lower() in {".xlsx", ".xlsm"} else source.with_name(source.stem + "_dokumentacja.xlsx")
         if not target.is_file():
             target = source
         if not target.is_file():
-            QMessageBox.warning(self.root, "Otwórz listę", f"Nie znaleziono pliku listy: {source}")
+            QMessageBox.warning(self.root, "Otwórz w Excelu", f"Nie znaleziono pliku listy: {source}")
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
 
@@ -2864,48 +2918,104 @@ class GPSRenamerApp:
 
     # --- 12.1: trasa GPX ---------------------------------------------------------------------------
     def _load_saved_track(self):
+        """12.4: kilka plików GPX; „gpx_choice” — wybrany plik albo pusto = wszystkie trasy."""
         saved = load_json(USER_SETTINGS_FILE, {})
         paths = saved.get("gpx_paths") or ([saved["gpx_path"]] if saved.get("gpx_path") else [])
-        paths = [path for path in paths if Path(path).is_file()]
-        if paths:
-            try:
-                return Track.from_files(paths)
-            except (OSError, ValueError, ET.ParseError) as exc:
-                log_error(f"Nie można wczytać trasy GPX: {exc}")
-        return None
+        self.track_paths = [path for path in paths if Path(path).is_file()]
+        self.track_choice = saved.get("gpx_choice", "") if saved.get("gpx_choice", "") in self.track_paths else ""
+        return self._build_track()
 
-    def _refresh_track_button(self):
+    def _build_track(self):
+        paths = [self.track_choice] if self.track_choice else list(self.track_paths)
+        if not paths:
+            return None
+        try:
+            return Track.from_files(paths)
+        except (OSError, ValueError, ET.ParseError) as exc:
+            log_error(f"Nie można wczytać trasy GPX: {exc}")
+            return None
+
+    def _save_tracks(self):
+        _save_user_setting("gpx_paths", list(self.track_paths))
+        _save_user_setting("gpx_path", "")
+        _save_user_setting("gpx_choice", self.track_choice)
+
+    def _refresh_track_controls(self):
+        """12.4: lista wyboru tras i statystyka „Trasy: 2 pliki · 14,2 km · 08:05–13:40” pod blokiem."""
+        combo = getattr(self, "track_combo", None)
+        if combo is None:
+            return
+        paths = getattr(self, "track_paths", [])
+        with QSignalBlocker(combo):
+            combo.clear()
+            if not paths:
+                combo.addItem("Brak trasy", "")
+            elif len(paths) > 1:
+                combo.addItem(f"Wszystkie trasy ({len(paths)})", "")
+            for path in paths:
+                combo.addItem(Path(path).name, path)
+            index = combo.findData(self.track_choice) if self.track_choice else 0
+            combo.setCurrentIndex(max(0, index))
+        combo.setEnabled(len(paths) > 1)
+        self.track_drop_btn.setEnabled(bool(paths))
         track = getattr(self, "track", None)
-        self.track_btn.setText("Trasa GPX ✔" if track else "Trasa GPX…")
-        self.track_btn.setToolTip(track.summary() + "\nKliknij, aby odłączyć trasę." if track else
-                                  "Wczytaj plik GPX z zapisem trasy (np. Strava, OsmAnd, Geo Tracker, zegarek);\n"
-                                  "można zaznaczyć kilka plików naraz.\n"
-                                  "Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź pozycji z trasy.")
+        tip = ("Wczytaj plik GPX z zapisem trasy (np. Strava, OsmAnd, Geo Tracker, zegarek);\n"
+               "można dodać kilka plików. Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź pozycji z trasy.")
+        combo.setToolTip(track.summary() + "\n\n" + tip if track else tip)
+        self.track_btn.setToolTip(tip)
+        stats = getattr(self, "track_stats", None)
+        if stats is not None:
+            stats.setText(track.stats_text() if track else "")
+            stats.setToolTip(track.summary() if track else "")
+            self._arrange_settings()
+
+    def _on_track_combo(self, index):
+        self.track_choice = self.track_combo.itemData(index) or ""
+        self.track = self._build_track()
+        self._save_tracks()
+        self._refresh_track_controls()
+        if self.track is not None:
+            self.events.put(("log", f"Trasa GPX: {self.track.summary()}. Uruchom analizę ponownie, aby jej użyć."))
 
     def choose_track(self):
-        if getattr(self, "track", None) is not None:
-            answer = QMessageBox.question(self.root, "Trasa GPX", f"Odłączyć trasę?\n{self.track.summary()}")
-            if answer == QMessageBox.StandardButton.Yes:
-                self.track = None
-                _save_user_setting("gpx_paths", [])
-                _save_user_setting("gpx_path", "")
-                self.events.put(("log", "Odłączono trasę GPX."))
-                self._refresh_track_button()
-            return
-        # 12.1: można zaznaczyć kilka plików GPX naraz (Ctrl / Shift w oknie wyboru).
+        """12.4: „Wczytaj…” dodaje pliki GPX do wczytanych (można zaznaczyć kilka naraz)."""
         paths, _ = QFileDialog.getOpenFileNames(self.root, "Wybierz trasę GPX (można kilka plików)", "",
                                                 "Trasa GPX (*.gpx)", options=FILE_DIALOG_OPTIONS)
         if not paths:
             return
         try:
-            self.track = Track.from_files(paths)
+            Track.from_files(paths)
         except (OSError, ValueError, ET.ParseError) as exc:
             QMessageBox.warning(self.root, "Trasa GPX", f"Nie udało się wczytać trasy.\n\n{exc}")
             return
-        _save_user_setting("gpx_paths", list(paths))
+        known = {str(Path(path)).casefold() for path in self.track_paths}
+        self.track_paths += [path for path in paths if str(Path(path)).casefold() not in known]
+        self.track_choice = ""
+        self.track = self._build_track()
+        self._save_tracks()
+        self._refresh_track_controls()
         self.events.put(("log", f"Wczytano trasę GPX: {self.track.summary()}. Uruchom analizę ponownie, "
                                 "aby użyć jej przy zdjęciach bez GPS lub z zamrożonym GPS."))
-        self._refresh_track_button()
+
+    def detach_track(self):
+        """12.4: odłącza wybraną trasę albo — gdy wybrane „Wszystkie trasy” — wszystkie."""
+        if not self.track_paths:
+            return
+        if self.track_choice:
+            question, remove = f"Odłączyć trasę {Path(self.track_choice).name}?", [self.track_choice]
+        else:
+            many = len(self.track_paths) > 1
+            question = (f"Odłączyć wszystkie trasy ({len(self.track_paths)})?" if many
+                        else f"Odłączyć trasę {Path(self.track_paths[0]).name}?")
+            remove = list(self.track_paths)
+        if QMessageBox.question(self.root, "Trasa GPX", question) != QMessageBox.StandardButton.Yes:
+            return
+        self.track_paths = [path for path in self.track_paths if path not in remove]
+        self.track_choice = ""
+        self.track = self._build_track()
+        self._save_tracks()
+        self._refresh_track_controls()
+        self.events.put(("log", "Odłączono trasę GPX." if len(remove) == 1 else f"Odłączono trasy GPX ({len(remove)})."))
 
     def _update_project(self, project, rows):
         """Zapisuje udokumentowane obiekty projektu i raport kontroli kompletności."""
