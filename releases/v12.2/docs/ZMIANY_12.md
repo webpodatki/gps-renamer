@@ -114,4 +114,5 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
     - wybór adresu kliknięciem na mapie kierunków (`map_bridge.py`: serwer tylko na 127.0.0.1, losowy port, jednorazowy klucz w pliku mapy); budynki z listy w kolorach stanu na mapie kierunków;
     - kilka list naraz (`saved_projects`, `best_project_for_cities`), tryb „Automatycznie”; ponowne wczytanie listy przenosi postęp na nowe ID według wiersza tabeli (np. W5 → fid).
 62. Instalator: na ostatniej stronie ptaszek „Uruchom GPS Renamer po zakończeniu instalacji” (domyślnie zaznaczony). Program startuje przez Eksploratora, czyli jako zwykły użytkownik, a nie administrator.
-63. Testy: `python -m pytest tests` (42 testy, w tym 20 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.
+63. Przyciski w blokach „Wyszukiwanie adresów” i „Lista obiektów” rozłożone równo na całą szerokość bloku.
+64. Testy: `python -m pytest tests` (42 testy, w tym 20 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.

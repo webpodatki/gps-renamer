@@ -1464,16 +1464,21 @@ class GPSRenamerApp:
             control.setStyleSheet("font-size: 8pt;")
             self.radius_buttons[radius] = control
         radius_width = max(control.sizeHint().width() for control in self.radius_buttons.values())
+        # 12.2: przyciski rozłożone równo na całą szerokość bloku (bez pustego miejsca z prawej).
         for control in self.radius_buttons.values():
-            control.setFixedSize(radius_width, naming_height)
+            control.setMinimumWidth(radius_width)
+            control.setFixedHeight(naming_height)
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            radii.setStretchFactor(control, 2)
             control.setCheckable(True)
         online = button(radii, "Geokodowanie online", self._on_online_clicked)
         online.setCheckable(True)
         online.setStyleSheet("font-size: 8pt;")
         online.setFixedHeight(naming_height)
         online.ensurePolished()
-        online.setFixedWidth(online.sizeHint().width())
-        radii.addStretch()
+        online.setMinimumWidth(online.sizeHint().width())
+        online.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        radii.setStretchFactor(online, 4)
         def reflect_online(checked):
             online.setChecked(checked)
             set_button(online, primary=checked)
@@ -1509,11 +1514,16 @@ class GPSRenamerApp:
         self.track = self._load_saved_track()
         self.track_btn = button(objects_row, "Trasa GPX…", self.choose_track)
         self._refresh_track_button()
+        # 12.2: lista wyboru i przyciski rozłożone równo na całą szerokość bloku.
         for control in (load_list, drop_list, self.excel_btn, self.track_btn):
             control.setStyleSheet("font-size: 8pt;")
             control.setFixedHeight(naming_height)
+            control.setMinimumWidth(control.sizeHint().width())
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            objects_row.setStretchFactor(control, 2)
         self.objects_combo.setFixedHeight(naming_height)
-        objects_row.addStretch()
+        self.objects_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        objects_row.setStretchFactor(self.objects_combo, 3)
         self._objects_frame = objects_box.parentWidget()
         self._settings_frames = [settings.itemAt(i).widget() for i in range(settings.count())
                                  if settings.itemAt(i).widget()]
