@@ -14,7 +14,7 @@ from pathlib import Path
 
 CONE_HALF_ANGLE = 35.0   # ta sama tolerancja co w photo_direction.view_tolerance dla dalszych budynków
 CONE_LENGTH_M = 45.0
-# 12.2: wspólna paleta zdjęć — ta sama na mapie kierunków i na kolorowym pasku przy zdjęciu w programie.
+# 12.2: wspólna paleta zdjęć — ta sama na mapie wyboru adresu i na kolorowym pasku przy zdjęciu w programie.
 PHOTO_PALETTE = ['#1f6feb', '#d1242f', '#1a7f37', '#bf8700', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c',
                  '#5a6b00', '#6e4c2f']
 
@@ -43,7 +43,7 @@ def cone(lat, lon, direction, half_angle=CONE_HALF_ANGLE, length=CONE_LENGTH_M):
     return [[round(a, 7), round(b, 7)] for a, b in points]
 
 
-def build_html(photos, title="GPS Renamer — mapa kierunków", bridge_url="", buildings=None):
+def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć", bridge_url="", buildings=None):
     """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}
     12.2: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
     [{lat, lon, label, id, state}] w kolorach stanu."""
@@ -197,7 +197,7 @@ if (extra.bridge) {{
 if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:19}}); else map.setView([52, 19], 6);
 const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
-  d.innerHTML = '<b>Mapa kierunków</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
+  d.innerHTML = '<b>Wybór adresu i kierunki zdjęć</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
   '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
   '<br><span class="lbl off">adres</span> spoza listy' +
   (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#e5534b">●</span> ◐ ✖ budynki z listy (stan)' : '') +

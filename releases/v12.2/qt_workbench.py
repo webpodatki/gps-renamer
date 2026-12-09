@@ -304,13 +304,18 @@ class Workbench(QDialog):
         self.preview.setWordWrap(True)
         tools = QHBoxLayout()
         tools.addWidget(self.preview, 1)
+        # 12.2: najpierw mapy programu (trasa, wybór na mapie), za kreską mapy zewnętrzne.
+        self.route_map = button(tools, "Mapa trasy", self.open_route_map)
+        self.direction_map = button(tools, "Wybierz na mapie", self.open_direction_map)
+        maps_divider = QLabel("│")
+        maps_divider.setStyleSheet("color: #9aa4ae; padding: 0 3px; background: transparent;")
+        tools.addWidget(maps_divider)
         self.map_button = button(tools, "Mapa OSM", self.open_map)
         self.geoportal = button(tools, "Geoportal", self.open_geoportal)
-        self.direction_map = button(tools, "Mapa kierunków", self.open_direction_map)
-        self.route_map = button(tools, "Mapa trasy", self.open_route_map)
         self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
                                   "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
-        self.direction_map.setToolTip("Mapa z polem widzenia aparatu i propozycjami adresów dla zdjęć z wybranej grupy.")
+        self.direction_map.setToolTip("Mapa wyboru adresu: miejsca i kierunki zdjęć z grupy, propozycje adresów\n"
+                                      "i budynki z listy. Kliknij na mapie, aby wpisać adres w pola poniżej.")
         right.addLayout(tools)
         split.addWidget(details)
         split.setSizes([350, 930])
@@ -928,12 +933,12 @@ class Workbench(QDialog):
                 frame.setObjectName("workPhotoRow")
                 line = QHBoxLayout(frame)
                 line.setContentsMargins(0, 4, 5, 4)
-                # 12.2: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie kierunków.
+                # 12.2: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
                 bar = QFrame()
                 bar.setObjectName("photoColorBar")
                 bar.setFixedWidth(5)
                 bar.setStyleSheet(f"QFrame#photoColorBar {{ background: {photo_color(index)}; border: none; }}")
-                bar.setToolTip("Kolor zdjęcia na mapie kierunków")
+                bar.setToolTip("Kolor zdjęcia na mapie wyboru adresu")
                 line.addWidget(bar)
                 check = QCheckBox()
                 check.setAccessibleName("Uwzględnij " + member.name)
@@ -1216,7 +1221,7 @@ class Workbench(QDialog):
         )
 
     def take_map_pick(self):
-        """12.2: adres wybrany kliknięciem na mapie kierunków trafia do pól Miejscowość / Ulica / Numer."""
+        """12.2: adres wybrany kliknięciem na mapie wyboru adresu trafia do pól Miejscowość / Ulica / Numer."""
         bridge_factory = getattr(self.backend, "map_bridge", None)
         bridge = bridge_factory() if bridge_factory else None
         pick = bridge.take() if bridge is not None else None

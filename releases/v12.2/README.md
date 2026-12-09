@@ -7,11 +7,11 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 ## Najważniejsze w wersji 12.2
 
 - **Zakładka „Dokumentacja zdjęciowa” w Excelu listy** — zapisuje się sama po każdej zmianie nazw: stan każdego budynku (✔ / ◐ / ✖), data i liczba zdjęć, Twoje uwagi. Pierwsza zakładka (dla QGIS-a) zostaje bez zmian, przed zapisem powstaje kopia pliku. Przycisk „Otwórz listę” otwiera plik w Excelu.
-- **Podpowiedzi adresu przy wpisywaniu** (najpierw budynki z listy z ✔ i ID, potem PRG) i **wybór adresu kliknięciem na mapie kierunków** — przydatne w piwnicach i klatkach, gdzie GPS się myli.
+- **Podpowiedzi adresu przy wpisywaniu** (najpierw budynki z listy z ✔ i ID, potem PRG) i **wybór adresu kliknięciem na mapie (przycisk „Wybierz na mapie”)** — przydatne w piwnicach i klatkach, gdzie GPS się myli.
 - **Kilka list obiektów naraz** (np. Braniewo i Olsztyn) — program sam wybiera listę według miejscowości ze zdjęć.
 - **Filtr aparatów** przy sortowaniu według czasu (każdy telefon ma swoją trasę) i wygodniejszy układ okna: mieści się na ekranie 1280 × 720, zwykłe okna wyboru plików Windows.
 - **Kolory stanów budynków na mapie trasy** — ✔ zielona kulka (udokumentowany), ◐ czerwona z zieloną obwódką (zdjęcia czekają na zapis), ✖ czerwona (brak zdjęcia); legenda, dymek po kliknięciu i przełącznik „przy trasie / wszystkie z listy”.
-- **Kolorowy pasek przy zdjęciu** w oknie sprawdzania — ten sam kolor co wiązka i kropka zdjęcia na mapie kierunków.
+- **Kolorowy pasek przy zdjęciu** w oknie sprawdzania — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
 - **Informacja o nowej wersji** — raz na dobę program sprawdza na GitHubie, czy jest nowsze wydanie, i pokazuje link (niczego nie pobiera sam).
 
 ## Najważniejsze w wersji 12.1
@@ -23,7 +23,7 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 
 ## Najważniejsze w wersji 12.0
 
-- **Kierunek zdjęcia** z EXIF (kompas) — program wie, na który budynek patrzył aparat; mapa kierunków z polem widzenia każdego zdjęcia.
+- **Kierunek zdjęcia** z EXIF (kompas) — program wie, na który budynek patrzył aparat; mapa wyboru adresu z polem widzenia każdego zdjęcia.
 - **Lista obiektów** z Excela lub CSV — oznaczenia „✔ lista”, „★ zalecany”, postęp prac między dniami i raport kompletności.
 - **Zdjęcia z wnętrz** — wykrywanie zamrożonej pozycji GPS, podpowiedź z adresów zdjęć zrobionych tuż przed wejściem i tuż po wyjściu oraz ostrzeżenie dla zdjęć zrobionych w trakcie takiej serii.
 - **Wygodniejsze zatwierdzanie** — sortowanie grup według adresu albo czasu (kolejność chodzenia po terenie), głosowanie zdjęć grupy, najwyżej 5 propozycji, obsługa z klawiatury, Ctrl/Shift przy zaznaczaniu, „Pokaż w folderze”.
@@ -48,7 +48,7 @@ Folder `GPS_Renamer_Dane` zawiera dane robocze, m.in. wyniki i pamięć podręcz
 
 - Do analizy offline aplikacja używa baz PRG. Wspólne bazy `prg-<TERYT>.sqlite` trafiają do `%ProgramData%\GPS Renamer\PRG`, gdy katalog istnieje; w przeciwnym razie do `%LOCALAPPDATA%\GPS Renamer\PRG`. Wspólne bazy pozostają po deinstalacji.
 - Przy braku bazy dla potrzebnego województwa aplikacja może pobrać paczkę z GUGiK, także przy wyłączonym geokodowaniu online. Pobieranie ujawnia serwerowi kod regionu; dopasowanie adresów odbywa się na komputerze.
-- **Geokodowanie online** jest domyślnie wyłączone. Po potwierdzeniu aplikacja wysyła współrzędne lub obszar zapytania do Nominatim i Overpass. Mapy (OSM, Geoportal, mapa kierunków) otwierane ręcznie przekazują współrzędne lub obszar niezależnie od przełącznika. Pliki zdjęć nie są nigdzie wysyłane.
+- **Geokodowanie online** jest domyślnie wyłączone. Po potwierdzeniu aplikacja wysyła współrzędne lub obszar zapytania do Nominatim i Overpass. Mapy (OSM, Geoportal, mapa wyboru adresu) otwierane ręcznie przekazują współrzędne lub obszar niezależnie od przełącznika. Pliki zdjęć nie są nigdzie wysyłane.
 - Publiczny Nominatim ma ograniczenia dla geokodowania wsadowego. © OpenStreetMap contributors, ODbL. [Polityka Nominatim](https://operations.osmfoundation.org/policies/nominatim/) · [Atrybucja OSM](https://www.openstreetmap.org/copyright).
 
 [Źródła danych i licencje zależności](docs/ZRODLA_I_ZALEZNOSCI.md) · [Opis poprzedniego wydania 11.0](docs/WYDANIE_11.0.md)
