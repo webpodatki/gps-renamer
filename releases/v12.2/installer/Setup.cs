@@ -88,6 +88,8 @@ internal static class Setup
         form.Controls.AddRange(new Control[] { body, footer, header });
         form.AcceptButton = next;
         form.CancelButton = cancel;
+        // 12.2: okno nie jest modalne (Application.Run), więc samo DialogResult go nie zamyka — „Anuluj” zamyka jawnie.
+        cancel.Click += delegate { form.Close(); };
 
         var pages = new[] { folderPage, taskPage, finalPage };
         var choices = new[] { startMenu, desktop, startup };
@@ -124,6 +126,17 @@ internal static class Setup
                 return;
             }
 
+            {
+                // 12.2: przed instalacją upewnij się, że GPS Renamer jest zamknięty (inaczej pliku EXE nie da się podmienić).
+                string checkTarget = Path.Combine(location.Text, AppFolder);
+                while (!preview && IsAppRunning(checkTarget)) {
+                    var answer = MessageBox.Show(form,
+                        "GPS Renamer jest uruchomiony.\r\n\r\nZamknij program (także okno „Sprawdź i zmień nazwy”) i kliknij „Ponów”.\r\n" +
+                        "„Anuluj” wraca do instalatora bez zmian.",
+                        AppFolder, MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning);
+                    if (answer != DialogResult.Retry) return;
+                }
+            }
             next.Enabled = false;
             back.Enabled = false;
             cancel.Enabled = false;
@@ -200,6 +213,25 @@ internal static class Setup
             System.Security.AccessControl.PropagationFlags.None,
             System.Security.AccessControl.AccessControlType.Allow));
         directory.SetAccessControl(security);
+    }
+
+    private static bool IsAppRunning(string target)
+    {
+        string name = Path.GetFileNameWithoutExtension(AppExe);
+        foreach (Process process in Process.GetProcessesByName(name)) {
+            process.Dispose();
+            return true;
+        }
+        string executable = Path.Combine(target, AppExe);
+        if (!File.Exists(executable)) return false;
+        try {
+            using (new FileStream(executable, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            return false;
+        } catch (IOException) {
+            return true;  // plik zablokowany — program (albo jego proces w tle) nadal działa
+        } catch (UnauthorizedAccessException) {
+            return false;
+        }
     }
 
     private static void Install(string parent, string target)

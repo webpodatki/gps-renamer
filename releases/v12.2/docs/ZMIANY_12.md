@@ -113,7 +113,7 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
     - podpowiedzi ulic i numerów (`address_lookup.py`: lista obiektów, potem PRG w promieniu 3 km, z indeksu lat/lon);
     - wybór adresu kliknięciem na mapie kierunków (`map_bridge.py`: serwer tylko na 127.0.0.1, losowy port, jednorazowy klucz w pliku mapy); budynki z listy w kolorach stanu na mapie kierunków;
     - kilka list naraz (`saved_projects`, `best_project_for_cities`), tryb „Automatycznie”; ponowne wczytanie listy przenosi postęp na nowe ID według wiersza tabeli (np. W5 → fid).
-62. Instalator: na ostatniej stronie ptaszek „Uruchom GPS Renamer po zakończeniu instalacji” (domyślnie zaznaczony). Program startuje przez Eksploratora, czyli jako zwykły użytkownik, a nie administrator.
+62. Instalator: na ostatniej stronie ptaszek „Uruchom GPS Renamer po zakończeniu instalacji” (domyślnie zaznaczony). Program startuje przez Eksploratora, czyli jako zwykły użytkownik, a nie administrator. Przycisk „Anuluj” zamyka instalator (wcześniej nie działał). Gdy GPS Renamer jest uruchomiony, instalator prosi o zamknięcie programu i „Ponów”, zanim cokolwiek zmieni.
 63. Przyciski w blokach „Wyszukiwanie adresów” i „Lista obiektów” rozłożone równo na całą szerokość bloku.
 64. Przyciski aparatów: napisy wyśrodkowane (kropka koloru trasy przy marce nie przesuwa tekstu).
 65. Okno sprawdzania: przycisk „Mapa kierunków” nazywa się „Wybierz na mapie / zobacz kierunki” (dwie linie; mapa wyboru adresu i kierunków zdjęć). Kolejność przycisków map: Mapa trasy, Wybierz na mapie │ Mapa OSM, Geoportal.
