@@ -247,6 +247,25 @@ class MapBridgeTest(unittest.TestCase):
         finally:
             bridge.stop()
 
+    def test_page_and_answer(self):
+        import json
+        import urllib.request
+        from map_bridge import MapBridge
+        bridge = MapBridge()
+        url = bridge.start()
+        try:
+            page = bridge.serve_page("<html>mapa</html>")
+            self.assertIn("mapa", urllib.request.urlopen(page, timeout=5).read().decode())
+            seq = json.loads(urllib.request.urlopen(url + "&json=1&lat=53.7&lon=20.4", timeout=5).read())["n"]
+            self.assertEqual(bridge.take(), (53.7, 20.4, ""))
+            self.assertEqual(bridge.last_seq, seq)
+            stan = url.replace("/wybierz", "/stan") + f"&n={seq}"
+            self.assertEqual(json.loads(urllib.request.urlopen(stan, timeout=5).read())["text"], "")
+            bridge.report(seq, "✔ Wpisano")
+            self.assertEqual(json.loads(urllib.request.urlopen(stan, timeout=5).read())["text"], "✔ Wpisano")
+        finally:
+            bridge.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

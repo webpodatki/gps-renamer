@@ -160,21 +160,29 @@ const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pendin
                      missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
 function sendPick(lat, lon, id) {{
   if (!extra.bridge) return;
-  const img = new Image();
-  img.onload = () => map.closePopup();
-  img.onerror = () => alertBox('Program GPS Renamer nie odpowiada — czy okno „Sprawdź i zmień nazwy” jest otwarte?');
-  img.src = extra.bridge + '&lat=' + lat.toFixed(7) + '&lon=' + lon.toFixed(7) + (id ? '&id=' + encodeURIComponent(id) : '');
-  showToast('Wysłano do programu — sprawdź pola adresu w oknie GPS Renamera.');
+  const url = extra.bridge + '&json=1&lat=' + lat.toFixed(7) + '&lon=' + lon.toFixed(7) + (id ? '&id=' + encodeURIComponent(id) : '');
+  showToast('Wysyłam do programu…', 0);
+  fetch(url, {{cache: 'no-store'}}).then(r => r.json()).then(d => {{
+    map.closePopup();
+    let tries = 0;
+    const poll = () => fetch(extra.bridge.replace('/wybierz', '/stan') + '&n=' + d.n, {{cache: 'no-store'}})
+      .then(r => r.json()).then(s => {{
+        if (s.text) showToast(s.text, 8000);
+        else if (++tries < 25) setTimeout(poll, 300);
+        else showToast('Program nie odpowiedział — czy okno „Sprawdź i zmień nazwy” jest otwarte?', 8000);
+      }}).catch(() => showToast('Program GPS Renamer nie odpowiada — czy jest uruchomiony?', 8000));
+    setTimeout(poll, 300);
+  }}).catch(() => showToast('Program GPS Renamer nie odpowiada — otwórz mapę ponownie przyciskiem w programie.', 8000));
 }}
-function showToast(text) {{
+function showToast(text, ms) {{
   let t = document.getElementById('toast');
   if (!t) {{ t = document.createElement('div'); t.id = 'toast';
-    t.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#1f2328;color:#fff;padding:6px 12px;border-radius:6px;font:13px Segoe UI,sans-serif';
+    t.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#1f2328;color:#fff;padding:10px 16px;border-radius:8px;font:15px Segoe UI,sans-serif;max-width:80%;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.35)';
     document.body.appendChild(t); }}
   t.textContent = text; t.style.display = 'block';
-  clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 3500);
+  clearTimeout(t.timer); if (ms) t.timer = setTimeout(() => t.style.display = 'none', ms);
 }}
-function alertBox(text) {{ showToast(text); }}
+function alertBox(text) {{ showToast(text, 8000); }}
 document.addEventListener('click', ev => {{
   const btn = ev.target.closest ? ev.target.closest('button.pick') : null;
   if (btn) sendPick(Number(btn.dataset.lat), Number(btn.dataset.lon), btn.dataset.id);

@@ -117,4 +117,5 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
 63. Przyciski w blokach „Wyszukiwanie adresów” i „Lista obiektów” rozłożone równo na całą szerokość bloku.
 64. Przyciski aparatów: napisy wyśrodkowane (kropka koloru trasy przy marce nie przesuwa tekstu).
 65. Okno sprawdzania: przycisk „Mapa kierunków” nazywa się „Wybierz na mapie / zobacz kierunki” (dwie linie; mapa wyboru adresu i kierunków zdjęć). Kolejność przycisków map: Mapa trasy, Wybierz na mapie │ Mapa OSM, Geoportal.
-66. Testy: `python -m pytest tests` (42 testy, w tym 20 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.
+66. Wybór z mapy: mapę podaje sam program (http://127.0.0.1, ten sam adres co odpowiedź — przeglądarki nie blokują kliknięcia), mapa pokazuje odpowiedź programu („✔ Wpisano w programie: …”); w oknie programu zielony pasek „📍 Wybrano z mapy” z przyciskiem „Zatwierdź adres z mapy”, żółte podświetlenie pól, mignięcie na pasku zadań; adres trafia do grupy, dla której otwarto mapę.
+67. Testy: `python -m pytest tests` (43 testy, w tym 21 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.

@@ -13,7 +13,7 @@ from PySide6.QtGui import (QColor, QStandardItem, QStandardItemModel, QDesktopSe
 from PySide6.QtNetwork import QNetworkAccessManager
 from PySide6.QtWidgets import (
     QMenu,
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
     QCompleter, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
@@ -266,6 +266,26 @@ class Workbench(QDialog):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.verticalScrollBar().valueChanged.connect(self.queue_visible_thumbnails)
         right.addWidget(self.scroll, 1)
+        # 12.2: wyraźny pasek po wyborze adresu na mapie (znika po zmianie grupy albo ręcznej poprawce pola).
+        self.map_pick_banner = QFrame()
+        self.map_pick_banner.setObjectName("workMapPick")
+        self.map_pick_banner.setStyleSheet(
+            "QFrame#workMapPick { background: #dafbe1; border: 1px solid #4ac26b; border-radius: 6px; }"
+            "QFrame#workMapPick QLabel { color: #116329; font-weight: 600; background: transparent; border: none; }")
+        banner_row = QHBoxLayout(self.map_pick_banner)
+        banner_row.setContentsMargins(10, 4, 4, 4)
+        self.map_pick_text = QLabel()
+        self.map_pick_text.setWordWrap(True)
+        banner_row.addWidget(self.map_pick_text, 1)
+        self.map_pick_confirm = QPushButton("Zatwierdź adres z mapy")
+        self.map_pick_confirm.setObjectName("primary")
+        self.map_pick_confirm.setToolTip("Zatwierdza adres z pól dla zaznaczonych zdjęć tej grupy "
+                                         "(to samo co „Zatwierdź bieżący wybór”).")
+        self.map_pick_confirm.clicked.connect(self.confirm_map_pick)
+        banner_row.addWidget(self.map_pick_confirm)
+        self.map_pick_banner.hide()
+        right.addWidget(self.map_pick_banner)
+        self.map_group_key = None
         fields = QHBoxLayout()
         self.fields = []
         for label in ("Miejscowość", "Ulica", "Numer"):
@@ -275,6 +295,7 @@ class Workbench(QDialog):
             edit.setAccessibleName(label)
             edit.textChanged.connect(self.update_status)
             edit.textEdited.connect(self.remember_current)
+            edit.textEdited.connect(lambda _text: self.map_pick_banner.hide())
             col.addWidget(edit)
             fields.addLayout(col, 1 if label == "Numer" else 2)
             self.fields.append(edit)
@@ -720,6 +741,7 @@ class Workbench(QDialog):
         """12.0: mapa w przeglądarce z klinem pola widzenia dla zdjęć wybranej grupy."""
         import tempfile
         members = list(self.group.members) if self.group else []
+        self.map_group_key = self.group.key if self.group else None
         if not members and self.current_photo():
             members = [self.current_photo()]
         chosen = [p for p in members if p.name in self.highlighted] if len(self.highlighted) > 1 else []
@@ -758,7 +780,11 @@ class Workbench(QDialog):
                                           "label": project.objects.label(entry),
                                           "state": states.get(entry["id"], {}).get("state", "missing")})
         path = write_map(rows, tempfile.gettempdir(), colors, url, buildings)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        if url:
+            # 12.2: mapę podaje sam program — kliknięcie na mapie trafia do niego bez blokady przeglądarki.
+            QDesktopServices.openUrl(QUrl(bridge.serve_page(path.read_text(encoding="utf-8"))))
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def select_photo(self, item, *_):
         key = item.data(ROLE) if item else None
@@ -900,6 +926,8 @@ class Workbench(QDialog):
 
     def render_detail(self, reset=False):
         group, photo = self.group, self.look_at
+        if reset:
+            self.map_pick_banner.hide()
         self.clear(self.context_actions)
         shelf = QWidget()
         shelf.setObjectName("workPhotos")
@@ -1240,16 +1268,52 @@ class Workbench(QDialog):
         else:
             found = lookup.at_point(lat, lon) if lookup is not None else None
         if not found:
-            self.message.setText("Z mapy: w tym miejscu nie znaleziono adresu (lista obiektów i PRG).")
+            text = "Z mapy: w tym miejscu nie znaleziono adresu (lista obiektów i PRG)."
+            self.message.setText(text)
+            bridge.report(bridge.last_seq, "✖ " + text[len("Z mapy: "):].capitalize() + " Kliknij bliżej budynku.")
             return
         city, street, number, meters, list_id = found
+        # 12.2: adres trafia do grupy, dla której otwarto mapę — także gdy w międzyczasie wybrano inną grupę.
+        if self.map_group_key and (self.group is None or self.group.key != self.map_group_key):
+            for row in range(self.photo_list.count()):
+                item = self.photo_list.item(row)
+                if item.data(ROLE) == self.map_group_key:
+                    self.photo_list.setCurrentItem(item)
+                    self.photo_list.scrollToItem(item)
+                    break
+        if self.group is None or self.group.phase not in {"review", "certain"} or not self.backend.editable():
+            bridge.report(bridge.last_seq, "✖ Program nie może teraz wpisać adresu — wybierz grupę zdjęć w oknie "
+                                           "„Sprawdź i zmień nazwy”.")
+            return
         self.fill_fields((city, street, number))
         self.remember_current()
+        self.flash_fields()
+        if self.isMinimized():
+            self.showNormal()
         self.raise_()
         self.activateWindow()
+        QApplication.alert(self, 3000)
         where = f"{street} {number}".strip() or city
-        self.message.setText(f"Z mapy: {city}, {where}" + (f" · ✔ lista ({list_id})" if list_id else "")
-                             + (f" · {meters:.0f} m od kliknięcia" if meters else "") + " — sprawdź i zatwierdź.")
+        text = (f"{city}, {where}" + (f" · ✔ lista ({list_id})" if list_id else "")
+                + (f" · {meters:.0f} m od kliknięcia" if meters else ""))
+        self.message.setText(f"Z mapy: {text} — sprawdź i zatwierdź.")
+        photos = len([p for p in self.group.members if p.name in self.included and not p.confirmed])
+        self.map_pick_text.setText(f"📍 Wybrano z mapy: {text}")
+        self.map_pick_confirm.setText(f"Zatwierdź adres z mapy · {photos} zdj.")
+        self.map_pick_banner.show()
+        bridge.report(bridge.last_seq, f"✔ Wpisano w programie: {text} · {photos} zdj. — wróć do okna GPS Renamera "
+                                       "i zatwierdź.")
+
+    def confirm_map_pick(self):
+        """12.2: przycisk na pasku „Wybrano z mapy” — zatwierdza adres z pól dla bieżącej grupy."""
+        self.map_pick_banner.hide()
+        self.apply_current()
+
+    def flash_fields(self):
+        """12.2: pola wypełnione z mapy podświetlają się na chwilę na żółto."""
+        for field in self.fields:
+            field.setStyleSheet("background: #fff3b0;")
+        QTimer.singleShot(2500, lambda: [field.setStyleSheet("") for field in self.fields if isValid(field)])
 
     def lookup(self):
         if self._lookup is None:
