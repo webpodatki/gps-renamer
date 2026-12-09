@@ -1,0 +1,67 @@
+# GPS Renamer 12.3
+
+GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
+
+**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+
+## Najważniejsze w wersji 12.3
+
+- **Zakładka „Dokumentacja zdjęciowa” w Excelu listy** — zapisuje się sama po każdej zmianie nazw: stan każdego budynku (✔ / ◐ / ✖), data i liczba zdjęć, Twoje uwagi. Pierwsza zakładka (dla QGIS-a) zostaje bez zmian, przed zapisem powstaje kopia pliku. Przycisk „Otwórz listę” otwiera plik w Excelu.
+- **Podpowiedzi adresu przy wpisywaniu** (najpierw budynki z listy z ✔ i ID, potem PRG) i **wybór adresu kliknięciem na mapie (przycisk „Wybierz na mapie / zobacz kierunki”)** — przydatne w piwnicach i klatkach, gdzie GPS się myli.
+- **Kilka list obiektów naraz** (np. Braniewo i Olsztyn) — program sam wybiera listę według miejscowości ze zdjęć.
+- **Filtr aparatów** przy sortowaniu według czasu (każdy telefon ma swoją trasę) i wygodniejszy układ okna: mieści się na ekranie 1280 × 720, zwykłe okna wyboru plików Windows.
+- **Kolory stanów budynków na mapie trasy** — ✔ zielona kulka (udokumentowany), ◐ czerwona z zieloną obwódką (zdjęcia czekają na zapis), ✖ czerwona (brak zdjęcia); legenda, dymek po kliknięciu i przełącznik „przy trasie / wszystkie z listy”.
+- **Kolorowy pasek przy zdjęciu** w oknie sprawdzania — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
+- **Informacja o nowej wersji** — raz na dobę program sprawdza na GitHubie, czy jest nowsze wydanie, i pokazuje link (niczego nie pobiera sam).
+
+## Najważniejsze w wersji 12.1
+
+- **Mapa trasy** — trasa każdego telefonu w kolejności czasu oraz **„co pominąłem”**: budynki z listy obiektów leżące przy trasie, które nie mają jeszcze zdjęcia.
+- **Trasa GPX** (z telefonu lub zegarka) — podpowiedź pozycji dla zdjęć bez GPS albo z zamrożonym GPS.
+- **Statystyki aparatów** — porównanie telefonów (celność GPS, wiek pozycji, zamrożony GPS, kompas), zbierane ze wszystkich analiz.
+- **Jedna instalacja „GPS Renamer”** — kolejne wersje aktualizują program w tym samym folderze.
+
+## Najważniejsze w wersji 12.0
+
+- **Kierunek zdjęcia** z EXIF (kompas) — program wie, na który budynek patrzył aparat; mapa wyboru adresu z polem widzenia każdego zdjęcia.
+- **Lista obiektów** z Excela lub CSV — oznaczenia „✔ lista”, „★ zalecany”, postęp prac między dniami i raport kompletności.
+- **Zdjęcia z wnętrz** — wykrywanie zamrożonej pozycji GPS, podpowiedź z adresów zdjęć zrobionych tuż przed wejściem i tuż po wyjściu oraz ostrzeżenie dla zdjęć zrobionych w trakcie takiej serii.
+- **Wygodniejsze zatwierdzanie** — sortowanie grup według adresu albo czasu (kolejność chodzenia po terenie), głosowanie zdjęć grupy, najwyżej 5 propozycji, obsługa z klawiatury, Ctrl/Shift przy zaznaczaniu, „Pokaż w folderze”.
+- **Kraj w nazwie pliku** (opcja) i **Overpass „po obszarach”** z zapasowym serwerem i zapytaniem punktowym jako planem awaryjnym — mniej błędów 406/429/502.
+
+## Instalacja
+
+Wydanie udostępnia kod źródłowy. Instrukcja uruchomienia z kodu i zbudowania instalatora Windows x64 znajduje się w [docs/BUDOWANIE.md](docs/BUDOWANIE.md).
+
+## Obsługa
+
+Przycisk **Pomoc** i klawisz **F1** otwierają [instrukcję obsługi](docs/POMOC.md), dostępną także bez internetu.
+
+1. Wskaż zdjęcia JPG/JPEG i rozpocznij analizę. Przed zmianą nazw wykonaj kopię folderu.
+2. W oknie **Sprawdź i zmień nazwy** wybierz propozycje adresów (myszą albo klawiszami 1–5 i Enter) i zatwierdź je. Przycisk **Wykonaj** znajduje się za pionową kreską.
+3. Po potwierdzeniu **Wykonaj** program zmienia nazwy plików.
+4. **Cofnij zmianę** cofa decyzję adresową albo przywraca poprzednie nazwy z ostatniej transakcji. Zachowaj plik `GPS_Renamer_dziennik_zmian.json` w folderze zdjęć.
+
+Folder `GPS_Renamer_Dane` zawiera dane robocze, m.in. wyniki i pamięć podręczną. Raport XLSX oraz dziennik mogą ujawniać nazwy zdjęć, lokalizacje i adresy. Aplikacja zapamiętuje ustawienia w `%APPDATA%\GPS_Renamer\settings.json`, a projekty list obiektów w `%LOCALAPPDATA%\GPS_Renamer\Projekty`.
+
+## PRG i połączenia sieciowe
+
+- Do analizy offline aplikacja używa baz PRG. Wspólne bazy `prg-<TERYT>.sqlite` trafiają do `%ProgramData%\GPS Renamer\PRG`, gdy katalog istnieje; w przeciwnym razie do `%LOCALAPPDATA%\GPS Renamer\PRG`. Wspólne bazy pozostają po deinstalacji.
+- Przy braku bazy dla potrzebnego województwa aplikacja może pobrać paczkę z GUGiK, także przy wyłączonym geokodowaniu online. Pobieranie ujawnia serwerowi kod regionu; dopasowanie adresów odbywa się na komputerze.
+- **Geokodowanie online** jest domyślnie wyłączone. Po potwierdzeniu aplikacja wysyła współrzędne lub obszar zapytania do Nominatim i Overpass. Mapy (OSM, Geoportal, mapa wyboru adresu) otwierane ręcznie przekazują współrzędne lub obszar niezależnie od przełącznika. Pliki zdjęć nie są nigdzie wysyłane.
+- Publiczny Nominatim ma ograniczenia dla geokodowania wsadowego. © OpenStreetMap contributors, ODbL. [Polityka Nominatim](https://operations.osmfoundation.org/policies/nominatim/) · [Atrybucja OSM](https://www.openstreetmap.org/copyright).
+
+[Źródła danych i licencje zależności](docs/ZRODLA_I_ZALEZNOSCI.md) · [Opis poprzedniego wydania 11.0](docs/WYDANIE_11.0.md)
+
+## Autorzy
+
+- **Rafał Kotyła** — kierownik projektu: pomysł, wymagania, testy w terenie i decyzje o kierunku rozwoju.
+- **Programiści — sztuczna inteligencja:**
+  - **ChatGPT (OpenAI)** napisał pierwsze wersje programu; obecnie kompiluje program i instalator dla Windows.
+  - **Claude (Anthropic)** — od wersji 12 główny programista: istotny rozwój programu (kierunek zdjęcia, lista obiektów, zdjęcia z wnętrz, trasy, statystyki aparatów, nowa obsługa okna sprawdzania).
+
+## Licencja
+
+Kod własny programu jest udostępniony na [licencji GNU GPL v3](LICENSE) lub (według wyboru) dowolnej późniejszej wersji. Wersje do 11.0 włącznie zostały wydane na licencji MIT i ta licencja nadal ich dotyczy. Biblioteki i dane podlegają warunkom opisanym w dokumentacji źródeł i zależności.
+
+Copyright © 2026 Rafał Kotyła

@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright © 2026 Rafał Kotyła
+"""Mapa kierunków zdjęć (GPS Renamer, od wersji 12.0).
+
+Tworzy samodzielny plik HTML z mapą OpenStreetMap (Leaflet) i otwiera go w przeglądarce:
+pinezka zdjęcia, klin pola widzenia w kierunku zdjęcia, propozycje adresów z oznaczeniami.
+Nie wymaga dodatkowych bibliotek w programie; do podkładu potrzebny jest internet.
+"""
+
+import html
+import json
+import math
+from pathlib import Path
+
+CONE_HALF_ANGLE = 35.0   # ta sama tolerancja co w photo_direction.view_tolerance dla dalszych budynków
+CONE_LENGTH_M = 45.0
+# 12.3: wspólna paleta zdjęć — ta sama na mapie wyboru adresu i na kolorowym pasku przy zdjęciu w programie.
+PHOTO_PALETTE = ['#1f6feb', '#d1242f', '#1a7f37', '#bf8700', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c',
+                 '#5a6b00', '#6e4c2f']
+
+
+def photo_color(index):
+    """Kolor zdjęcia według jego miejsca w grupie (stały, niezależny od zaznaczenia)."""
+    return PHOTO_PALETTE[index % len(PHOTO_PALETTE)]
+
+
+def destination(lat, lon, bearing_deg, meters):
+    r = 6371000.0
+    b = math.radians(bearing_deg)
+    p1, l1 = math.radians(lat), math.radians(lon)
+    d = meters / r
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1), math.cos(d) - math.sin(p1) * math.sin(p2))
+    return math.degrees(p2), math.degrees(l2)
+
+
+def cone(lat, lon, direction, half_angle=CONE_HALF_ANGLE, length=CONE_LENGTH_M):
+    points = [(lat, lon)]
+    steps = 12
+    for i in range(steps + 1):
+        points.append(destination(lat, lon, direction - half_angle + 2 * half_angle * i / steps, length))
+    points.append((lat, lon))
+    return [[round(a, 7), round(b, 7)] for a, b in points]
+
+
+def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć", bridge_url="", buildings=None):
+    """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}
+    12.3: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
+    [{lat, lon, label, id, state}] w kolorach stanu."""
+    features = []
+    for photo in photos:
+        item = {"name": photo["name"], "time": photo.get("time", ""), "lat": photo["lat"], "lon": photo["lon"],
+                "direction": photo.get("direction"), "cone": None, "candidates": [], "color": photo.get("color")}
+        if photo.get("direction") is not None:
+            item["cone"] = cone(photo["lat"], photo["lon"], photo["direction"])
+        for c in photo.get("candidates", []):
+            if c.get("lat") is None or c.get("lon") is None:
+                continue
+            label = " ".join(str(c.get(k) or "") for k in ("street", "number")).strip()
+            item["candidates"].append({
+                "lat": c["lat"], "lon": c["lon"], "label": label,
+                "meters": c.get("distance_m"), "star": bool(c.get("zalecany")),
+                "list": c.get("lista", None), "view": c.get("kierunek", ""),
+                "provider": str(c.get("provider", "")).upper(),
+            })
+        features.append(item)
+    data = json.dumps(features, ensure_ascii=False)
+    extra = json.dumps({"bridge": bridge_url, "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
+                       ensure_ascii=False)
+    return f"""<!doctype html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>{html.escape(title)}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+html,body,#map{{height:100%;margin:0;font:13px "Segoe UI",sans-serif}}
+.cnt{{position:absolute;left:7px;top:-20px;background:#1f2328;color:#fff;font:bold 11px sans-serif;padding:1px 5px;border-radius:8px;white-space:nowrap}}
+.legend{{background:#fff;padding:8px 10px;max-height:45vh;overflow:auto;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);line-height:1.6}}
+.lbl{{background:#fff;border:1px solid #888;border-radius:3px;padding:0 3px;font-weight:600;white-space:nowrap}}
+.lbl.star{{background:#ffe680;border-color:#c90}}
+.lbl.list{{border-color:#1a7f37}}
+.lbl.off{{color:#888}}
+</style></head><body><div id="map"></div>
+<script>
+const photos = {data};
+const map = L.map('map');
+// Podkłady bez klucza API. Serwery OSM blokują mapy otwierane z pliku (file://), a CARTO wymaga klucza.
+const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{{z}}/{{y}}/{{x}}',
+  {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Mapa &copy; Esri'}}).addTo(map);
+const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}',
+  {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Zdjęcia &copy; Esri'}});
+const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution',
+  {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
+const addresses = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/ext/KrajowaIntegracjaNumeracjiAdresowej',
+  {{layers: 'prg-adresy,prg-ulice', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
+    attribution: 'Punkty adresowe PRG &copy; GUGiK'}}).addTo(map);
+const buildings = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow',
+  {{layers: 'budynki', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
+    attribution: 'Budynki EGiB &copy; GUGiK'}}).addTo(map);
+L.control.layers(
+  {{'Mapa ulic (Esri)': streets, 'Zdjęcie lotnicze (Esri)': aerial, 'Ortofotomapa (Geoportal)': orto}},
+  {{'Punkty adresowe PRG (numery)': addresses, 'Budynki (EGiB)': buildings}}).addTo(map);
+const bounds = [];
+const seen = new Set();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
+// 12.0: każde zdjęcie ma własny kolor wiązki i kropki; 12.3: kolor stały dla zdjęcia w grupie (jak pasek w programie).
+const palette = {json.dumps(PHOTO_PALETTE)};
+const photoLayers = [];
+const spots = new Map();
+photos.forEach((p, i) => {{
+  const color = p.color || palette[i % palette.length];
+  p.color = color;
+  bounds.push([p.lat, p.lon]);
+  const info = '<b>' + esc(p.name) + '</b><br>' + esc(p.time) +
+      (p.direction === null ? '<br>brak kierunku w EXIF' : '<br>kierunek: ' + Math.round(p.direction) + '°');
+  let wedge = null;
+  if (p.cone) {{
+    wedge = L.polygon(p.cone, {{color: color, weight: 2, fillColor: color, fillOpacity: 0.18}}).addTo(map)
+      .bindTooltip(esc(p.name) + ' · ' + Math.round(p.direction) + '°').bindPopup(info);
+    wedge.on('mouseover', () => wedge.setStyle({{fillOpacity: 0.45, weight: 3}}));
+    wedge.on('mouseout', () => wedge.setStyle({{fillOpacity: 0.18, weight: 2}}));
+  }}
+  // 12.0: zdjęcia z tą samą pozycją mają jedną kropkę z liczbą i wspólny dymek.
+  const spot = p.lat.toFixed(7) + ',' + p.lon.toFixed(7);
+  let shared = spots.get(spot);
+  if (!shared) {{
+    const dot = L.circleMarker([p.lat, p.lon], {{radius:6, color: color, fillColor:'#fff', fillOpacity:1, weight:3}}).addTo(map);
+    shared = {{dot: dot, infos: [], count: null}};
+    spots.set(spot, shared);
+  }}
+  shared.infos.push(info);
+  if (shared.infos.length > 1) {{
+    const html = '<b>' + shared.infos.length + ' zdjęcia w tym samym miejscu</b><hr style="margin:3px 0">' +
+                 shared.infos.join('<hr style="margin:3px 0">');
+    shared.dot.bindPopup(html, {{maxHeight: 260}});
+    if (shared.count) map.removeLayer(shared.count);
+    shared.count = L.marker([p.lat, p.lon], {{interactive: false, icon: L.divIcon({{className: '',
+      html: '<span class="cnt">' + shared.infos.length + '</span>', iconSize: [0, 0]}})}}).addTo(map);
+  }} else {{
+    shared.dot.bindPopup(info);
+  }}
+  photoLayers.push({{dot: shared.dot, wedge: wedge}});
+  p.candidates.forEach(c => {{
+    const key = c.lat + ',' + c.lon;
+    bounds.push([c.lat, c.lon]);
+    if (seen.has(key) && !c.star) return;
+    seen.add(key);
+    const cls = c.star ? 'lbl star' : (c.list ? 'lbl list' : (c.list === '' ? 'lbl off' : 'lbl'));
+    const text = (c.star ? '★ ' : '') + esc(c.label);
+    L.marker([c.lat, c.lon], {{icon: L.divIcon({{className:'', html:'<span class="' + cls + '">' + text + '</span>'}})}})
+      .addTo(map).bindPopup(esc(c.label) + '<br>' + esc(c.provider) + (c.meters != null ? ' · ' + Math.round(c.meters) + ' m' : '') +
+        (c.list ? '<br>✔ na liście obiektów' : (c.list === '' ? '<br>✖ spoza listy' : '')) +
+        (c.view === 'view' ? '<br>◎ aparat skierowany tutaj' : (c.view === 'behind' ? '<br>✖ za aparatem' : '')));
+  }});
+}});
+// 12.3: budynki z listy obiektów w kolorach stanu i wybór adresu kliknięciem (wysyłany tylko do programu na tym komputerze).
+const extra = {extra};
+const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#1a7f37', '#e5534b', '◐ czeka na zapis'],
+                     missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
+function sendPick(lat, lon, id) {{
+  if (!extra.bridge) return;
+  const url = extra.bridge + '&json=1&lat=' + lat.toFixed(7) + '&lon=' + lon.toFixed(7) + (id ? '&id=' + encodeURIComponent(id) : '');
+  showToast('Wysyłam do programu…', 0);
+  fetch(url, {{cache: 'no-store'}}).then(r => r.json()).then(d => {{
+    map.closePopup();
+    let tries = 0;
+    const poll = () => fetch(extra.bridge.replace('/wybierz', '/stan') + '&n=' + d.n, {{cache: 'no-store'}})
+      .then(r => r.json()).then(s => {{
+        if (s.text) showToast(s.text, 8000);
+        else if (++tries < 25) setTimeout(poll, 300);
+        else showToast('Program nie odpowiedział — czy okno „Sprawdź i zmień nazwy” jest otwarte?', 8000);
+      }}).catch(() => showToast('Program GPS Renamer nie odpowiada — czy jest uruchomiony?', 8000));
+    setTimeout(poll, 300);
+  }}).catch(() => showToast('Program GPS Renamer nie odpowiada — otwórz mapę ponownie przyciskiem w programie.', 8000));
+}}
+function showToast(text, ms) {{
+  let t = document.getElementById('toast');
+  if (!t) {{ t = document.createElement('div'); t.id = 'toast';
+    t.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#1f2328;color:#fff;padding:10px 16px;border-radius:8px;font:15px Segoe UI,sans-serif;max-width:80%;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.35)';
+    document.body.appendChild(t); }}
+  t.textContent = text; t.style.display = 'block';
+  clearTimeout(t.timer); if (ms) t.timer = setTimeout(() => t.style.display = 'none', ms);
+}}
+function alertBox(text) {{ showToast(text, 8000); }}
+document.addEventListener('click', ev => {{
+  const btn = ev.target.closest ? ev.target.closest('button.pick') : null;
+  if (btn) sendPick(Number(btn.dataset.lat), Number(btn.dataset.lon), btn.dataset.id);
+}});
+extra.buildings.forEach(b => {{
+  const st = STATE_STYLE[b.state] || STATE_STYLE.missing;
+  const marker = L.circleMarker([b.lat, b.lon], {{radius: 6, color: st[0], weight: b.state === 'pending' ? 3 : 2,
+    fillColor: st[1], fillOpacity: 0.85}}).addTo(map);
+  marker.bindPopup('<b>' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') + '<br>' + st[2] +
+    (extra.bridge ? '<br><button class="pick" style="margin-top:6px" data-lat="' + b.lat + '" data-lon="' + b.lon +
+      '" data-id="' + esc(String(b.id)) + '">Wybierz ten budynek</button>' : ''));
+}});
+if (extra.bridge) {{
+  map.on('click', e => {{
+    L.popup().setLatLng(e.latlng).setContent('<button class="pick" data-lat="' + e.latlng.lat + '" data-lon="' +
+      e.latlng.lng + '" data-id="">Użyj adresu w tym miejscu</button><br><span style="color:#666">najbliższy adres z listy albo PRG</span>')
+      .openOn(map);
+  }});
+}}
+if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:19}}); else map.setView([52, 19], 6);
+const legend = L.control({{position:'bottomleft'}});
+legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
+  d.innerHTML = '<b>Wybór adresu i kierunki zdjęć</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
+  '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
+  '<br><span class="lbl off">adres</span> spoza listy' +
+  (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#e5534b">●</span> ◐ ✖ budynki z listy (stan)' : '') +
+  (extra.bridge ? '<br><i>Kliknij mapę, aby wybrać adres w tym miejscu</i>' : '') +
+  (photos.length > 1 ? '<hr style="margin:4px 0">' + photos.map((p, i) =>
+     '<div class="ph" data-i="' + i + '" style="cursor:pointer"><span style="display:inline-block;width:10px;height:10px;' +
+     'border-radius:5px;background:' + p.color + ';margin-right:5px"></span>' + esc(p.name) +
+     (p.time ? ' · ' + esc(String(p.time).slice(-8, -3) || p.time) : '') + (p.direction === null ? ' · bez kierunku' : '') +
+     '</div>').join('') : '');
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelectorAll('.ph').forEach(el => el.addEventListener('click', () => {{
+    const layer = photoLayers[Number(el.dataset.i)];
+    layer.dot.openPopup();
+    if (layer.wedge) {{ layer.wedge.setStyle({{fillOpacity: 0.45}}); setTimeout(() => layer.wedge.setStyle({{fillOpacity: 0.18}}), 1500); }}
+  }}));
+  return d; }};
+legend.addTo(map);
+</script></body></html>"""
+
+
+def photos_from_report_rows(rows):
+    """Zamienia wiersze raportu CSV (słowniki) na dane dla mapy."""
+    out = []
+    for row in rows:
+        try:
+            lat, lon = map(float, (row.get("GPS") or "").split(","))
+        except ValueError:
+            continue
+        try:
+            direction = float(row.get("Kierunek zdjęcia (°)") or "")
+        except ValueError:
+            direction = None
+        try:
+            candidates = json.loads(row.get("Kandydaci adresowi JSON") or "[]")
+        except ValueError:
+            candidates = []
+        out.append({"name": row.get("Oryginalna nazwa", ""), "time": row.get("Godzina", "").replace("-", ":"),
+                    "lat": lat, "lon": lon, "direction": direction, "candidates": candidates})
+    return out
+
+
+def write_map(rows, folder, colors=None, bridge_url="", buildings=None):
+    """colors: {nazwa pliku: kolor} — 12.3: kolor zdjęcia zgodny z paskiem na liście w programie;
+    bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów."""
+    photos = photos_from_report_rows(rows)
+    for photo in photos:
+        photo["color"] = (colors or {}).get(photo["name"])
+    path = Path(folder) / "GPS_Renamer_mapa_kierunkow.html"
+    path.write_text(build_html(photos, bridge_url=bridge_url, buildings=buildings), encoding="utf-8")
+    return path
+
+
+# --- 12.1: mapa trasy ----------------------------------------------------------------------------
+ROUTE_COLORS = ['#1f6feb', '#d1242f', '#1a7f37', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c', '#5a6b00']
+
+
+def _route_length(points):
+    total = 0.0
+    for (lat1, lon1), (lat2, lon2) in zip(points, points[1:]):
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp, dl = p2 - p1, math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        total += 2 * 6371000.0 * math.asin(min(1.0, math.sqrt(a)))
+    return total
+
+
+def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy"):
+    """cameras: {nazwa aparatu: [(czas 'YYYY-MM-DD HH:MM:SS', lat, lon, nazwa pliku, zamrożone), ...]}
+    track: [(czas, lat, lon)] z pliku GPX;
+    buildings (12.3): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
+    routes = []
+    for index, (camera, items) in enumerate(sorted(cameras.items())):
+        items = sorted(items)
+        live = [(lat, lon) for _, lat, lon, _, frozen in items if not frozen]
+        routes.append({
+            "camera": camera, "color": ROUTE_COLORS[index % len(ROUTE_COLORS)],
+            "line": live, "length": round(_route_length(live)),
+            "start": items[0][0][11:16] if items else "", "end": items[-1][0][11:16] if items else "",
+            "photos": [{"t": t[11:19], "lat": lat, "lon": lon, "name": name, "frozen": bool(frozen)}
+                       for t, lat, lon, name, frozen in items],
+        })
+    gpx = [(lat, lon) for _, lat, lon in (track or [])]
+    data = json.dumps({"routes": routes, "gpx": gpx, "gpx_length": round(_route_length(gpx)),
+                       "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
+                      ensure_ascii=False)
+    page = build_html([], title)
+    head = page[:page.index("const bounds = [];")]
+    return head + f"""const route = {data};
+const bounds = [];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
+if (route.gpx.length > 1) {{
+  L.polyline(route.gpx, {{color:'#555', weight:3, dashArray:'6 6', opacity:0.8}}).addTo(map)
+    .bindTooltip('Trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km');
+  route.gpx.forEach(p => bounds.push(p));
+}}
+route.routes.forEach(r => {{
+  if (r.line.length > 1) L.polyline(r.line, {{color: r.color, weight: 4, opacity: 0.85}}).addTo(map)
+    .bindTooltip(esc(r.camera) + ' · ' + r.start + '–' + r.end);
+  r.photos.forEach((p, i) => {{
+    bounds.push([p.lat, p.lon]);
+    L.circleMarker([p.lat, p.lon], {{radius: p.frozen ? 4 : 5, color: r.color, weight: 2,
+      fillColor: p.frozen ? '#fff' : r.color, fillOpacity: p.frozen ? 0.3 : 0.9, dashArray: p.frozen ? '2 2' : null}})
+      .addTo(map).bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(r.camera) + ' · ' + p.t +
+        (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
+  }});
+}});
+// 12.3: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
+const STATES = {{
+  done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#1a7f37', fill:'#2da44e'}},
+  pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#1a7f37', fill:'#e5534b'}},
+  missing: {{sign:'✖', text:'brak zdjęcia', color:'#a40e26', fill:'#e5534b'}}
+}};
+const buildingLayer = L.layerGroup().addTo(map);
+let showAll = false;
+function drawBuildings() {{
+  buildingLayer.clearLayers();
+  route.buildings.forEach(b => {{
+    if (!showAll && !b.near) return;
+    const st = STATES[b.state] || STATES.missing;
+    const marker = L.circleMarker([b.lat, b.lon], {{radius: 7, color: st.color, weight: b.state === 'pending' ? 3 : 2,
+      fillColor: st.fill, fillOpacity: 0.9}}).addTo(buildingLayer);
+    marker.bindPopup('<b>' + st.sign + ' ' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') +
+      '<br>' + st.text + (b.photos ? '<br>zdjęcia: ' + b.photos : '') +
+      (b.dates && b.dates.length ? '<br>daty: ' + esc(b.dates.join(', ')) : ''));
+    if (b.state === 'missing' && b.near)
+      marker.bindTooltip(st.sign + ' ' + esc(b.label), {{permanent: nearMissing <= 40, direction: 'right'}});
+  }});
+}}
+const nearMissing = route.buildings.filter(b => b.near && b.state === 'missing').length;
+route.buildings.filter(b => b.near).forEach(b => bounds.push([b.lat, b.lon]));
+drawBuildings();
+if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:18}}); else map.setView([52, 19], 6);
+const legend = L.control({{position:'bottomleft'}});
+legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
+  d.innerHTML = '<b>Mapa trasy</b>' + route.routes.map(r =>
+    '<div><span style="display:inline-block;width:18px;height:4px;background:' + r.color + ';margin:0 6px 3px 0"></span>' +
+    esc(r.camera) + ' · ' + r.start + '–' + r.end + ' · ' + (r.length / 1000).toFixed(2) + ' km · ' +
+    r.photos.length + ' zdj.' + (r.photos.some(p => p.frozen) ? ' (' + r.photos.filter(p => p.frozen).length +
+    ' z zamrożonym GPS — poza linią)' : '') + '</div>').join('') +
+    (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #555;margin:0 6px 3px 0">' +
+     '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
+    (route.buildings.length ? '<hr style="margin:4px 0"><b>Budynki z listy</b>' +
+     ['done', 'pending', 'missing'].map(k => {{ const st = STATES[k];
+       const shown = route.buildings.filter(b => b.state === k);
+       return '<div><span style="display:inline-block;width:12px;height:12px;border-radius:7px;background:' + st.fill +
+         ';border:2px solid ' + st.color + ';margin:0 6px -2px 0"></span>' + st.sign + ' ' + st.text +
+         ' · przy trasie ' + shown.filter(b => b.near).length + ' / na liście ' + shown.length + '</div>'; }}).join('') +
+     '<div style="margin-top:4px">Pokaż: <label><input type="radio" name="show" value="near" checked> przy trasie</label> ' +
+     '<label><input type="radio" name="show" value="all"> wszystkie z listy</label></div>' : '');
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelectorAll('input[name=show]').forEach(el => el.addEventListener('change', () => {{
+    showAll = el.value === 'all' && el.checked;
+    drawBuildings();
+  }}));
+  return d; }};
+legend.addTo(map);
+</script></body></html>"""
+
+
+def write_route_map(cameras, folder, track=None, buildings=None):
+    path = Path(folder) / "GPS_Renamer_mapa_trasy.html"
+    path.write_text(build_route_html(cameras, track, buildings), encoding="utf-8")
+    return path
