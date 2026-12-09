@@ -1,0 +1,117 @@
+# GPS Renamer 12.4 — przegląd funkcji
+
+GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-Lecia - 21 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
+
+## 1. Analiza zdjęć
+
+- **Wybór zdjęć**: pliki JPG/JPEG z jednego folderu, z dowolnych miejsc w Polsce (i za granicą — wtedy bez adresu z PRG).
+- **Odczyt EXIF bez internetu**: data i godzina, GPS, producent i model aparatu, numer seryjny. Od 12.0 także:
+  - **kierunek zdjęcia** (kompas, z poprawką na deklinację magnetyczną),
+  - **nachylenie aparatu** (Open Camera),
+  - **wiek pozycji GPS** — ostrzeżenie, gdy telefon wpisał pozycję starszą niż 15 s,
+  - **dokładność GPS** podana przez telefon.
+- **Promień wyszukiwania**: 25, 35, 50, 100 lub 200 m.
+- **Baza PRG offline**: program sam ustala potrzebne województwa, pobiera brakujące paczki z GUGiK i zapisuje je jako bazy SQLite do ponownego użycia. Przy granicy województw korzysta z obu baz.
+- **Geokodowanie online** (domyślnie wyłączone, wymaga potwierdzenia): Nominatim i Overpass (OpenStreetMap) jako dodatkowe źródło i kontrola konkurencyjnych numerów. Od 12.0 Overpass działa „po obszarach”:
+  - jedno zapytanie na kafelek ok. 1 km zamiast zapytania na każdą lokalizację,
+  - zapasowy serwer przy błędach 502/503/504,
+  - przy błędzie 429 czekanie według `/api/status`, przy 406 zapasowy serwer, a gdy obszar się nie uda — zapytanie wokół punktu,
+  - pobrane kafelki zapamiętane na 30 dni.
+- **Wstrzymaj / Zatrzymaj / Szukaj ponownie** oraz pamięć podręczna wyników (przycisk **Wyczyść cache**).
+- **Podsumowanie analizy i komunikaty programu** na bieżąco.
+
+## 2. Jak program wybiera adres
+
+- **Najbliższy pełny adres** w promieniu wyszukiwania z porównaniem z konkurencją:
+  - numer musi leżeć najwyżej 18 m od punktu GPS,
+  - drugi adres musi być wyraźnie dalej (próg 8 m),
+  - przy małej przewadze zdjęcie zostaje do sprawdzenia.
+- **Kierunek zdjęcia** (12.0) może tylko obniżyć pewność, nigdy jej podnieść. Gdy aparat patrzył na inny budynek niż najbliższy, propozycja trafia do sprawdzenia, a przyciski pokazują „◎ w kadrze”, „✖ za aparatem” lub „– obok kadru”.
+- **Brak adresu w promieniu** (12.0): program pokazuje najbliższe adresy do 60 m. Punkt adresowy PRG leży zwykle przy wejściu albo w środku budynku, czyli dalej niż ściana, przy której stał fotograf.
+- **Zamrożony GPS** (12.0): identyczne współrzędne na zdjęciach z kilku minut, typowe dla telefonu w budynku.
+  - Takie zdjęcia są oznaczone „Pozycja GPS zamrożona — adres niepewny” i nie dostają adresu automatycznie.
+  - Podpowiedzią jest adres zdjęcia zrobionego tuż przed wejściem i tuż po wyjściu (ten sam aparat, do 15 min, do 500 m).
+  - Grupy zdjęć zrobionych w trakcie zamrożonej serii są oznaczone „⚠ w trakcie serii”, a ich adresy pokazane w grupie zamrożonej jako „◷ w trakcie serii”.
+- **Lista obiektów** (12.0, opcja):
+  - Excel lub CSV z adresami budynków do udokumentowania; kolumny są rozpoznawane automatycznie, także TERYT i współrzędne.
+  - Adres z listy dostaje „✔ lista”, adres spoza listy „✖ spoza listy”.
+  - Adres z listy, w który celował aparat, dostaje „★ zalecany”.
+  - Postęp jest zapisywany między dniami pracy, a raport `kontrola_kompletnosci.csv` pokazuje, czego jeszcze brakuje.
+- **Kraj** (12.0): rozpoznawany offline (granice PRG i Natural Earth).
+
+## 3. Sprawdzanie i zatwierdzanie (okno „Sprawdź i zmień nazwy”)
+
+- **Grupy zdjęć według adresu albo czasu** (przełącznik „Sortuj: Adres / Czas”; w trybie czasu godziny i nagłówki dni) z podziałem na: wymaga decyzji, propozycja pewna, gotowe do zmiany nazwy, pominięte. Dostępne są wyszukiwarka i filtr „Tylko wymagające decyzji”.
+- **Propozycje adresów, najwyżej 5**:
+  - u góry do 2 szerokich przycisków z najmocniejszymi wskazówkami (sąsiednie zdjęcia, ★ zalecany, z listy i w kadrze),
+  - u dołu 3 adresy według GPS.
+  - Zielona ramka oznacza najlepszą propozycję.
+  - „4/6 zdj.” znaczy, że dla 4 z 6 zaznaczonych zdjęć grupy ten adres jest najlepszy.
+- **Zaznaczanie zdjęć**:
+  - pole wyboru przy zdjęciu,
+  - Shift + kliknięcie zaznacza zakres,
+  - Ctrl + kliknięcie dodaje pojedyncze zdjęcie,
+  - Ctrl + A zaznacza wszystkie zdjęcia grupy.
+- **Klawiatura** (mysz działa jak zawsze):
+  - 1–5 wybiera propozycję,
+  - Enter zatwierdza (w polach adresu przechodzi do następnego pola),
+  - strzałki góra/dół przełączają grupy,
+  - Ctrl + Enter zatwierdza adres.
+- **Przy polach adresu** (12.4, zdjęcia na ekranie): Zatwierdź adres / Zmień adres (także w zatwierdzonej grupie, dla kilku grup zaznaczonych Ctrl/Shift albo podświetlonych zdjęć), Użyj nazwy obszaru (sama miejscowość); pasek „Adres dla grupy” ze źródłem adresu i nową nazwą; ptaszek do zdjęcia także w zatwierdzonej grupie (zdjęcie wraca do sprawdzenia).
+- **Nazwy na liście** (12.4): przy zatwierdzonych zdjęciach od razu nowa nazwa (obecna pod spodem); po zmianie nazw zdjęcia zostają widoczne w sekcji „Zmienione nazwy”.
+- **Notatka** (12.4): dla grupy, kilku grup lub podświetlonych zdjęć; widoczna przy zdjęciu, w kolumnie „Notatka” w Excelu listy i opcjonalnie w nazwie pliku (za adresem, do 40 znaków); zostaje po zmianie nazwy.
+- **Dolna belka** (12.4): pod listą grup Wybierz najbliższe adresy i Zatwierdź pewne (szerokość listy, kreska pod jej granicą), za kreską Zatwierdź zapisane wybory, w ramce Zmień nazwy plików i Cofnij ostatnie, w rogu Zapisz Excel, Otwórz Excel (12.4: zapisuje i otwiera plik) i Mapa trasy — trzy przyciski tej samej szerokości.
+- **Po zatwierdzeniu** program przechodzi do następnej grupy wymagającej decyzji.
+- **Zdjęcia bez GPS**: podpowiedź z sąsiedniego zdjęcia i przeniesienie do wybranej grupy.
+- **Podgląd zdjęcia** w oknie dopasowanym do zdjęcia, z powiększaniem (przycisk, kółko myszy) i przechodzeniem strzałkami.
+- **📂 Pokaż w folderze**: Eksplorator Windows z podświetlonymi zdjęciami. Jest w nagłówku grupy i w menu pod prawym przyciskiem myszy.
+- **Licznik listy obiektów**, np. „Lista: 27/698”.
+
+## 4. Mapy
+
+- **Mapa OSM** i **Geoportal**: punkt zdjęcia w przeglądarce.
+- **Wybierz na mapie / zobacz kierunki** (12.0 jako „Mapa kierunków”, nazwa od 12.3): mapa w przeglądarce ze zdjęciami grupy (podświetlonymi, a bez podświetlenia — zaznaczonymi ✔).
+  - Każde zdjęcie ma swój kolor i klin pola widzenia (±35°). Od 12.3 ten sam kolor ma pasek przy zdjęciu na liście w oknie sprawdzania (kolor stały dla miejsca zdjęcia w grupie).
+  - Przy wspólnej pozycji kilku zdjęć kropka ma liczbę, a dymek listę zdjęć.
+  - Na mapie są też kandydaci adresowi z oznaczeniami.
+  - Warstwy: mapa ulic i zdjęcie lotnicze (Esri), ortofotomapa (Geoportal), punkty adresowe PRG i budynki EGiB (włączone od razu).
+
+- **Mapa trasy** (12.1): trasa każdego telefonu w kolejności czasu (zdjęcia z zamrożonym GPS poza linią), trasa GPX, godziny i długość tras oraz **„co pominąłem”** — budynki z listy obiektów do 30 m od trasy, które nie mają jeszcze zdjęcia (czerwone znaczniki).
+- **Stany budynków na mapie trasy** (12.3): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
+- **Zakładka „Dokumentacja zdjęciowa”** (12.3, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz w Excelu” (dawniej „Otwórz listę”), „Zapisz Excel” gdy plik był otwarty, „Otwórz Excel” w oknie sprawdzania): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, notatki zdjęć (12.4), uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Podpowiedzi adresu** (12.3): pola Ulica i Numer podpowiadają najpierw budynki z listy obiektów (✔, ID), potem PRG w okolicy zdjęcia (z odległością).
+- **Wybór adresu z mapy (przycisk „Wybierz na mapie / zobacz kierunki”)** (12.3): klik w mapę → „Użyj adresu w tym miejscu” → najbliższy adres z listy (do 25 m) lub PRG wpisany w pola; budynki z listy w kolorach stanu.
+- **Kilka list obiektów** (12.3): rozwijana lista wczytanych list, tryb „Automatycznie” według miejscowości ze zdjęć; ponowne wczytanie listy zachowuje postęp.
+- **Filtr aparatów** (12.3): przy sortowaniu według czasu — „Wszystkie aparaty” i przycisk każdego aparatu (marka/model, kolor trasy).
+- **Układ okna** (12.3): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (12.4: drugi rząd — „Lista budynków” i „Trasa z zegarka lub telefonu (GPX)”, pod nimi statystyki listy i tras); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
+- **Informacja o nowej wersji** (12.3): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
+
+## 5. Nazwy plików
+
+- **Kolejność w nazwie**: „Od miejsca” albo „Od daty”.
+- **Nazwa aparatu** w nazwie (włącz/wyłącz), z czytelnymi nazwami modeli, np. „CPH2581” → „OnePlus 12”.
+- **Kraj** w nazwie (12.0):
+  - wyłączony: kraj tylko przy zdjęciach spoza Polski,
+  - włączony: kraj zawsze.
+- **Numeracja** 001, 002… przy wielu zdjęciach z tej samej minuty i adresu. Kolizje nazw są wykrywane przed zmianą.
+- **Przykładowa nazwa** jest podglądana na bieżąco.
+
+## 6. Zmiana nazw, cofanie i raporty
+
+- **Zmień nazwy plików** zmienia nazwy z kolejki po potwierdzeniu.
+- **Cofnij ostatnie** cofa ostatnią decyzję adresową albo przywraca poprzednie nazwy z ostatniej transakcji. Służy do tego dziennik `GPS_Renamer_dziennik_zmian.json` w folderze zdjęć.
+- **Utwórz raport**: raport XLSX dla klienta.
+- **Raport CSV** z pełną oceną każdego zdjęcia (kandydaci, kierunek, wiek pozycji GPS, lista obiektów).
+- **Kontrola kompletności** listy obiektów (`kontrola_kompletnosci.csv`).
+- **Statystyki aparatów** (12.1): dla każdego telefonu — udział zdjęć z GPS i z kierunkiem, wiek pozycji GPS, zamrożony GPS, dokładność podawana przez telefon, **odległość punktu GPS od zatwierdzonego adresu** (rzeczywista celność) i udział zdjęć rozpoznanych pewnie. Dane zbierane ze wszystkich analiz (każde zdjęcie liczone raz), w katalogu programu `%LOCALAPPDATA%\GPS_Renamer\Statystyki` (także `statystyki_aparatow.csv`).
+- **Trasa GPX** (12.1, także kilka plików naraz, np. eksport GPX ze Stravy): na pierwszym ekranie osobny blok „Trasa z zegarka lub telefonu (GPX)” (12.4: lista wyboru „Wszystkie trasy” / jeden plik, Wczytaj…, Odłącz, statystyka „Trasy: 2 pliki · km · godziny”); zdjęcia bez GPS lub z zamrożonym GPS dostają podpowiedź adresu z pozycji na trasie w chwili zdjęcia („⌖ trasa GPX”).
+- **Instalacja** (12.1): jeden folder „GPS Renamer” i jeden wpis na liście programów; nowa wersja aktualizuje poprzednią w tym samym folderze.
+
+## 7. Prywatność i licencja
+
+- Z gotowymi bazami PRG cała analiza odbywa się na komputerze. Pliki zdjęć nigdy nie są wysyłane.
+- Połączenia z usługami internetowymi działają tylko po włączeniu i potwierdzeniu albo po ręcznym otwarciu mapy.
+- Autorzy: Rafał Kotyła — kierownik projektu; programiści AI — ChatGPT (pierwsze wersje, kompilacja dla Windows) i Claude (rozwój od wersji 12).
+- Licencja: GNU GPL v3 lub późniejsza (wersje do 11.0 — MIT). Dane: PRG © GUGiK, © OpenStreetMap contributors (ODbL), granice krajów Natural Earth (domena publiczna).
+
+Copyright © 2026 Rafał Kotyła

@@ -26,7 +26,7 @@ Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zac
 
 Instalator Windows x64 (`GPS_Renamer_12.1_Setup.exe`) jest dostępny w [wydaniu GPS Renamera 12.1](https://github.com/webpodatki/gps-renamer/releases/tag/v12.1). Do uruchomienia gotowego programu nie trzeba instalować Pythona. Program instaluje się w jednym folderze „GPS Renamer”; starsze instalacje „GPS Renamer 11.0” odinstaluj raz ręcznie.
 
-Źródła wersji 12.3 (przygotowanej do wydania) znajdują się w [`releases/v12.3`](releases/v12.3), wersji 12.1 w [`releases/v12.1`](releases/v12.1), a wersji 11.0 w [`releases/v11.0`](releases/v11.0). Archiwalne wydania z gotowym EXE są dostępne w sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases).
+Źródła wersji 12.4 (przygotowanej do wydania) znajdują się w [`releases/v12.4`](releases/v12.4), wersji 12.3 w [`releases/v12.3`](releases/v12.3), wersji 12.1 w [`releases/v12.1`](releases/v12.1), a wersji 11.0 w [`releases/v11.0`](releases/v11.0). Archiwalne wydania z gotowym EXE są dostępne w sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases).
 
 ## Bezpieczeństwo
 
