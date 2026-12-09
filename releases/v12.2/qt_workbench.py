@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from address_engine import address_key
-from view_map import write_map, write_route_map
+from view_map import photo_color, write_map, write_route_map
 from explorer_select import show_in_folder
 from qt_address_review import Review
 from qt_interface import button, section, set_button
@@ -573,22 +573,28 @@ class Workbench(QDialog):
         if not cameras and not track_points:
             self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
             return
-        missed = []
+        # 12.2: wszystkie budynki z listy z kolorem stanu (✔ / ◐ / ✖); „przy trasie” = do 30 m od trasy.
+        buildings = []
         project = getattr(self.app, "project", None)
         if project is not None:
-            documented = set(project.documented())
+            states = project.states(getattr(project, "session", None))
             points = [(lat, lon) for items in cameras.values() for _, lat, lon, _, frozen in items if not frozen]
             points += [(lat, lon) for _, lat, lon in track_points]
-            seen = set()
+            near = set()
             for lat, lon in points:
-                for _meters, entry in project.objects.near(lat, lon, 30):
-                    if entry["id"] not in documented and entry["id"] not in seen:
-                        seen.add(entry["id"])
-                        missed.append((entry["lat"], entry["lon"], project.objects.label(entry)))
-        path = write_route_map(cameras, tempfile.gettempdir(), track_points, missed)
+                near.update(entry["id"] for _meters, entry in project.objects.near(lat, lon, 30))
+            for entry in project.objects.entries:
+                if entry["lat"] is None:
+                    continue
+                info = states.get(entry["id"], {"state": "missing", "photos": 0, "dates": []})
+                buildings.append({"lat": entry["lat"], "lon": entry["lon"], "label": project.objects.label(entry),
+                                  "id": entry["id"], "state": info["state"], "near": entry["id"] in near,
+                                  "photos": info["photos"], "dates": info["dates"]})
+        path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        missed = sum(1 for b in buildings if b["near"] and b["state"] == "missing")
         if missed:
-            self.message.setText(f"Mapa trasy: {len(missed)} budynków z listy przy trasie nie ma jeszcze zdjęcia.")
+            self.message.setText(f"Mapa trasy: {missed} budynków z listy przy trasie nie ma jeszcze zdjęcia.")
 
     def open_direction_map(self):
         """12.0: mapa w przeglądarce z klinem pola widzenia dla zdjęć wybranej grupy."""
@@ -604,7 +610,10 @@ class Workbench(QDialog):
         rows = [self.rows[p.name] for p in members if p.name in self.rows and p.gps]
         if not rows:
             return
-        path = write_map(rows, tempfile.gettempdir())
+        # 12.2: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
+        everyone = list(self.group.members) if self.group else members
+        colors = {p.name: photo_color(i) for i, p in enumerate(everyone)}
+        path = write_map(rows, tempfile.gettempdir(), colors)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def select_photo(self, item, *_):
@@ -783,7 +792,14 @@ class Workbench(QDialog):
                 frame = QFrame()
                 frame.setObjectName("workPhotoRow")
                 line = QHBoxLayout(frame)
-                line.setContentsMargins(4, 4, 5, 4)
+                line.setContentsMargins(0, 4, 5, 4)
+                # 12.2: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie kierunków.
+                bar = QFrame()
+                bar.setObjectName("photoColorBar")
+                bar.setFixedWidth(5)
+                bar.setStyleSheet(f"QFrame#photoColorBar {{ background: {photo_color(index)}; border: none; }}")
+                bar.setToolTip("Kolor zdjęcia na mapie kierunków")
+                line.addWidget(bar)
                 check = QCheckBox()
                 check.setAccessibleName("Uwzględnij " + member.name)
                 check.setChecked(member.name in self.included)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 12.1 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 12.2 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -42,7 +42,7 @@ from address_engine import NUMBER_LIMIT_M, address_key, covers, evaluate
 from photo_direction import (apply_direction, direction_candidates, frozen_gps, gps_fix_age_seconds, neighbour_after,
                              neighbour_before,
                              parse_pose, true_direction)
-from object_list import Project, apply_object_list, photo_key, projects_root
+from object_list import DONE, MISSING, PENDING, Project, apply_object_list, photo_key, projects_root
 from countries import HOME_COUNTRY, country_at
 from overpass_area import OverpassArea
 from camera_stats import COLUMNS as STATS_COLUMNS, CameraStats
@@ -193,7 +193,8 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-USER_AGENT = "GPS_Renamer/12.1 (+https://github.com/webpodatki/gps-renamer" + (f"; {EMAIL}" if EMAIL else "") + ")"
+APP_VERSION = "12.2"
+USER_AGENT = f"GPS_Renamer/{APP_VERSION} (+https://github.com/webpodatki/gps-renamer" + (f"; {EMAIL}" if EMAIL else "") + ")"
 NOMINATIM_DELAY = 1.1
 SERVICE_FAILURE_LIMIT = 3
 SERVICE_COOLDOWN = 60.0
@@ -1270,10 +1271,27 @@ class WorkbenchBackend:
         self._write(photos, results, decisions, raw)
 
     def rename(self, rows):
-        result = execute_rename_transaction(self.folder, rows)
+        try:
+            result = execute_rename_transaction(self.folder, rows)
+        finally:
+            self._mark_project_renamed(rows)
         self.app.active_photo_folder = self.folder.resolve()
         self.app._refresh_counts_from_report(self.folder)
         return result
+
+    def _mark_project_renamed(self, rows):
+        """12.2: po zmianie nazw budynki z listy przechodzą z ◐ (czeka na zapis) na ✔ (udokumentowany)."""
+        project = getattr(self.app, "project", None)
+        if project is None:
+            return
+        try:
+            done = completed_renames(self.folder)
+            names = {str(row["_original"]): str(row["_target"]) for row in rows
+                     if str(row["_original"]) in done and str(row["_target"]) in done}
+            if names and project.mark_renamed(names):
+                project.save()
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            log_error(f"Postęp listy po zmianie nazw: {exc}")
 
     def undo_count(self):
         try:
@@ -1286,6 +1304,16 @@ class WorkbenchBackend:
 
     def undo_names(self):
         result = undo_last_rename_transaction(self.folder)
+        project = getattr(self.app, "project", None)
+        if project is not None:
+            # 12.2: po cofnięciu zmiany nazw budynek wraca z ✔ na ◐ (zdjęcia czekają na zapis).
+            names = {item["original"]: item["target"] for item in result.get("items", [])
+                     if item.get("status") == "RENAMED"}
+            try:
+                if names and project.mark_renamed(names, renamed=False):
+                    project.save()
+            except OSError as exc:
+                log_error(f"Postęp listy po cofnięciu zmiany nazw: {exc}")
         self.app._refresh_counts_from_report(self.folder)
         return result
 
@@ -1320,7 +1348,7 @@ class GPSRenamerApp:
         icon = QPixmap()
         icon.loadFromData(base64.b64decode(_icon_png_b64))
         QApplication.instance().setWindowIcon(QIcon(icon))
-        self.root.setWindowTitle("GPS Renamer 12.1 — Analiza zdjęć")
+        self.root.setWindowTitle(f"GPS Renamer {APP_VERSION} — Analiza zdjęć")
         self.root.resize(1200, 760)
         self.root.setMinimumSize(1100, 690)
         self.events = queue.Queue()
@@ -1418,10 +1446,14 @@ class GPSRenamerApp:
         objects_row.addWidget(self.objects_label)
         load_list = button(objects_row, "Wczytaj…", self.choose_object_list)
         drop_list = button(objects_row, "Odłącz", self.detach_object_list)
+        # 12.2: zakładka „Dokumentacja zdjęciowa” w pliku Excela listy.
+        self.excel_btn = button(objects_row, "Zapisz w Excelu", self.save_documentation_excel)
+        self.excel_btn.setToolTip("Dopisuje do pliku listy zakładkę „Dokumentacja zdjęciowa” ze stanem każdego budynku.\n"
+                                  "Pierwsza zakładka i Twoje „Uwagi” zostają bez zmian; przed zapisem powstaje kopia pliku.")
         self.track = self._load_saved_track()
         self.track_btn = button(objects_row, "Trasa GPX…", self.choose_track)
         self._refresh_track_button()
-        for control in (load_list, drop_list, self.track_btn):
+        for control in (load_list, drop_list, self.excel_btn, self.track_btn):
             control.setStyleSheet("font-size: 8pt;")
             control.setFixedHeight(naming_height)
         self._refresh_objects_label()
@@ -1431,6 +1463,7 @@ class GPSRenamerApp:
                                     f"{len(self.project.documented())} z {len(objects.entries)} adresów."))
         self._settings_layout = settings
         QTimer.singleShot(0, self._fit_minimum_width)
+        QTimer.singleShot(3000, self._start_update_check)
 
         example = QHBoxLayout()
         layout.addLayout(example)
@@ -1782,6 +1815,61 @@ class GPSRenamerApp:
         self.events.put(("log", f"Wczytano listę obiektów: {objects.name} — {len(objects.entries)} adresów. "
                                 + objects.summary() + f" Projekt zapisany w: {project.folder}"))
         self.status_var.set(f"Wczytano listę obiektów: {objects.name} ({len(objects.entries)} adresów).")
+
+    def save_documentation_excel(self):
+        """12.2: zapis zakładki „Dokumentacja zdjęciowa” w pliku Excela listy obiektów."""
+        if self.project is None:
+            QMessageBox.information(self.root, "Zapisz w Excelu", "Najpierw wczytaj listę obiektów (przycisk „Wczytaj…”).")
+            return
+        from excel_status import ExcelBusy, write_documentation
+        try:
+            target, backup, counts = write_documentation(self.project, getattr(self.project, "session", None))
+        except ExcelBusy as exc:
+            QMessageBox.warning(self.root, "Zapisz w Excelu", str(exc))
+            return
+        except Exception as exc:
+            log_error(f"Zapis w Excelu: {exc}")
+            QMessageBox.warning(self.root, "Zapisz w Excelu", f"Nie udało się zapisać zakładki w Excelu.\n\n{exc}")
+            return
+        text = (f"Zapisano zakładkę „Dokumentacja zdjęciowa” w pliku {target.name}: "
+                f"✔ {counts[DONE]} udokumentowanych, ◐ {counts[PENDING]} czeka na zapis, ✖ {counts[MISSING]} bez zdjęcia.")
+        if backup is not None:
+            text += f" Kopia zapasowa: {backup}"
+        self.events.put(("log", text))
+        self.status_var.set(f"Zapisano w Excelu: {target.name}")
+
+    def _start_update_check(self):
+        """12.2: raz na dobę, w tle — czy na GitHubie jest nowsza wersja (tylko informacja i link)."""
+        from update_check import due, is_newer, latest_release
+        settings = load_json(USER_SETTINGS_FILE, {})
+        if settings.get("update_check_disabled") or not due(settings.get("update_check_date")):
+            return
+
+        def work():
+            found = latest_release(USER_AGENT)
+            if found is None:
+                return
+            _save_user_setting("update_check_date", datetime.now().date().isoformat())
+            version, url = found
+            if is_newer(version, APP_VERSION) and settings.get("update_skipped") != version:
+                self.events.put(("update", version, url))
+
+        threading.Thread(target=work, name="update-check", daemon=True).start()
+
+    def _show_update(self, version, url):
+        self.events.put(("log", f"Dostępna jest nowa wersja GPS Renamera: {version} — {url}"))
+        box = QMessageBox(QMessageBox.Icon.Information, "Nowa wersja GPS Renamera",
+                          f"Dostępna jest nowa wersja programu: {version} (masz {APP_VERSION}).\n\n"
+                          "Program niczego nie pobiera sam. Możesz otworzyć stronę pobierania i zainstalować "
+                          "nową wersję, kiedy zechcesz — zastąpi obecną w tym samym folderze.", parent=self.root)
+        open_btn = box.addButton("Otwórz stronę pobierania", QMessageBox.ButtonRole.AcceptRole)
+        skip_btn = box.addButton("Nie przypominaj o tej wersji", QMessageBox.ButtonRole.RejectRole)
+        box.addButton("Później", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            QDesktopServices.openUrl(QUrl(url))
+        elif box.clickedButton() is skip_btn:
+            _save_user_setting("update_skipped", version)
 
     def detach_object_list(self):
         if self.project is not None:
@@ -2522,13 +2610,21 @@ class GPSRenamerApp:
         """Zapisuje udokumentowane obiekty projektu i raport kontroli kompletności."""
         objects = project.objects
         session = {}
+        renamed = set()
+        for folder in {row["path"].parent for row in rows}:
+            try:
+                renamed |= completed_renames(folder)
+            except (OSError, RuntimeError, ValueError):
+                pass
         for row in rows:
             if not row["gps"]:
                 continue
             entry = objects.match(row["city"], row["street"], row["number"]) if row["is_complete"] else None
             if row["decision"].get("confirmed") and entry:
                 key = photo_key(row["dt"], row["camera"], row["gps"])
-                project.record(key, entry["id"], objects.label(entry), row["date"])
+                # 12.2: nazwa pliku i informacja, czy nazwa została już zmieniona (✔) czy czeka na zapis (◐).
+                project.record(key, entry["id"], objects.label(entry), row["date"],
+                               file=row["path"].name, renamed=row["path"].name in renamed)
             target = entry or (objects.match(*row["source"].get("shadow_parts", ("", "", "")))
                                if row["source"].get("shadow_kind") == "full" else None)
             if target is None and row["list_info"].get("recommended_id"):
@@ -2537,7 +2633,9 @@ class GPSRenamerApp:
                 session.setdefault(target["id"], 0)
                 session[target["id"]] += 1
         project.save()
+        project.session = session
         documented = project.documented()
+        states = project.states(session)
         points = [row["gps"] for row in rows if row["gps"]]
         missed = []
         report = DATA_FOLDER / "kontrola_kompletnosci.csv"
@@ -2549,10 +2647,11 @@ class GPSRenamerApp:
                 nearest = ""
                 if entry["lat"] is not None and points:
                     nearest = round(min(haversine(lat, lon, entry["lat"], entry["lon"]) for lat, lon in points))
-                if documented.get(entry["id"]):
+                state = states[entry["id"]]["state"]
+                if state == DONE:
                     status = "Udokumentowany"
-                elif session.get(entry["id"]):
-                    status = "Zdjęcia do zatwierdzenia"
+                elif state == PENDING:
+                    status = "Zdjęcia czekają na zapis"
                 elif nearest != "" and nearest <= 50:
                     status = "Pominięty? (był w pobliżu wyprawy)"
                     missed.append(objects.label(entry))
@@ -2877,6 +2976,8 @@ class GPSRenamerApp:
                     self.hard_progress_label.set(f"Zasięg OSM: {done} / {total} lokalizacji · zapytania: {queries}")
                 elif kind == "stats":
                     self.error_var.set(f"Błędy usług: {item[1]}")
+                elif kind == "update":
+                    self._show_update(item[1], item[2])
                 elif kind == "summary":
                     self._set_summary(item[1])
                 elif kind == "local_ready" and not self.cancel_event.is_set():

@@ -1,4 +1,4 @@
-# Pomoc GPS Renamera 12.1
+# Pomoc GPS Renamera 12.2
 
 Pełny przegląd funkcji: [FUNKCJE.md](FUNKCJE.md).
 
@@ -78,6 +78,29 @@ Z gotowymi bazami PRG dopasowanie adresów odbywa się na komputerze. Jeśli bra
 - **Odłącz** wyłącza listę; zapisany projekt zostaje i można go wczytać ponownie.
 - Po wczytaniu tytuł bloku pokazuje nazwę listy, a okno sprawdzania licznik, np. „27/698 udokumentowanych”. Wczytanie i odłączenie listy jest potwierdzane w komunikatach programu.
 
+## Stany budynków i zakładka w Excelu (od wersji 12.2)
+
+Każdy budynek z listy obiektów ma jeden z trzech stanów — taki sam na mapie trasy, w Excelu i w raporcie kompletności:
+
+| Znak | Stan | Na mapie trasy | W Excelu |
+|---|---|---|---|
+| ✔ | **Udokumentowany** — zdjęcia mają już zmienione nazwy | zielona kulka | zielona komórka |
+| ◐ | **Zdjęcia czekają na zapis** — zdjęcia dopasowane do budynku, ale nazwy nie są jeszcze zmienione | czerwona kulka z zieloną obwódką | żółta komórka |
+| ✖ | **Brak zdjęcia** | czerwona kulka | czerwona komórka |
+
+Cofnięcie zmiany nazw przywraca stan ◐. Zdjęcia zatwierdzone w wersjach 12.0–12.1 liczą się jako udokumentowane.
+
+**Zapisz w Excelu** (pierwszy ekran, blok „Lista obiektów”):
+
+1. Zamknij plik listy w Excelu.
+2. Kliknij **Zapisz w Excelu**.
+3. Program dopisze do pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
+4. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
+
+Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Przed każdym zapisem program robi kopię pliku w folderze projektu (`%LOCALAPPDATA%\GPS_Renamer\Projekty\<nazwa>\Kopie_Excela`, ostatnie 20 kopii). Jeśli plik jest otwarty w Excelu, program o tym powie i niczego nie zapisze. Dla listy w CSV powstaje obok osobny plik `<nazwa>_dokumentacja.xlsx`. Pliki z makrami (.xlsm) nie są zmieniane. Uwaga: wykresy i obrazki wstawione do pliku listy mogą nie przetrwać zapisu — w razie potrzeby są w kopii.
+
+**Mapa trasy** pokazuje budynki z listy w kolorach stanów. Kliknięcie kulki otwiera dymek z adresem, ID, stanem, liczbą i datami zdjęć. Przełącznik w legendzie **„Pokaż: przy trasie / wszystkie z listy”** zmienia, czy widać tylko budynki do 30 m od trasy, czy całą listę.
+
 ## Kierunek zdjęcia (od wersji 12.0)
 
 - Program odczytuje z EXIF kierunek, w którym był skierowany aparat. Zapisuje go m.in. aplikacja **Open Camera** (Android) po włączeniu w ustawieniach opcji **Zapisuj dane lokalizacji**, **Zapisuj kierunek kompasu** i **Wymagaj danych geolokalizacji**. Fabryczne aplikacje aparatu zwykle tego nie robią.
@@ -86,7 +109,7 @@ Z gotowymi bazami PRG dopasowanie adresów odbywa się na komputerze. Jeśli bra
 - Przycisk **Mapa kierunków** w oknie sprawdzania otwiera w przeglądarce mapę z polem widzenia aparatu (kolorowy klin dla każdego zdjęcia) i propozycjami adresów dla zdjęć z wybranej grupy. Do podkładu mapy potrzebny jest internet.
 - Raport ma nowe kolumny: kierunek zdjęcia, adres w kierunku zdjęcia, zgodność kierunku, nachylenie aparatu i wiek pozycji GPS. „Pozycja GPS nieaktualna” oznacza, że telefon wpisał pozycję zmierzoną ponad 15 s przed zdjęciem — przy przechodzeniu między budynkami może to być pozycja poprzedniego budynku.
 - Mapa kierunków pokazuje tylko zdjęcia zaznaczone w grupie (bez zaznaczeń — całą grupę). Warstwa budynków EGiB jest włączona od razu.
-- Każde zdjęcie ma na mapie własny kolor. Lista zdjęć w legendzie pomaga znaleźć to, które „patrzy” na inny budynek — takie zdjęcie odznacz w grupie i przypisz osobno. Gdy kilka zdjęć ma tę samą pozycję, przy kropce jest ich liczba.
+- Każde zdjęcie ma na mapie własny kolor. Od wersji 12.2 ten sam kolor ma **pasek z lewej strony zdjęcia** na liście w oknie sprawdzania; kolor zależy od miejsca zdjęcia w grupie, więc nie zmienia się, gdy zaznaczysz tylko część zdjęć. Lista zdjęć w legendzie pomaga znaleźć to, które „patrzy” na inny budynek — takie zdjęcie odznacz w grupie i przypisz osobno. Gdy kilka zdjęć ma tę samą pozycję, przy kropce jest ich liczba.
 
 ## Zdjęcia z wnętrz i zamrożony GPS (od wersji 12.0)
 
@@ -104,6 +127,8 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 - **Statystyki aparatów** (przycisk na dole pierwszego ekranu): porównanie telefonów zbierane ze wszystkich analiz. Najważniejsza kolumna to „Odległość od zatwierdzonego adresu” — prawdziwa celność GPS telefonu. Dane są w `%LOCALAPPDATA%\GPS_Renamer\Statystyki`, nie w folderze zdjęć.
 
 ## Instalacja i aktualizacja
+
+Od wersji 12.2 program raz na dobę sprawdza na GitHubie, czy jest nowsza wersja. Jeśli jest, pokazuje okienko z przyciskiem **Otwórz stronę pobierania** (albo „Nie przypominaj o tej wersji”). Program niczego nie pobiera ani nie instaluje sam; bez internetu po prostu nic nie pokazuje.
 
 Program instaluje się w jednym folderze **GPS Renamer**. Nowa wersja aktualizuje poprzednią w tym samym folderze (wybierz ten sam folder nadrzędny). Starsze instalacje z numerem wersji w nazwie („GPS Renamer 11.0”, „GPS Renamer 12.0”) odinstaluj raz ręcznie — bazy PRG, ustawienia, projekty list i statystyki zostają.
 

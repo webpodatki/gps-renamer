@@ -94,12 +94,17 @@ def _read_csv(path):
     return list(csv.reader(text.splitlines(), delimiter=delimiter))
 
 
+DOCUMENTATION_SHEET = "Dokumentacja zdjęciowa"
+
+
 def _read_xlsx(path):
     from openpyxl import load_workbook
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         best = []
         for sheet in book.worksheets:
+            if sheet.title == DOCUMENTATION_SHEET:  # 12.2: zakładka programu nie jest listą obiektów
+                continue
             rows = [list(row) for row in sheet.iter_rows(values_only=True)]
             if len(rows) > len(best):
                 best = rows
@@ -128,7 +133,7 @@ def read_table(path):
 # ---------------------------------------------------------------- rozpoznawanie kolumn
 
 SYNONYMS = {
-    "id": ["id obiektu", "idobiektu", "oznaczenie", "id budynku", "nr obiektu", "id"],
+    "id": ["id obiektu", "idobiektu", "oznaczenie", "id budynku", "nr obiektu", "id", "fid"],
     "city": ["miejscowosc", "miasto", "msc", "nazwa miejscowosci", "miejscowość", "city", "town"],
     "street": ["ulica", "ul", "nazwa ulicy", "street"],
     "number": ["nr", "numer", "nr budynku", "numer budynku", "numer porzadkowy", "numerporzadkowy",
@@ -350,8 +355,23 @@ class Project:
         (folder / "lista.json").write_text(json.dumps(objects.to_json(), ensure_ascii=False), encoding="utf-8")
         return cls(folder)
 
-    def record(self, key, entry_id, address, when):
-        self.progress[key] = {"id": entry_id, "address": address, "date": when}
+    def record(self, key, entry_id, address, when, file="", renamed=False):
+        """12.2: zapamiętuje też nazwę pliku i to, czy nazwa została już zmieniona (stan ✔)."""
+        previous = self.progress.get(key) or {}
+        self.progress[key] = {"id": entry_id, "address": address, "date": when,
+                              "file": file or previous.get("file", ""),
+                              "renamed": bool(renamed)}
+
+    def mark_renamed(self, names, renamed=True):
+        """12.2: names = {stara nazwa: nowa nazwa} po zmianie nazw (renamed=True) albo po jej cofnięciu
+        (renamed=False). Zwraca liczbę oznaczonych zdjęć."""
+        changed = 0
+        for item in self.progress.values():
+            target = names.get(item.get("file", ""))
+            if target is not None:
+                item.update(file=target, renamed=renamed)
+                changed += 1
+        return changed
 
     def save(self):
         tmp = self.folder / "postep.json.tmp"
@@ -363,6 +383,44 @@ class Project:
         for item in self.progress.values():
             counts[item["id"]] = counts.get(item["id"], 0) + 1
         return counts
+
+    def states(self, session=None):
+        """12.2: wspólny stan każdego obiektu z listy — ten sam na mapie trasy, w Excelu i w raporcie.
+
+        Zwraca {id: {"state": DONE/PENDING/MISSING, "photos": liczba, "dates": [daty]}}.
+        Zdjęcia zapisane przed 12.2 (bez informacji o zmianie nazwy) liczą się jako udokumentowane.
+        """
+        session = session or {}
+        out = {entry["id"]: {"state": MISSING, "photos": 0, "dates": []} for entry in self.objects.entries}
+        for item in self.progress.values():
+            info = out.get(item.get("id"))
+            if info is None:
+                continue
+            info["photos"] += 1
+            if item.get("date") and item["date"] not in info["dates"]:
+                info["dates"].append(item["date"])
+            if item.get("renamed", True):
+                info["state"] = DONE
+            elif info["state"] != DONE:
+                info["state"] = PENDING
+        for entry_id, count in session.items():
+            info = out.get(entry_id)
+            if info is not None and info["state"] == MISSING and count:
+                info["state"] = PENDING
+        for info in out.values():
+            info["dates"].sort()
+        return out
+
+
+# ---------------------------------------------------------------- 12.2: wspólne stany obiektów
+
+DONE, PENDING, MISSING = "done", "pending", "missing"
+STATE_LABELS = {DONE: "✔ Udokumentowany", PENDING: "◐ Zdjęcia czekają na zapis", MISSING: "✖ Brak zdjęcia"}
+STATE_DESCRIPTIONS = {
+    DONE: "zdjęcia mają już zmienione nazwy",
+    PENDING: "zdjęcia dopasowane do budynku, ale nazwy nie zostały jeszcze zmienione",
+    MISSING: "brak zdjęcia tego budynku",
+}
 
 
 # ---------------------------------------------------------------- reguły listy dla jednego zdjęcia

@@ -1,4 +1,4 @@
-# Budowanie GPS Renamer 12.1 na Windows x64
+# Budowanie GPS Renamer 12.2 na Windows x64
 
 Potrzebne są CPython 3.14 x64 (w oryginalnym procesie 3.14.0), PowerShell, `tar.exe` i kompilator C# z .NET Framework 4.x w `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Skrypt buduje aplikację PyInstaller w trybie `onedir` i kompiluje instalator z osadzonym ZIP-em aplikacji oraz osobnym deinstalatorem.
 
@@ -10,7 +10,7 @@ py -3.14 -m venv .venv
 .\build.ps1 -InputDirectory .\build-inputs -Python .\.venv\Scripts\python.exe
 ```
 
-Wyniki znajdziesz w `dist\GPS_Renamer\` i `dist\GPS_Renamer_12.1_Setup.exe`. Do uruchomienia aplikacji przenośnej potrzebny jest cały katalog, łącznie z `_internal`. Skrypt wypisuje SHA-256 nowego instalatora. Zmienione ścieżki kompilacji, metadane PE i zawartość ZIP mogą dać inną sumę niż w historycznym EXE.
+Wyniki znajdziesz w `dist\GPS_Renamer\` i `dist\GPS_Renamer_12.2_Setup.exe`. Do uruchomienia aplikacji przenośnej potrzebny jest cały katalog, łącznie z `_internal`. Skrypt wypisuje SHA-256 nowego instalatora. Zmienione ścieżki kompilacji, metadane PE i zawartość ZIP mogą dać inną sumę niż w historycznym EXE.
 
 ## Dane wejściowe
 

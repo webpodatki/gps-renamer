@@ -94,3 +94,14 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
 51. **Jedna instalacja „GPS Renamer”** — folder, wpis w rejestrze, plik EXE i plik główny (`GPS_Renamer.py`) bez numeru wersji; instalator aktualizuje poprzednią instalację w tym samym folderze (usuwa tylko pliki ze spisu poprzedniej instalacji). Numer wersji jest w nazwie instalatora (`GPS_Renamer_12.1_Setup.exe`). Raport dla klienta: `Raport_dla_klienta_GPS_Renamer.xlsx`.
 52. **Autorzy** w README, Pomocy i przeglądzie funkcji: Rafał Kotyła — kierownik projektu; ChatGPT — pierwsze wersje i kompilacja dla Windows; Claude — rozwój od wersji 12.
 53. **Kilka plików GPX naraz** (np. dwa treningi z jednego dnia) — łączone w jedną trasę; w Pomocy opis pobrania trasy z zegarka przez Stravę (Export GPX).
+
+## Wersja 12.2
+
+54. **Wspólne stany budynków** (`object_list.py`: `Project.states`, `DONE` / `PENDING` / `MISSING`): ✔ udokumentowany (nazwy zmienione), ◐ zdjęcia dopasowane, czekają na zapis, ✖ brak zdjęcia. Te same stany na mapie trasy, w Excelu i w `kontrola_kompletnosci.csv`. Postęp projektu (`postep.json`) zapamiętuje nazwę pliku i to, czy nazwa została zmieniona; zmiana nazw oznacza ✔, cofnięcie wraca do ◐. Wpisy sprzed 12.2 liczą się jako ✔.
+55. **Zakładka „Dokumentacja zdjęciowa”** (moduł `excel_status.py`, przycisk „Zapisz w Excelu”): kolumny ID (`fid`), Województwo, Miasto, Ulica, Numer, Stan, Data zdjęć, Liczba zdjęć, Uwagi; „Stan na: data, godzina”, filtry, zamrożony nagłówek, kolorowe komórki stanu. Uwagi są przenoszone według ID. Kopia pliku przed każdym zapisem (`Projekty\<nazwa>\Kopie_Excela`, 20 ostatnich). Plik otwarty w Excelu → komunikat i brak zapisu. Lista CSV → osobny plik `<nazwa>_dokumentacja.xlsx`. Zakładka programu jest pomijana przy wczytywaniu listy.
+56. Kolumna **`fid`** (QGIS) jest rozpoznawana jako ID obiektu przy wczytywaniu nowej listy.
+57. **Mapa trasy**: wszystkie budynki z listy w kolorach stanów, legenda z liczbami („przy trasie / na liście”), dymek (adres, ID, stan, liczba i daty zdjęć), przełącznik „Pokaż: przy trasie / wszystkie z listy”.
+58. **Kolorowy pasek przy zdjęciu** w oknie sprawdzania; wspólna paleta `PHOTO_PALETTE` z mapą kierunków, kolor według miejsca zdjęcia w grupie (nie zmienia się przy zaznaczaniu części zdjęć).
+59. **Sprawdzanie nowej wersji** (moduł `update_check.py`): raz na dobę, w tle, zapytanie o najnowsze wydanie na GitHubie; okienko z linkiem, „Nie przypominaj o tej wersji”, „Później”. Nic nie jest pobierane ani instalowane. Wyłączenie: `"update_check_disabled": true` w `settings.json`.
+60. Numer wersji 12.2 w oknie, instalatorze, User-Agent (stała `APP_VERSION`), README i Pomocy.
+61. Testy: `python -m pytest tests` (37 testów, w tym 15 nowych w `tests/test_documentation_12_2.py`).

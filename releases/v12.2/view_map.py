@@ -14,6 +14,14 @@ from pathlib import Path
 
 CONE_HALF_ANGLE = 35.0   # ta sama tolerancja co w photo_direction.view_tolerance dla dalszych budynków
 CONE_LENGTH_M = 45.0
+# 12.2: wspólna paleta zdjęć — ta sama na mapie kierunków i na kolorowym pasku przy zdjęciu w programie.
+PHOTO_PALETTE = ['#1f6feb', '#d1242f', '#1a7f37', '#bf8700', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c',
+                 '#5a6b00', '#6e4c2f']
+
+
+def photo_color(index):
+    """Kolor zdjęcia według jego miejsca w grupie (stały, niezależny od zaznaczenia)."""
+    return PHOTO_PALETTE[index % len(PHOTO_PALETTE)]
 
 
 def destination(lat, lon, bearing_deg, meters):
@@ -40,7 +48,7 @@ def build_html(photos, title="GPS Renamer — mapa kierunków"):
     features = []
     for photo in photos:
         item = {"name": photo["name"], "time": photo.get("time", ""), "lat": photo["lat"], "lon": photo["lon"],
-                "direction": photo.get("direction"), "cone": None, "candidates": []}
+                "direction": photo.get("direction"), "cone": None, "candidates": [], "color": photo.get("color")}
         if photo.get("direction") is not None:
             item["cone"] = cone(photo["lat"], photo["lon"], photo["direction"])
         for c in photo.get("candidates", []):
@@ -92,12 +100,12 @@ L.control.layers(
 const bounds = [];
 const seen = new Set();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
-// 12.0: każde zdjęcie ma własny kolor wiązki i kropki.
-const palette = ['#1f6feb','#d1242f','#1a7f37','#bf8700','#8250df','#e16f24','#0a8fa8','#cf3f9c','#5a6b00','#6e4c2f'];
+// 12.0: każde zdjęcie ma własny kolor wiązki i kropki; 12.2: kolor stały dla zdjęcia w grupie (jak pasek w programie).
+const palette = {json.dumps(PHOTO_PALETTE)};
 const photoLayers = [];
 const spots = new Map();
 photos.forEach((p, i) => {{
-  const color = palette[i % palette.length];
+  const color = p.color || palette[i % palette.length];
   p.color = color;
   bounds.push([p.lat, p.lon]);
   const info = '<b>' + esc(p.name) + '</b><br>' + esc(p.time) +
@@ -185,9 +193,13 @@ def photos_from_report_rows(rows):
     return out
 
 
-def write_map(rows, folder):
+def write_map(rows, folder, colors=None):
+    """colors: {nazwa pliku: kolor} — 12.2: kolor zdjęcia zgodny z paskiem na liście w programie."""
+    photos = photos_from_report_rows(rows)
+    for photo in photos:
+        photo["color"] = (colors or {}).get(photo["name"])
     path = Path(folder) / "GPS_Renamer_mapa_kierunkow.html"
-    path.write_text(build_html(photos_from_report_rows(rows)), encoding="utf-8")
+    path.write_text(build_html(photos), encoding="utf-8")
     return path
 
 
@@ -205,9 +217,10 @@ def _route_length(points):
     return total
 
 
-def build_route_html(cameras, track=None, missed=None, title="GPS Renamer — mapa trasy"):
+def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy"):
     """cameras: {nazwa aparatu: [(czas 'YYYY-MM-DD HH:MM:SS', lat, lon, nazwa pliku, zamrożone), ...]}
-    track: [(czas, lat, lon)] z pliku GPX; missed: [(lat, lon, etykieta)] — budynki z listy bez zdjęcia."""
+    track: [(czas, lat, lon)] z pliku GPX;
+    buildings (12.2): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
     routes = []
     for index, (camera, items) in enumerate(sorted(cameras.items())):
         items = sorted(items)
@@ -221,7 +234,7 @@ def build_route_html(cameras, track=None, missed=None, title="GPS Renamer — ma
         })
     gpx = [(lat, lon) for _, lat, lon in (track or [])]
     data = json.dumps({"routes": routes, "gpx": gpx, "gpx_length": round(_route_length(gpx)),
-                       "missed": [{"lat": a, "lon": b, "label": c} for a, b, c in (missed or [])]},
+                       "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
                       ensure_ascii=False)
     page = build_html([], title)
     head = page[:page.index("const bounds = [];")]
@@ -244,11 +257,31 @@ route.routes.forEach(r => {{
         (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
   }});
 }});
-route.missed.forEach(m => {{
-  bounds.push([m.lat, m.lon]);
-  L.circleMarker([m.lat, m.lon], {{radius: 7, color: '#d1242f', weight: 2, fillColor: '#ff8182', fillOpacity: 0.8}})
-    .addTo(map).bindTooltip('Brak zdjęcia: ' + esc(m.label), {{permanent: route.missed.length <= 40, direction: 'right'}});
-}});
+// 12.2: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
+const STATES = {{
+  done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#1a7f37', fill:'#2da44e'}},
+  pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#1a7f37', fill:'#e5534b'}},
+  missing: {{sign:'✖', text:'brak zdjęcia', color:'#a40e26', fill:'#e5534b'}}
+}};
+const buildingLayer = L.layerGroup().addTo(map);
+let showAll = false;
+function drawBuildings() {{
+  buildingLayer.clearLayers();
+  route.buildings.forEach(b => {{
+    if (!showAll && !b.near) return;
+    const st = STATES[b.state] || STATES.missing;
+    const marker = L.circleMarker([b.lat, b.lon], {{radius: 7, color: st.color, weight: b.state === 'pending' ? 3 : 2,
+      fillColor: st.fill, fillOpacity: 0.9}}).addTo(buildingLayer);
+    marker.bindPopup('<b>' + st.sign + ' ' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') +
+      '<br>' + st.text + (b.photos ? '<br>zdjęcia: ' + b.photos : '') +
+      (b.dates && b.dates.length ? '<br>daty: ' + esc(b.dates.join(', ')) : ''));
+    if (b.state === 'missing' && b.near)
+      marker.bindTooltip(st.sign + ' ' + esc(b.label), {{permanent: nearMissing <= 40, direction: 'right'}});
+  }});
+}}
+const nearMissing = route.buildings.filter(b => b.near && b.state === 'missing').length;
+route.buildings.filter(b => b.near).forEach(b => bounds.push([b.lat, b.lon]));
+drawBuildings();
 if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:18}}); else map.setView([52, 19], 6);
 const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
@@ -259,14 +292,25 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
     ' z zamrożonym GPS — poza linią)' : '') + '</div>').join('') +
     (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #555;margin:0 6px 3px 0">' +
      '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
-    (route.missed.length ? '<div><span style="color:#d1242f">●</span> budynki z listy przy trasie bez zdjęcia: ' +
-     route.missed.length + '</div>' : '');
+    (route.buildings.length ? '<hr style="margin:4px 0"><b>Budynki z listy</b>' +
+     ['done', 'pending', 'missing'].map(k => {{ const st = STATES[k];
+       const shown = route.buildings.filter(b => b.state === k);
+       return '<div><span style="display:inline-block;width:12px;height:12px;border-radius:7px;background:' + st.fill +
+         ';border:2px solid ' + st.color + ';margin:0 6px -2px 0"></span>' + st.sign + ' ' + st.text +
+         ' · przy trasie ' + shown.filter(b => b.near).length + ' / na liście ' + shown.length + '</div>'; }}).join('') +
+     '<div style="margin-top:4px">Pokaż: <label><input type="radio" name="show" value="near" checked> przy trasie</label> ' +
+     '<label><input type="radio" name="show" value="all"> wszystkie z listy</label></div>' : '');
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelectorAll('input[name=show]').forEach(el => el.addEventListener('change', () => {{
+    showAll = el.value === 'all' && el.checked;
+    drawBuildings();
+  }}));
   return d; }};
 legend.addTo(map);
 </script></body></html>"""
 
 
-def write_route_map(cameras, folder, track=None, missed=None):
+def write_route_map(cameras, folder, track=None, buildings=None):
     path = Path(folder) / "GPS_Renamer_mapa_trasy.html"
-    path.write_text(build_route_html(cameras, track, missed), encoding="utf-8")
+    path.write_text(build_route_html(cameras, track, buildings), encoding="utf-8")
     return path

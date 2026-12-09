@@ -1,4 +1,4 @@
-# GPS Renamer 12.1 — przegląd funkcji
+# GPS Renamer 12.2 — przegląd funkcji
 
 GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-Lecia - 21 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
 
@@ -73,12 +73,15 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 
 - **Mapa OSM** i **Geoportal**: punkt zdjęcia w przeglądarce.
 - **Mapa kierunków** (12.0): mapa w przeglądarce ze zdjęciami grupy (podświetlonymi, a bez podświetlenia — zaznaczonymi ✔).
-  - Każde zdjęcie ma swój kolor i klin pola widzenia (±35°).
+  - Każde zdjęcie ma swój kolor i klin pola widzenia (±35°). Od 12.2 ten sam kolor ma pasek przy zdjęciu na liście w oknie sprawdzania (kolor stały dla miejsca zdjęcia w grupie).
   - Przy wspólnej pozycji kilku zdjęć kropka ma liczbę, a dymek listę zdjęć.
   - Na mapie są też kandydaci adresowi z oznaczeniami.
   - Warstwy: mapa ulic i zdjęcie lotnicze (Esri), ortofotomapa (Geoportal), punkty adresowe PRG i budynki EGiB (włączone od razu).
 
 - **Mapa trasy** (12.1): trasa każdego telefonu w kolejności czasu (zdjęcia z zamrożonym GPS poza linią), trasa GPX, godziny i długość tras oraz **„co pominąłem”** — budynki z listy obiektów do 30 m od trasy, które nie mają jeszcze zdjęcia (czerwone znaczniki).
+- **Stany budynków na mapie trasy** (12.2): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
+- **Zakładka „Dokumentacja zdjęciowa”** (12.2, przycisk „Zapisz w Excelu”): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Informacja o nowej wersji** (12.2): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
 
 ## 5. Nazwy plików
 
