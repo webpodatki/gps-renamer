@@ -139,7 +139,7 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 
 ## Trasa, GPX i statystyki aparatów (od wersji 12.1)
 
-- **Mapa trasy** (okno sprawdzania, pierwszy z lewej: Mapa trasy, Wybierz na mapie │ Mapa OSM, Geoportal) pokazuje trasę każdego telefonu w kolejności czasu, w osobnym kolorze, z godzinami i długością. Zdjęcia z zamrożonym GPS są pustymi kółkami poza linią trasy.
+- **Mapa trasy** (okno sprawdzania, osobny przycisk w prawym rogu dolnej belki, za „Cofnij zmianę”) pokazuje trasę każdego telefonu w kolejności czasu, w osobnym kolorze, z godzinami i długością. Zdjęcia z zamrożonym GPS są pustymi kółkami poza linią trasy.
 - **Co pominąłem:** przy wczytanej liście obiektów czerwone znaczniki pokazują budynki z listy do 30 m od trasy, które nie mają jeszcze zdjęcia — przydatne przed kolejnym wyjazdem.
 - **Trasa GPX…** (pierwszy ekran, blok „Lista obiektów i trasa”): wczytaj plik GPX z zapisem trasy (np. OsmAnd, Geo Tracker, zegarek) i uruchom analizę ponownie. Można zaznaczyć kilka plików naraz (np. dwa treningi z jednego dnia).
 - **Trasa z zegarka przez Stravę:** na zegarku uruchom trening (np. „Spacer na zewnątrz”) na początku obchodu i zakończ po nim — zwykłe liczenie kroków nie zapisuje trasy. Potem na stronie strava.com otwórz aktywność i z menu „…” wybierz **Export GPX** (eksport działa tylko na stronie, nie w aplikacji). Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź „⌖ trasa GPX” — adres najbliższy pozycji na trasie w chwili zdjęcia (do 40 m). Ponowne kliknięcie przycisku odłącza trasę.

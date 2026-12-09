@@ -325,8 +325,7 @@ class Workbench(QDialog):
         self.preview.setWordWrap(True)
         tools = QHBoxLayout()
         tools.addWidget(self.preview, 1)
-        # 12.2: najpierw mapy programu (trasa, wybór na mapie), za kreską mapy zewnętrzne.
-        self.route_map = button(tools, "Mapa trasy", self.open_route_map)
+        # 12.2: najpierw mapa programu (wybór na mapie), za kreską mapy zewnętrzne; „Mapa trasy” — w dolnej belce z prawej.
         self.direction_map = button(tools, "Wybierz na mapie\nzobacz kierunki", self.open_direction_map)
         self.direction_map.setStyleSheet("font-size: 8pt; padding: 1px 8px;")
         maps_divider = QLabel("│")
@@ -335,10 +334,8 @@ class Workbench(QDialog):
         self.map_button = button(tools, "Mapa OSM", self.open_map)
         self.geoportal = button(tools, "Geoportal", self.open_geoportal)
         maps_height = self.direction_map.sizeHint().height()
-        for control in (self.route_map, self.direction_map, self.map_button, self.geoportal):
+        for control in (self.direction_map, self.map_button, self.geoportal):
             control.setFixedHeight(maps_height)
-        self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
-                                  "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
         self.direction_map.setToolTip("Mapa wyboru adresu: miejsca i kierunki zdjęć z grupy, propozycje adresów\n"
                                       "i budynki z listy. Kliknij na mapie, aby wpisać adres w pola poniżej.")
         right.addLayout(tools)
@@ -374,10 +371,28 @@ class Workbench(QDialog):
             control.setText(f"{label}\n{quantity(888)}")
             button_size = button_size.expandedTo(control.sizeHint())
             control.setText(label)
+        # 12.2: każdy przycisk tak szeroki, jak jego napis (równa wysokość), żeby obok zmieściła się „Mapa trasy”
+        # także w oknie 1280 px; szersze okno rozsuwa przyciski równo.
         for control in self.decision_buttons:
-            control.setFixedSize(button_size)
-        operations.setFixedWidth(actions.minimumSize().width())
+            label = control.text()
+            control.setText(f"{label}\n{quantity(888)}")
+            control.setMinimumWidth(control.sizeHint().width())
+            control.setText(label)
+            control.setFixedHeight(button_size.height())
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            control.setMaximumWidth(button_size.width())
+        pair = max(self.rename_btn.minimumWidth(), self.undo_btn.minimumWidth(), 120)
+        for control in (self.rename_btn, self.undo_btn):
+            control.setMinimumWidth(pair)
+        operations.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         decision.addStretch()
+        # 12.2: „Mapa trasy” dotyczy całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej belki.
+        self.route_map = button(decision, "Mapa trasy", self.open_route_map)
+        self.route_map.setStyleSheet("font-size: 8pt; padding-left: 9px; padding-right: 9px;")
+        self.route_map.setFixedHeight(button_size.height())
+        self.route_map.setMinimumWidth(max(self.route_map.sizeHint().width() + 20, 140))
+        self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
+                                  "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
         footer = QHBoxLayout()
         self.message = QLabel()
         self.message.setWordWrap(True)
