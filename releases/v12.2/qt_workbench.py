@@ -327,7 +327,10 @@ class Workbench(QDialog):
         tools.addWidget(self.preview, 1)
         # 12.2: najpierw mapa programu (wybór na mapie), za kreską mapy zewnętrzne; „Mapa trasy” — w dolnej belce z prawej.
         self.direction_map = button(tools, "Wybierz na mapie\nzobacz kierunki", self.open_direction_map)
-        self.direction_map.setStyleSheet("font-size: 8pt; padding: 1px 8px;")
+        # 12.2: szerszy, z cienką zieloną obwódką — główna droga wyboru adresu, gdy GPS się myli.
+        self.direction_map.setStyleSheet("QPushButton { font-size: 8pt; padding: 4px 18px; border: 1px solid #2da44e; border-radius: 4px; background: white; }"
+                                         "QPushButton:hover { background: #eafbee; }")
+        self.direction_map.setMinimumWidth(self.direction_map.sizeHint().width() + 24)
         maps_divider = QLabel("│")
         maps_divider.setStyleSheet("color: #9aa4ae; padding: 0 3px; background: transparent;")
         tools.addWidget(maps_divider)
