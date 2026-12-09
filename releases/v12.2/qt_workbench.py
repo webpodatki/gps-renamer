@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
 """Połączony podgląd grup i kolejka zmiany nazw."""
+import html
 from dataclasses import dataclass
 from math import isfinite
 from queue import Empty, Queue
@@ -493,22 +494,26 @@ class Workbench(QDialog):
             for camera_id, text, color in [("", "Wszystkie\naparaty", None)] + [
                     (key, f"{brand}\n{model}" if brand else model, color)
                     for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]:
-                control = QPushButton(text)
+                # 12.2: napis w osobnej etykiecie wyśrodkowanej w przycisku (kropka koloru trasy nie
+                # przesuwa tekstu w bok); przycisk sam w sobie nie ma tekstu.
+                control = QPushButton()
                 control.setCheckable(True)
-                control.setStyleSheet("font-size: 8pt; padding: 2px 4px;")
+                control.setStyleSheet("padding: 2px 4px;")
                 control.setFixedHeight(40)
                 control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                lines = [html.escape(line) for line in text.split("\n")]
                 if color:
-                    dot = QPixmap(12, 12)
-                    dot.fill(Qt.GlobalColor.transparent)
-                    painter = QPainter(dot)
-                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                    painter.setBrush(QColor(color))
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.drawEllipse(0, 0, 12, 12)
-                    painter.end()
-                    control.setIcon(QIcon(dot))
+                    lines[0] = f'<span style="color:{color};">●</span>&nbsp;' + lines[0]
                     control.setToolTip("Tylko zdjęcia z tego aparatu · kolor trasy na mapie trasy")
+                caption = QLabel("<br>".join(lines), control)
+                caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                caption.setTextFormat(Qt.TextFormat.RichText)
+                caption.setStyleSheet("font-size: 8pt; background: transparent; border: none;")
+                caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                inner = QVBoxLayout(control)
+                inner.setContentsMargins(4, 2, 4, 2)
+                inner.addWidget(caption)
+                control.setMinimumWidth(caption.sizeHint().width() + 12)
                 control.clicked.connect(lambda _checked=False, value=camera_id: self.set_camera_filter(value))
                 self.camera_row.addWidget(control, 1)
                 self.camera_buttons[camera_id] = control
