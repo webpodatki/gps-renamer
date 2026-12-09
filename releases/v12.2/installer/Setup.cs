@@ -73,8 +73,10 @@ internal static class Setup
         var startup = new CheckBox { Text = "Uruchamiaj GPS Renamer automatycznie po zalogowaniu do Windows",
             Location = new Point(42, 143), AutoSize = true };
         taskPage.Controls.AddRange(new Control[] { tasksIntro, startMenu, desktop, startup });
-        var summary = new Label { Location = new Point(40, 22), Size = new Size(535, 213) };
-        finalPage.Controls.Add(summary);
+        var summary = new Label { Location = new Point(40, 22), Size = new Size(535, 170) };
+        var launch = new CheckBox { Text = "Uruchom GPS Renamer po zakończeniu instalacji",
+            Checked = true, Location = new Point(42, 200), AutoSize = true };
+        finalPage.Controls.AddRange(new Control[] { summary, launch });
         body.Controls.AddRange(new Control[] { folderPage, taskPage, finalPage });
 
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 57 };
@@ -159,6 +161,12 @@ internal static class Setup
                 string message = "Instalacja zakończona.";
                 if (warnings.Count > 0) message += "\r\n\r\n" + String.Join("\r\n", warnings);
                 MessageBox.Show(form, message, AppFolder, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (launch.Checked && !preview) {
+                    // Instalator działa jako administrator; start przez Eksploratora uruchamia program
+                    // jako zwykły użytkownik (bez uprawnień administratora).
+                    try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + executable + "\"") { UseShellExecute = false }); }
+                    catch (Exception ex) { MessageBox.Show(form, "Nie udało się uruchomić programu: " + ex.Message, AppFolder); }
+                }
                 form.Close();
             } catch (Exception ex) {
                 MessageBox.Show(form, ex.Message, AppFolder, MessageBoxButtons.OK, MessageBoxIcon.Error);
