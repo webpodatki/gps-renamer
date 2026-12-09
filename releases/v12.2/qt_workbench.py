@@ -14,7 +14,7 @@ from PySide6.QtNetwork import QNetworkAccessManager
 from PySide6.QtWidgets import (
     QMenu,
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QToolButton,
     QCompleter, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
@@ -87,6 +87,39 @@ def read_thumbnail(path, outcome):
         outcome.put(read_scaled_image(path, 76))
     except Exception:
         outcome.put(None)
+
+
+
+def session_icon(kind):
+    """12.2: proste ikonki rysowane w programie (bez logo firm): „sheet” — arkusz, „route” — trasa z pinezką."""
+    size = 44
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    if kind == "sheet":
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#1f7a45"))
+        painter.drawRoundedRect(4, 4, 36, 36, 5, 5)
+        painter.setBrush(QColor("white"))
+        for row in range(3):
+            for col in range(3):
+                painter.drawRect(9 + col * 9, 11 + row * 9, 7, 6)
+    else:
+        from PySide6.QtGui import QPen
+        pen = QPen(QColor("#1f6feb"), 3.5)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawPolyline([QPoint(5, 38), QPoint(15, 28), QPoint(24, 33), QPoint(32, 20)])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#d1242f"))
+        painter.drawEllipse(25, 3, 16, 16)
+        painter.drawPolygon([QPoint(27, 14), QPoint(39, 14), QPoint(33, 25)])
+        painter.setBrush(QColor("white"))
+        painter.drawEllipse(30, 8, 6, 6)
+    painter.end()
+    return QIcon(pix)
 
 
 class Workbench(QDialog):
@@ -384,16 +417,38 @@ class Workbench(QDialog):
             control.setFixedHeight(button_size.height())
             control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             control.setMaximumWidth(button_size.width())
-        pair = max(self.rename_btn.minimumWidth(), self.undo_btn.minimumWidth(), 120)
+        pair = max(self.rename_btn.minimumWidth(), self.undo_btn.minimumWidth())
         for control in (self.rename_btn, self.undo_btn):
             control.setMinimumWidth(pair)
         operations.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         decision.addStretch()
-        # 12.2: „Mapa trasy” dotyczy całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej belki.
-        self.route_map = button(decision, "Mapa trasy", self.open_route_map)
-        self.route_map.setStyleSheet("font-size: 8pt; padding-left: 9px; padding-right: 9px;")
-        self.route_map.setFixedHeight(button_size.height())
-        self.route_map.setMinimumWidth(max(self.route_map.sizeHint().width() + 20, 140))
+        # 12.2: „Zapisz Excel” i „Mapa trasy” dotyczą całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej
+        # belki; ikonka nad napisem (przyciski w tej belce są wysokie).
+        session_style = ("QToolButton { font-size: 8pt; background: white; border: 1px solid #d1d4d7; border-radius: 2px;"
+                         " padding: 0px 10px; }"
+                         "QToolButton:hover { background: #f3f6f9; }"
+                         "QToolButton:disabled { color: #9aa4ae; background: #f4f4f4; }"
+                         "QToolButton[pending=\"true\"] { border: 1px solid #bf8700; background: #fff8e1; font-weight: 600; }")
+        self.excel_now_btn = QToolButton()
+        self.excel_now_btn.setText("Zapisz Excel")
+        self.excel_now_btn.setIcon(session_icon("sheet"))
+        self.excel_now_btn.setToolTip("Zapisuje zakładkę „Dokumentacja zdjęciowa” w pliku listy obiektów.\n"
+                                      "Zapis dzieje się sam po „Wykonaj” i „Cofnij zmianę”; ręcznie — gdy plik był otwarty.")
+        self.excel_now_btn.clicked.connect(self.save_excel_now)
+        self.route_map = QToolButton()
+        self.route_map.setText("Mapa trasy")
+        self.route_map.setIcon(session_icon("route"))
+        self.route_map.clicked.connect(self.open_route_map)
+        session_width = 0
+        for control in (self.excel_now_btn, self.route_map):
+            control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            control.setIconSize(QSize(24, 24))
+            control.setStyleSheet(session_style)
+            control.setFixedHeight(button_size.height())
+            session_width = max(session_width, control.sizeHint().width() + 8)
+        for control in (self.excel_now_btn, self.route_map):
+            control.setMinimumWidth(session_width)
+            decision.addWidget(control)
         self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
                                   "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
         footer = QHBoxLayout()
@@ -401,11 +456,6 @@ class Workbench(QDialog):
         self.message.setWordWrap(True)
         footer.addWidget(self.message, 1)
         # 12.2: gdy plik listy był otwarty w Excelu — ręczne ponowienie zapisu zakładki.
-        self.excel_now_btn = QPushButton("Zapisz Excel")
-        self.excel_now_btn.setToolTip("Zapisz zakładkę „Dokumentacja zdjęciowa” w pliku listy (zamknij go najpierw w Excelu).")
-        self.excel_now_btn.clicked.connect(self.save_excel_now)
-        self.excel_now_btn.hide()
-        footer.addWidget(self.excel_now_btn)
         self.selection_status = QLabel()
         footer.addWidget(self.selection_status)
         copyright_label = QLabel("Copyright © 2026 Rafał Kotyła · Licencja GNU GPL v3")
@@ -1386,7 +1436,13 @@ class Workbench(QDialog):
 
     def update_status(self, *_):
         pending = getattr(self.backend, "excel_pending", None)
-        self.excel_now_btn.setVisible(bool(pending and pending()))
+        has_list = getattr(self.app, "project", None) is not None
+        waiting = bool(has_list and pending and pending())
+        self.excel_now_btn.setEnabled(has_list)
+        if self.excel_now_btn.property("pending") != waiting:
+            self.excel_now_btn.setProperty("pending", waiting)
+            self.excel_now_btn.style().unpolish(self.excel_now_btn)
+            self.excel_now_btn.style().polish(self.excel_now_btn)
         groups = self.selected_groups()
         targets = self.targets([self.group] if self.group else [])
         city, street, number = self.parts()

@@ -93,7 +93,7 @@ Cofnięcie zmiany nazw przywraca stan ◐. Zdjęcia zatwierdzone w wersjach 12.0
 **Zakładka „Dokumentacja zdjęciowa” w Excelu:**
 
 1. Zakładka zapisuje się **sama** po każdym kliknięciu **Wykonaj** (zmiana nazw) i po **Cofnij zmianę** w oknie sprawdzania. Na dole okna widać krótki wynik, np. „Excel ✔ 45 · ◐ 3 · ✖ 650”.
-2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik i kliknij **Zapisz Excel** na dole okna (albo poczekaj na następną zmianę nazw).
+2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik i kliknij **Zapisz Excel** (prawy róg dolnej belki, obok „Mapa trasy”; podświetlony na żółto, gdy zapis czeka) albo poczekaj na następną zmianę nazw.
 3. **Otwórz listę** (pierwszy ekran, blok „Lista obiektów”) otwiera plik w Excelu od razu na tej zakładce.
 4. Program zapisuje w pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
 5. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
