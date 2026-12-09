@@ -26,7 +26,7 @@ from qt_address_review import Review
 from qt_interface import button, section, set_button
 
 PHASES = {"review": "Wymaga decyzji", "certain": "Propozycja pewna",
-          "ready": "Gotowe do zmiany nazwy", "skip": "Pominięte"}
+          "ready": "Gotowe do zmiany nazwy", "done": "Zmienione nazwy", "skip": "Pominięte"}
 ROLE = Qt.ItemDataRole.UserRole
 
 
@@ -591,6 +591,15 @@ class Workbench(QDialog):
                 key, title = (phase, photo.gps), f"{prefix} · {lat:.5f}, {lon:.5f}"
             group = grouped.setdefault(key, Group(key, phase, title or photo.name, []))
             group.members.append(photo)
+        # 12.4: zdjęcia z już zmienioną nazwą zostają widoczne (sekcja „Zmienione nazwy”, pod nową nazwą).
+        renamed = getattr(self.backend, "renamed", None)
+        for name, (row, photo, parts) in (renamed() if renamed else {}).items():
+            if name in self.rows:
+                continue
+            self.rows[name] = row
+            key = ("done", address_key(parts))
+            group = grouped.setdefault(key, Group(key, "done", format_address(parts) or name, []))
+            group.members.append(photo)
         for group in grouped.values():
             group.members.sort(key=lambda p: (p.capture_time == "Brak czasu EXIF", p.capture_time, p.name.casefold()))
         self.groups = grouped
@@ -784,7 +793,7 @@ class Workbench(QDialog):
         series = getattr(self, "in_series", {}).get(group.key)
         if series:
             title += f"\n⚠ w trakcie serii „{series['group'].title.split(' · ')[0]}”"
-        if group.phase == "ready":
+        if group.phase in {"ready", "done"}:
             first, last = (self.rows[p.name]["_target"] for p in (group.members[0], group.members[-1]))
             title += "\n" + first + (f" … {last.rsplit(' - ',1)[-1]}" if first != last else "")
         draft = self.drafts.get(group.key) if group.phase in {"review", "certain"} else None
@@ -921,6 +930,7 @@ class Workbench(QDialog):
                 self.included.intersection_update(draft.included)
             self._note_targets = None
             self.address_source = ("✔ zatwierdzony" if group and group.phase == "ready"
+                                   else "✔ nazwy zmienione" if group and group.phase == "done"
                                    else "zapisany wybór" if draft else "")
         self.render_detail(reset=changed)
         if changed:
@@ -1065,6 +1075,8 @@ class Workbench(QDialog):
         reason = row.get("Powód oceny") or row.get("_reason", "")
         if group and group.phase == "ready":
             reason = "Adres potwierdzony · gotowe do zmiany nazwy"
+        elif group and group.phase == "done":
+            reason = "Nazwy plików zmienione · aby je przywrócić, użyj „Cofnij ostatnie”"
         elif photo and photo.confirmed and group.phase == "review":
             reason = row["_reason"] or "Plik ma już proponowaną nazwę."
             if reason.startswith("Kolizja:"):
@@ -1111,7 +1123,12 @@ class Workbench(QDialog):
                     self.pending_thumbnails[thumb] = path
                 thumb.clicked.connect(lambda _checked=False, i=index: self.open_lightbox(i))
                 line.addWidget(thumb)
-                title = QPushButton(member.name)
+                # 12.4: zatwierdzone zdjęcie pokazuje od razu nową nazwę (stara — drobnym drukiem pod spodem).
+                member_row = self.rows.get(member.name, {})
+                target = str(member_row.get("_target") or "")
+                original = str(member_row.get("_original") or member.name)
+                renamed_view = group.phase in {"ready", "done"} and target and target != original
+                title = QPushButton(target if renamed_view else member.name)
                 title.setFlat(True)
                 title.setObjectName("workFilename")
                 for control in (frame, title, thumb):
@@ -1124,6 +1141,12 @@ class Workbench(QDialog):
                 caption = QVBoxLayout()
                 caption.setSpacing(1)
                 caption.addWidget(title, alignment=Qt.AlignmentFlag.AlignLeft)
+                if renamed_view:
+                    old_name = QLabel(("było: " if group.phase == "done" else "obecnie: ") + original)
+                    old_name.setObjectName("muted")
+                    old_name.setTextFormat(Qt.TextFormat.PlainText)
+                    old_name.setStyleSheet("font-size: 8pt; color: #7a8794;")
+                    caption.addWidget(old_name)
                 time = QLabel(member.capture_time)
                 time.setObjectName("muted")
                 time.setProperty("photoRow", member.name)
@@ -1145,7 +1168,7 @@ class Workbench(QDialog):
                 self.photo_rows[member.name] = (frame, check)
                 layout.addWidget(frame)
             self.refresh_highlights()
-            if photo and not photo.gps:
+            if photo and not photo.gps and group.phase != "done":
                 self.no_gps_actions(photo)
             if group.phase == "skip":
                 button(self.context_actions, "Przywróć do sprawdzenia", self.restore_skipped)
@@ -1158,7 +1181,7 @@ class Workbench(QDialog):
             elif photo and photo.name in self.nearest_drafts:
                 self.fill_fields(self.nearest_drafts[photo.name])
             elif photo and photo.confirmed:
-                self.fill_fields((row["Miasto"], row["Ulica"], row["Numer budynku"]))
+                self.fill_fields((row.get("Miasto", ""), row.get("Ulica", ""), row.get("Numer budynku", "")))
             else:
                 cities = {a[0] for a in options if a[0]}
                 streets = {a[1] for a in options if a[1]}
@@ -1625,6 +1648,8 @@ class Workbench(QDialog):
         first = (f"Adres dla grupy: <b>{html.escape(address)}</b>{source}" if address
                  else "Uzupełnij miejscowość oraz ulicę lub numer.")
         second = (f"<br><span style='color:#40546b'>Nowa nazwa: {html.escape(preview)}</span>" if preview else "")
+        if self.group and self.group.phase == "done" and current:
+            second = f"<br><span style='color:#40546b'>Nazwa pliku: {html.escape(current.name)}</span>"
         self.preview.setText(first + second)
         controls = [layout.itemAt(index).widget() for layout in (self.options, self.options_more)
                     for index in range(layout.count())]

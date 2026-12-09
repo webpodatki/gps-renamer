@@ -58,6 +58,7 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
   - strzałki góra/dół przełączają grupy,
   - Ctrl + Enter zatwierdza adres.
 - **Przy polach adresu** (12.4, zdjęcia na ekranie): Zatwierdź adres / Zmień adres (także w zatwierdzonej grupie, dla kilku grup zaznaczonych Ctrl/Shift albo podświetlonych zdjęć), Użyj nazwy obszaru (sama miejscowość); pasek „Adres dla grupy” ze źródłem adresu i nową nazwą; ptaszek do zdjęcia także w zatwierdzonej grupie (zdjęcie wraca do sprawdzenia).
+- **Nazwy na liście** (12.4): przy zatwierdzonych zdjęciach od razu nowa nazwa (obecna pod spodem); po zmianie nazw zdjęcia zostają widoczne w sekcji „Zmienione nazwy”.
 - **Notatka** (12.4): dla grupy, kilku grup lub podświetlonych zdjęć; widoczna przy zdjęciu, w kolumnie „Notatka” w Excelu listy i opcjonalnie w nazwie pliku (za adresem, do 40 znaków); zostaje po zmianie nazwy.
 - **Dolna belka** (12.4): pod listą grup Wybierz najbliższe adresy i Zatwierdź pewne (szerokość listy, kreska pod jej granicą), za kreską Zatwierdź zapisane wybory, w ramce Zmień nazwy plików i Cofnij ostatnie, w rogu Zapisz Excel i Mapa trasy.
 - **Po zatwierdzeniu** program przechodzi do następnej grupy wymagającej decyzji.

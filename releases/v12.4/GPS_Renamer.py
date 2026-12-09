@@ -1280,6 +1280,48 @@ class WorkbenchBackend:
         photos = [photo for photo in read_photos(RESULTS_FILE) if photo.name in preview]
         return preview, photos
 
+    def renamed(self):
+        """12.4: zdjęcia, którym nazwy już zmieniono — zostają widoczne w sekcji „Zmienione nazwy”.
+        Zwraca {nowa nazwa: (wiersz raportu, zdjęcie pod nową nazwą, adres)}."""
+        from dataclasses import replace
+        try:
+            items = list(_completed_rename_items(self.folder, load_rename_journal(self.folder)))
+        except (OSError, RuntimeError, ValueError):
+            return {}
+        targets = {item["original"]: item["target"] for item in items}
+        for original in list(targets):
+            target, seen = targets[original], {original}
+            while target in targets and target not in seen:  # A → B → C: ostatnia nazwa
+                seen.add(target)
+                target = targets[target]
+            targets[original] = target
+        rows = {row.get("Oryginalna nazwa", ""): row for row in _csv_rows(RESULTS_FILE)}
+        saved = load_json(self.confirmation_file, {})
+        out = {}
+        firsts = {target: original for original, target in targets.items()}
+        for photo in read_photos(RESULTS_FILE):
+            target = targets.get(photo.name)
+            if target is None and photo.name in firsts:
+                # po ponownej analizie raport zna zdjęcie już pod nową nazwą
+                target, photo = photo.name, replace(photo, name=firsts[photo.name])
+            path = self.folder / target if target else None
+            if path is None or not path.is_file() or target in out:
+                continue
+            row = dict(rows.get(photo.name) or rows.get(target) or {})
+            parts = None
+            try:
+                stat = path.stat()
+                record = saved.get(_confirmation_alias(stat)) if _confirmation_alias(stat) else None
+                parts = record.get("address") if isinstance(record, dict) else saved.get(photo_identity(path, stat))
+            except OSError:
+                pass
+            if not (isinstance(parts, list) and len(parts) == 3):
+                parts = photo.address or (row.get("Miasto", ""), row.get("Ulica", ""), row.get("Numer budynku", ""))
+            row.update({"_original": photo.name, "_target": target, "_safe": True, "_reason": "",
+                        "Miasto": parts[0], "Ulica": parts[1], "Numer budynku": parts[2]})
+            out[target] = (row, replace(photo, name=target, confirmed=True), tuple(parts))
+        return out
+
     def editable(self):
         context = self.app.correlation_context
         return bool(not self.app.running and context and context[0] == self.folder)

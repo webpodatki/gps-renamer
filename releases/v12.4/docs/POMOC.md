@@ -37,6 +37,8 @@ Oba przyciski są tak szerokie jak lista grup; pionowa kreska stoi pod granicą 
 
 W samym rogu, za kreską: **Zapisz Excel** i **Mapa trasy** (cała sesja).
 
+**Nazwy na liście (od wersji 12.4):** zatwierdzone zdjęcia („Gotowe do zmiany nazwy”) pokazują od razu nową nazwę, a pod nią drobnym drukiem obecną („obecnie: IMG…”). Po **Zmień nazwy plików** zdjęcia nie znikają — przechodzą do sekcji **Zmienione nazwy** (z nową nazwą i „było: IMG…”). Tam adresu już się nie zmienia; aby przywrócić nazwy, użyj **Cofnij ostatnie**.
+
 ### Notatka (od wersji 12.4)
 
 1. Wpisz tekst w polu **Notatka** (np. „Szafka Vectra uszkodzona”) i naciśnij Enter albo przejdź do innego pola — notatka zapisze się dla tych samych zdjęć, których dotyczy **Zatwierdź adres** (grupa, kilka grup albo podświetlone zdjęcia).
