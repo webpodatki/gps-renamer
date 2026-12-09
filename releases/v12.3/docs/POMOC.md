@@ -1,4 +1,4 @@
-# Pomoc GPS Renamera 12.2
+# Pomoc GPS Renamera 12.3
 
 Pełny przegląd funkcji: [FUNKCJE.md](FUNKCJE.md).
 
@@ -78,7 +78,7 @@ Z gotowymi bazami PRG dopasowanie adresów odbywa się na komputerze. Jeśli bra
 - **Odłącz** wyłącza listę; zapisany projekt zostaje i można go wczytać ponownie.
 - Po wczytaniu tytuł bloku pokazuje nazwę listy, a okno sprawdzania licznik, np. „27/698 udokumentowanych”. Wczytanie i odłączenie listy jest potwierdzane w komunikatach programu.
 
-## Stany budynków i zakładka w Excelu (od wersji 12.2)
+## Stany budynków i zakładka w Excelu (od wersji 12.3)
 
 Każdy budynek z listy obiektów ma jeden z trzech stanów — taki sam na mapie trasy, w Excelu i w raporcie kompletności:
 
@@ -102,20 +102,20 @@ Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Prz
 
 **Mapa trasy** pokazuje budynki z listy w kolorach stanów. Kliknięcie kulki otwiera dymek z adresem, ID, stanem, liczbą i datami zdjęć. Przełącznik w legendzie **„Pokaż: przy trasie / wszystkie z listy”** zmienia, czy widać tylko budynki do 30 m od trasy, czy całą listę.
 
-## Kilka list obiektów (od wersji 12.2)
+## Kilka list obiektów (od wersji 12.3)
 
 - Każda wczytana lista (np. Braniewo, Olsztyn) zostaje zapamiętana. W bloku „Lista obiektów” pojawia się rozwijana lista.
 - **Automatycznie** (domyślnie): po każdej analizie program wybiera listę, której miejscowości pasują do zdjęć.
 - Wybranie konkretnej listy wyłącza wybór automatyczny, dopóki nie wybierzesz znowu „Automatycznie”.
 - Ponowne wczytanie tej samej listy (np. z nową kolumną `fid` z QGIS-a) zachowuje dotychczasowy postęp.
 
-## Ręczne wpisywanie adresu (od wersji 12.2)
+## Ręczne wpisywanie adresu (od wersji 12.3)
 
 - **Podpowiedzi:** w polu **Ulica** zacznij pisać (np. „Buk”) — na górze są ulice z listy obiektów (✔ lista), niżej ulice z PRG w okolicy zdjęcia. W polu **Numer** podpowiedzi pokazują odległość od zdjęcia i ID budynku z listy, np. „2 · 85 m · ✔ 1234”. Działa bez internetu.
 - **Klik na mapie:** kliknij **Wybierz na mapie / zobacz kierunki**, kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer tej grupy zdjęć, dla której otwarto mapę. Pola podświetlą się na żółto, a nad nimi pojawi się zielony pasek **„📍 Wybrano z mapy: …”** z przyciskiem **Zatwierdź adres z mapy** — kliknij go, aby zatwierdzić. Mapa w przeglądarce też pokazuje, co program wpisał (np. „✔ Wpisano w programie: Olsztyn, Jerzego Bukowskiego 2”). Okno „Sprawdź i zmień nazwy” musi być otwarte; mapę podaje sam program (adres 127.0.0.1), połączenie działa tylko na tym komputerze.
 - Na mapie wyboru adresu są też budynki z listy w promieniu 300 m, w kolorach stanu (✔ / ◐ / ✖).
 
-## Sortowanie według czasu i kilka aparatów (od wersji 12.2)
+## Sortowanie według czasu i kilka aparatów (od wersji 12.3)
 
 - Przyciski **Sortuj: Adres / Czas** zajmują całą szerokość.
 - Przy **Czas** i co najmniej dwóch aparatach pojawia się drugi rząd: **Wszystkie aparaty** i przycisk każdego aparatu (marka u góry, model niżej, kropka w kolorze trasy z mapy trasy). Wybór aparatu pokazuje tylko jego zdjęcia — przydatne, gdy dwie osoby fotografują w różnych częściach miasta. Przy sortowaniu według adresu aparat nie ma znaczenia.
@@ -128,7 +128,7 @@ Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Prz
 - Przycisk **Wybierz na mapie / zobacz kierunki** (do 12.1 „Mapa kierunków”) w oknie sprawdzania otwiera w przeglądarce mapę z polem widzenia aparatu (kolorowy klin dla każdego zdjęcia) i propozycjami adresów dla zdjęć z wybranej grupy. Do podkładu mapy potrzebny jest internet.
 - Raport ma nowe kolumny: kierunek zdjęcia, adres w kierunku zdjęcia, zgodność kierunku, nachylenie aparatu i wiek pozycji GPS. „Pozycja GPS nieaktualna” oznacza, że telefon wpisał pozycję zmierzoną ponad 15 s przed zdjęciem — przy przechodzeniu między budynkami może to być pozycja poprzedniego budynku.
 - Mapa wyboru adresu pokazuje tylko zdjęcia zaznaczone w grupie (bez zaznaczeń — całą grupę). Warstwa budynków EGiB jest włączona od razu.
-- Każde zdjęcie ma na mapie własny kolor. Od wersji 12.2 ten sam kolor ma **pasek z lewej strony zdjęcia** na liście w oknie sprawdzania; kolor zależy od miejsca zdjęcia w grupie, więc nie zmienia się, gdy zaznaczysz tylko część zdjęć. Lista zdjęć w legendzie pomaga znaleźć to, które „patrzy” na inny budynek — takie zdjęcie odznacz w grupie i przypisz osobno. Gdy kilka zdjęć ma tę samą pozycję, przy kropce jest ich liczba.
+- Każde zdjęcie ma na mapie własny kolor. Od wersji 12.3 ten sam kolor ma **pasek z lewej strony zdjęcia** na liście w oknie sprawdzania; kolor zależy od miejsca zdjęcia w grupie, więc nie zmienia się, gdy zaznaczysz tylko część zdjęć. Lista zdjęć w legendzie pomaga znaleźć to, które „patrzy” na inny budynek — takie zdjęcie odznacz w grupie i przypisz osobno. Gdy kilka zdjęć ma tę samą pozycję, przy kropce jest ich liczba.
 
 ## Zdjęcia z wnętrz i zamrożony GPS (od wersji 12.0)
 
@@ -147,7 +147,7 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 
 ## Instalacja i aktualizacja
 
-Od wersji 12.2 program raz na dobę sprawdza na GitHubie, czy jest nowsza wersja. Jeśli jest, pokazuje okienko z przyciskiem **Otwórz stronę pobierania** (albo „Nie przypominaj o tej wersji”). Program niczego nie pobiera ani nie instaluje sam; bez internetu po prostu nic nie pokazuje.
+Od wersji 12.3 program raz na dobę sprawdza na GitHubie, czy jest nowsza wersja. Jeśli jest, pokazuje okienko z przyciskiem **Otwórz stronę pobierania** (albo „Nie przypominaj o tej wersji”). Program niczego nie pobiera ani nie instaluje sam; bez internetu po prostu nic nie pokazuje.
 
 Program instaluje się w jednym folderze **GPS Renamer**. Nowa wersja aktualizuje poprzednią w tym samym folderze (wybierz ten sam folder nadrzędny). Starsze instalacje z numerem wersji w nazwie („GPS Renamer 11.0”, „GPS Renamer 12.0”) odinstaluj raz ręcznie — bazy PRG, ustawienia, projekty list i statystyki zostają.
 

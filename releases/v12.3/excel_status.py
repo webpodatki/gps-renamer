@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""12.2: zakładka „Dokumentacja zdjęciowa” w pliku Excela listy obiektów.
+"""12.3: zakładka „Dokumentacja zdjęciowa” w pliku Excela listy obiektów.
 
 Zasady:
 - pierwsza zakładka (i każda inna poza „Dokumentacja zdjęciowa”) zostaje bez zmian w danych,
@@ -138,7 +138,7 @@ def write_documentation(project, session=None, now=None):
         book.remove(old)
     sheet = book.create_sheet(DOCUMENTATION_SHEET, position if position is not None else len(book.sheetnames))
 
-    # 12.2: plik otwiera się w Excelu od razu na tej zakładce (dane pozostałych zakładek bez zmian).
+    # 12.3: plik otwiera się w Excelu od razu na tej zakładce (dane pozostałych zakładek bez zmian).
     for other in book.worksheets:
         other.sheet_view.tabSelected = False
     book.active = book.sheetnames.index(DOCUMENTATION_SHEET)

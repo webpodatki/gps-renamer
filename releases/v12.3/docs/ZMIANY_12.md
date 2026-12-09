@@ -95,15 +95,17 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
 52. **Autorzy** w README, Pomocy i przeglądzie funkcji: Rafał Kotyła — kierownik projektu; ChatGPT — pierwsze wersje i kompilacja dla Windows; Claude — rozwój od wersji 12.
 53. **Kilka plików GPX naraz** (np. dwa treningi z jednego dnia) — łączone w jedną trasę; w Pomocy opis pobrania trasy z zegarka przez Stravę (Export GPX).
 
-## Wersja 12.2
+## Wersja 12.3
 
-54. **Wspólne stany budynków** (`object_list.py`: `Project.states`, `DONE` / `PENDING` / `MISSING`): ✔ udokumentowany (nazwy zmienione), ◐ zdjęcia dopasowane, czekają na zapis, ✖ brak zdjęcia. Te same stany na mapie trasy, w Excelu i w `kontrola_kompletnosci.csv`. Postęp projektu (`postep.json`) zapamiętuje nazwę pliku i to, czy nazwa została zmieniona; zmiana nazw oznacza ✔, cofnięcie wraca do ◐. Wpisy sprzed 12.2 liczą się jako ✔.
+Wersja robocza 12.2 nie była wydana — wszystkie jej zmiany weszły do 12.3.
+
+54. **Wspólne stany budynków** (`object_list.py`: `Project.states`, `DONE` / `PENDING` / `MISSING`): ✔ udokumentowany (nazwy zmienione), ◐ zdjęcia dopasowane, czekają na zapis, ✖ brak zdjęcia. Te same stany na mapie trasy, w Excelu i w `kontrola_kompletnosci.csv`. Postęp projektu (`postep.json`) zapamiętuje nazwę pliku i to, czy nazwa została zmieniona; zmiana nazw oznacza ✔, cofnięcie wraca do ◐. Wpisy sprzed 12.3 liczą się jako ✔.
 55. **Zakładka „Dokumentacja zdjęciowa”** (moduł `excel_status.py`; zapis sam po zmianie nazw i po cofnięciu, przycisk „Otwórz listę”, plik otwiera się na tej zakładce): kolumny ID (`fid`), Województwo, Miasto, Ulica, Numer, Stan, Data zdjęć, Liczba zdjęć, Uwagi; „Stan na: data, godzina”, filtry, zamrożony nagłówek, kolorowe komórki stanu. Uwagi są przenoszone według ID. Kopia pliku przed każdym zapisem (`Projekty\<nazwa>\Kopie_Excela`, 20 ostatnich). Plik otwarty w Excelu → komunikat i brak zapisu. Lista CSV → osobny plik `<nazwa>_dokumentacja.xlsx`. Zakładka programu jest pomijana przy wczytywaniu listy.
 56. Kolumna **`fid`** (QGIS) jest rozpoznawana jako ID obiektu przy wczytywaniu nowej listy.
 57. **Mapa trasy**: wszystkie budynki z listy w kolorach stanów, legenda z liczbami („przy trasie / na liście”), dymek (adres, ID, stan, liczba i daty zdjęć), przełącznik „Pokaż: przy trasie / wszystkie z listy”.
 58. **Kolorowy pasek przy zdjęciu** w oknie sprawdzania; wspólna paleta `PHOTO_PALETTE` z mapą kierunków, kolor według miejsca zdjęcia w grupie (nie zmienia się przy zaznaczaniu części zdjęć).
 59. **Sprawdzanie nowej wersji** (moduł `update_check.py`): raz na dobę, w tle, zapytanie o najnowsze wydanie na GitHubie; okienko z linkiem, „Nie przypominaj o tej wersji”, „Później”. Nic nie jest pobierane ani instalowane. Wyłączenie: `"update_check_disabled": true` w `settings.json`.
-60. Numer wersji 12.2 w oknie, instalatorze, User-Agent (stała `APP_VERSION`), README i Pomocy.
+60. Numer wersji 12.3 w oknie, instalatorze, User-Agent (stała `APP_VERSION`), README i Pomocy.
 61. Uwagi Rafała z 2026-12-09:
     - zwykłe okna wyboru plików Windows we wszystkich miejscach (wybór zdjęć z folderu `GPS_Renamer_Dane` jest odrzucany z komunikatem);
     - węższe „Podsumowanie analizy”, więcej miejsca na komunikaty;
@@ -118,4 +120,4 @@ Jak w 11.0 (`build.ps1 -InputDirectory <folder z prg-wm.sqlite, prg-boundaries.j
 64. Przyciski aparatów: napisy wyśrodkowane (kropka koloru trasy przy marce nie przesuwa tekstu).
 65. Okno sprawdzania: przycisk „Mapa kierunków” nazywa się „Wybierz na mapie / zobacz kierunki” (dwie linie; mapa wyboru adresu i kierunków zdjęć). Przyciski map przy polach: Wybierz na mapie │ Mapa OSM, Geoportal. „Mapa trasy” (dotyczy całej sesji) — osobno w prawym rogu dolnej belki; przyciski belki mają szerokość według napisu, więc wszystko mieści się w oknie 1280 px.
 66. „Zapisz Excel” i „Mapa trasy” obok siebie w prawym rogu dolnej belki, z ikonkami nad napisem (rysowane w programie, bez logo firm); „Zapisz Excel” zawsze widoczny przy wczytanej liście, żółty, gdy zapis czeka. Przycisk „Wybierz na mapie / zobacz kierunki” szerszy, z cienką zieloną obwódką. Wybór z mapy: mapę podaje sam program (http://127.0.0.1, ten sam adres co odpowiedź — przeglądarki nie blokują kliknięcia), mapa pokazuje odpowiedź programu („✔ Wpisano w programie: …”); w oknie programu zielony pasek „📍 Wybrano z mapy” z przyciskiem „Zatwierdź adres z mapy”, żółte podświetlenie pól, mignięcie na pasku zadań; adres trafia do grupy, dla której otwarto mapę.
-67. Testy: `python -m pytest tests` (43 testy, w tym 21 w `tests/test_documentation_12_2.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.
+67. Testy: `python -m pytest tests` (43 testy, w tym 21 w `tests/test_documentation_12_3.py`). Okno główne i okno sprawdzania uruchomione testowo (Qt offscreen) w rozmiarze 1280 × 720.

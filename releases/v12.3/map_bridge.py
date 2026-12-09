@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""12.2: „most” między mapą kierunków w przeglądarce a programem.
+"""12.3: „most” między mapą kierunków w przeglądarce a programem.
 
 Program nasłuchuje tylko na tym komputerze (127.0.0.1, losowy port). Kliknięcie „Użyj adresu w tym miejscu”
 na mapie wysyła współrzędne do programu; program sam znajduje adres (lista obiektów / PRG) i wpisuje go w pola.
@@ -20,7 +20,7 @@ _PIXEL = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\
 
 
 class MapBridge:
-    """12.2: mapa jest podawana przeglądarce przez sam program (http://127.0.0.1:PORT/mapa?k=KLUCZ), więc kliknięcie
+    """12.3: mapa jest podawana przeglądarce przez sam program (http://127.0.0.1:PORT/mapa?k=KLUCZ), więc kliknięcie
     na mapie trafia do tego samego adresu — przeglądarki (Chrome/Edge) nie blokują go jako „dostępu do sieci lokalnej”.
     Po wpisaniu adresu program odsyła krótką odpowiedź (report), którą mapa pokazuje operatorowi."""
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 12.2 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 12.3 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -194,7 +194,7 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-APP_VERSION = "12.2"
+APP_VERSION = "12.3"
 USER_AGENT = f"GPS_Renamer/{APP_VERSION} (+https://github.com/webpodatki/gps-renamer" + (f"; {EMAIL}" if EMAIL else "") + ")"
 NOMINATIM_DELAY = 1.1
 SERVICE_FAILURE_LIMIT = 3
@@ -1282,20 +1282,20 @@ class WorkbenchBackend:
         return result
 
     def map_bridge(self):
-        """12.2: jeden „most” mapa → program na cały czas działania programu."""
+        """12.3: jeden „most” mapa → program na cały czas działania programu."""
         if getattr(self.app, "_map_bridge", None) is None:
             from map_bridge import MapBridge
             self.app._map_bridge = MapBridge()
         return self.app._map_bridge
 
     def address_lookup(self):
-        """12.2: podpowiedzi adresów i „adres w tym miejscu” — lista obiektów + lokalne bazy PRG."""
+        """12.3: podpowiedzi adresów i „adres w tym miejscu” — lista obiektów + lokalne bazy PRG."""
         from address_lookup import AddressLookup, prg_databases
         project = getattr(self.app, "project", None)
         return AddressLookup(prg_databases([data_directory(), PRG_PATH]), project.objects if project else None)
 
     def save_excel(self):
-        """12.2: zakładka „Dokumentacja zdjęciowa” zapisuje się sama; zwraca krótki tekst do okna."""
+        """12.3: zakładka „Dokumentacja zdjęciowa” zapisuje się sama; zwraca krótki tekst do okna."""
         if getattr(self.app, "project", None) is None:
             return ""
         return self.app.save_documentation_excel()
@@ -1304,7 +1304,7 @@ class WorkbenchBackend:
         return bool(getattr(self.app, "_excel_pending", False)) and getattr(self.app, "project", None) is not None
 
     def _mark_project_renamed(self, rows):
-        """12.2: po zmianie nazw budynki z listy przechodzą z ◐ (czeka na zapis) na ✔ (udokumentowany)."""
+        """12.3: po zmianie nazw budynki z listy przechodzą z ◐ (czeka na zapis) na ✔ (udokumentowany)."""
         project = getattr(self.app, "project", None)
         if project is None:
             return
@@ -1330,7 +1330,7 @@ class WorkbenchBackend:
         result = undo_last_rename_transaction(self.folder)
         project = getattr(self.app, "project", None)
         if project is not None:
-            # 12.2: po cofnięciu zmiany nazw budynek wraca z ✔ na ◐ (zdjęcia czekają na zapis).
+            # 12.3: po cofnięciu zmiany nazw budynek wraca z ✔ na ◐ (zdjęcia czekają na zapis).
             names = {item["original"]: item["target"] for item in result.get("items", [])
                      if item.get("status") == "RENAMED"}
             try:
@@ -1355,7 +1355,7 @@ class WorkbenchBackend:
 
 
 class _ResizeWatcher(QObject):
-    """12.2: przy zmianie rozmiaru okna przestawia bloki ustawień."""
+    """12.3: przy zmianie rozmiaru okna przestawia bloki ustawień."""
 
     def __init__(self, callback, parent=None):
         super().__init__(parent)
@@ -1378,7 +1378,7 @@ class GPSRenamerApp:
         icon.loadFromData(base64.b64decode(_icon_png_b64))
         QApplication.instance().setWindowIcon(QIcon(icon))
         self.root.setWindowTitle(f"GPS Renamer {APP_VERSION} — Analiza zdjęć")
-        # 12.2: okno mieści się na ekranie 1280 × 720 (także Full HD ze skalą 150%).
+        # 12.3: okno mieści się na ekranie 1280 × 720 (także Full HD ze skalą 150%).
         self.root.setMinimumSize(900, 600)
         screen = QApplication.primaryScreen()
         free = screen.availableGeometry() if screen is not None else None
@@ -1425,14 +1425,14 @@ class GPSRenamerApp:
         settings = QHBoxLayout()
         settings.setSpacing(10)
         layout.addLayout(settings)
-        # 12.2: gdy okno jest wąskie, blok „Lista obiektów” przechodzi do drugiego rzędu.
+        # 12.3: gdy okno jest wąskie, blok „Lista obiektów” przechodzi do drugiego rzędu.
         self._settings_second_row = QHBoxLayout()
         layout.addLayout(self._settings_second_row)
         naming = section(settings, "Kolejność w nazwie pliku")
         naming_row = QHBoxLayout()
         naming.addLayout(naming_row)
         naming_row.setSpacing(4)
-        # 12.2: z lewej wybór kolejności (jedno z dwóch), z prawej dodatki włączane osobno.
+        # 12.3: z lewej wybór kolejności (jedno z dwóch), z prawej dodatki włączane osobno.
         self.place_date_btn = button(naming_row, "Od miejsca", lambda: self.set_naming_order("place_date"))
         self.date_place_btn = button(naming_row, "Od daty", lambda: self.set_naming_order("date_place"))
         divider = QLabel("|")
@@ -1464,7 +1464,7 @@ class GPSRenamerApp:
             control.setStyleSheet("font-size: 8pt;")
             self.radius_buttons[radius] = control
         radius_width = max(control.sizeHint().width() for control in self.radius_buttons.values())
-        # 12.2: przyciski rozłożone równo na całą szerokość bloku (bez pustego miejsca z prawej).
+        # 12.3: przyciski rozłożone równo na całą szerokość bloku (bez pustego miejsca z prawej).
         for control in self.radius_buttons.values():
             control.setMinimumWidth(radius_width)
             control.setFixedHeight(naming_height)
@@ -1496,7 +1496,7 @@ class GPSRenamerApp:
         self.objects_label = QLabel()
         self.objects_label.setStyleSheet("font-size: 8pt;")
         objects_row.addWidget(self.objects_label)
-        # 12.2: kilka list naraz — wybór z listy, „Automatycznie” = według miejscowości ze zdjęć.
+        # 12.3: kilka list naraz — wybór z listy, „Automatycznie” = według miejscowości ze zdjęć.
         self.objects_combo = QComboBox()
         self.objects_combo.setStyleSheet("font-size: 8pt;")
         self.objects_combo.setToolTip("Wczytane listy obiektów. „Automatycznie” wybiera listę według miejscowości "
@@ -1507,14 +1507,14 @@ class GPSRenamerApp:
         objects_row.addWidget(self.objects_combo)
         load_list = button(objects_row, "Wczytaj…", self.choose_object_list)
         drop_list = button(objects_row, "Odłącz", self.detach_object_list)
-        # 12.2: zakładka „Dokumentacja zdjęciowa” zapisuje się sama po zmianie nazw; tu tylko podgląd pliku.
+        # 12.3: zakładka „Dokumentacja zdjęciowa” zapisuje się sama po zmianie nazw; tu tylko podgląd pliku.
         self.excel_btn = button(objects_row, "Otwórz listę", self.open_object_list_file)
         self.excel_btn.setToolTip("Otwiera wczytaną listę w Excelu na zakładce „Dokumentacja zdjęciowa”.\n"
                                   "Zakładka zapisuje się sama po każdej zmianie nazw (i po cofnięciu).")
         self.track = self._load_saved_track()
         self.track_btn = button(objects_row, "Trasa GPX…", self.choose_track)
         self._refresh_track_button()
-        # 12.2: lista wyboru i przyciski rozłożone równo na całą szerokość bloku.
+        # 12.3: lista wyboru i przyciski rozłożone równo na całą szerokość bloku.
         for control in (load_list, drop_list, self.excel_btn, self.track_btn):
             control.setStyleSheet("font-size: 8pt;")
             control.setFixedHeight(naming_height)
@@ -1599,7 +1599,7 @@ class GPSRenamerApp:
         self.error_var = bound_label(stats, "Błędy usług: 0")
         content = QHBoxLayout()
         layout.addLayout(content, 1)
-        summary = section(content, "Podsumowanie analizy")  # 12.2: wąskie — liczby tuż przy napisach
+        summary = section(content, "Podsumowanie analizy")  # 12.3: wąskie — liczby tuż przy napisach
         self.summary_vars = {}
         for key, title in (
             ("photos", "Zdjęcia łącznie"), ("gps", "Zdjęcia z GPS"), ("no_gps", "Zdjęcia bez GPS"),
@@ -1829,7 +1829,7 @@ class GPSRenamerApp:
         return None
 
     def _fit_minimum_width(self):
-        """Okno nie może być węższe niż bloki ustawień. 12.2: liczy się szerszy z dwóch rzędów
+        """Okno nie może być węższe niż bloki ustawień. 12.3: liczy się szerszy z dwóch rzędów
         (blok „Lista obiektów” może przejść do drugiego rzędu), więc okno mieści się na 1280 × 720."""
         frames = getattr(self, "_settings_frames", None)
         if not frames:
@@ -1851,7 +1851,7 @@ class GPSRenamerApp:
         return margins.left() + margins.right()
 
     def _arrange_settings(self):
-        """12.2: trzy bloki w jednym rzędzie, gdy się mieszczą; inaczej „Lista obiektów” w drugim rzędzie."""
+        """12.3: trzy bloki w jednym rzędzie, gdy się mieszczą; inaczej „Lista obiektów” w drugim rzędzie."""
         frames = getattr(self, "_settings_frames", None)
         if not frames:
             return
@@ -1918,7 +1918,7 @@ class GPSRenamerApp:
         self.status_var.set(f"Wczytano listę obiektów: {objects.name} ({len(objects.entries)} adresów).")
 
     def _refresh_objects_combo(self):
-        """12.2: rozwijana lista wczytanych list obiektów; pierwsza pozycja „Automatycznie”."""
+        """12.3: rozwijana lista wczytanych list obiektów; pierwsza pozycja „Automatycznie”."""
         combo = getattr(self, "objects_combo", None)
         if combo is None:
             return
@@ -1957,7 +1957,7 @@ class GPSRenamerApp:
         return True
 
     def _auto_select_project(self, photo_cities):
-        """12.2: po analizie wybiera listę, której miejscowości pasują do zdjęć (tylko w trybie automatycznym)."""
+        """12.3: po analizie wybiera listę, której miejscowości pasują do zdjęć (tylko w trybie automatycznym)."""
         if not load_json(USER_SETTINGS_FILE, {}).get("project_auto", True):
             return
         from object_list import best_project_for_cities
@@ -1970,7 +1970,7 @@ class GPSRenamerApp:
         self._switch_project(folder, "wybrana automatycznie według miejscowości ze zdjęć")
 
     def open_object_list_file(self):
-        """12.2: otwiera plik wczytanej listy (Excel otwiera się na zakładce „Dokumentacja zdjęciowa”)."""
+        """12.3: otwiera plik wczytanej listy (Excel otwiera się na zakładce „Dokumentacja zdjęciowa”)."""
         if self.project is None:
             QMessageBox.information(self.root, "Otwórz listę", "Najpierw wczytaj listę obiektów (przycisk „Wczytaj…”).")
             return
@@ -1984,7 +1984,7 @@ class GPSRenamerApp:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
 
     def save_documentation_excel(self, quiet=True):
-        """12.2: zapis zakładki „Dokumentacja zdjęciowa” — wywoływany sam po zmianie nazw i po cofnięciu.
+        """12.3: zapis zakładki „Dokumentacja zdjęciowa” — wywoływany sam po zmianie nazw i po cofnięciu.
         Zwraca krótki tekst (jedna linijka) do pokazania w oknie sprawdzania."""
         if self.project is None:
             return ""
@@ -2010,7 +2010,7 @@ class GPSRenamerApp:
         return text
 
     def _start_update_check(self):
-        """12.2: raz na dobę, w tle — czy na GitHubie jest nowsza wersja (tylko informacja i link)."""
+        """12.3: raz na dobę, w tle — czy na GitHubie jest nowsza wersja (tylko informacja i link)."""
         from update_check import due, is_newer, latest_release
         settings = load_json(USER_SETTINGS_FILE, {})
         if settings.get("update_check_disabled") or not due(settings.get("update_check_date")):
@@ -2053,7 +2053,7 @@ class GPSRenamerApp:
 
     def choose_photos(self):
         """Wybór konkretnych zdjęć; analiza obejmuje wyłącznie wskazane pliki."""
-        # 12.2: zwykłe okno Windows, takie jak przy wyborze listy obiektów.
+        # 12.3: zwykłe okno Windows, takie jak przy wyborze listy obiektów.
         folder = PHOTO_FOLDER.parent if PHOTO_FOLDER.name.casefold() == DATA_FOLDER_NAME.casefold() else PHOTO_FOLDER
         selected, _ = QFileDialog.getOpenFileNames(
             self.root, "Wybierz zdjęcia do zmiany nazw",
@@ -2789,7 +2789,7 @@ class GPSRenamerApp:
             entry = objects.match(row["city"], row["street"], row["number"]) if row["is_complete"] else None
             if row["decision"].get("confirmed") and entry:
                 key = photo_key(row["dt"], row["camera"], row["gps"])
-                # 12.2: nazwa pliku i informacja, czy nazwa została już zmieniona (✔) czy czeka na zapis (◐).
+                # 12.3: nazwa pliku i informacja, czy nazwa została już zmieniona (✔) czy czeka na zapis (◐).
                 project.record(key, entry["id"], objects.label(entry), row["date"],
                                file=row["path"].name, renamed=row["path"].name in renamed)
             target = entry or (objects.match(*row["source"].get("shadow_parts", ("", "", "")))
@@ -2835,7 +2835,7 @@ class GPSRenamerApp:
 
     def _write_report(self, photo_data, results, decisions=None):
         decisions = decisions or {}
-        # 12.2: przy kilku wczytanych listach — lista według miejscowości ze zdjęć (tryb „Automatycznie”).
+        # 12.3: przy kilku wczytanych listach — lista według miejscowości ze zdjęć (tryb „Automatycznie”).
         photo_cities = collections.Counter()
         for _path, _dt, gps, _camera in photo_data:
             found = results.get(coord_key(*gps), {}) if gps else {}

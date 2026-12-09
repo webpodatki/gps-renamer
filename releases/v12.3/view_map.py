@@ -14,7 +14,7 @@ from pathlib import Path
 
 CONE_HALF_ANGLE = 35.0   # ta sama tolerancja co w photo_direction.view_tolerance dla dalszych budynków
 CONE_LENGTH_M = 45.0
-# 12.2: wspólna paleta zdjęć — ta sama na mapie wyboru adresu i na kolorowym pasku przy zdjęciu w programie.
+# 12.3: wspólna paleta zdjęć — ta sama na mapie wyboru adresu i na kolorowym pasku przy zdjęciu w programie.
 PHOTO_PALETTE = ['#1f6feb', '#d1242f', '#1a7f37', '#bf8700', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c',
                  '#5a6b00', '#6e4c2f']
 
@@ -45,7 +45,7 @@ def cone(lat, lon, direction, half_angle=CONE_HALF_ANGLE, length=CONE_LENGTH_M):
 
 def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć", bridge_url="", buildings=None):
     """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}
-    12.2: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
+    12.3: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
     [{lat, lon, label, id, state}] w kolorach stanu."""
     features = []
     for photo in photos:
@@ -104,7 +104,7 @@ L.control.layers(
 const bounds = [];
 const seen = new Set();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
-// 12.0: każde zdjęcie ma własny kolor wiązki i kropki; 12.2: kolor stały dla zdjęcia w grupie (jak pasek w programie).
+// 12.0: każde zdjęcie ma własny kolor wiązki i kropki; 12.3: kolor stały dla zdjęcia w grupie (jak pasek w programie).
 const palette = {json.dumps(PHOTO_PALETTE)};
 const photoLayers = [];
 const spots = new Map();
@@ -154,7 +154,7 @@ photos.forEach((p, i) => {{
         (c.view === 'view' ? '<br>◎ aparat skierowany tutaj' : (c.view === 'behind' ? '<br>✖ za aparatem' : '')));
   }});
 }});
-// 12.2: budynki z listy obiektów w kolorach stanu i wybór adresu kliknięciem (wysyłany tylko do programu na tym komputerze).
+// 12.3: budynki z listy obiektów w kolorach stanu i wybór adresu kliknięciem (wysyłany tylko do programu na tym komputerze).
 const extra = {extra};
 const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#1a7f37', '#e5534b', '◐ czeka na zapis'],
                      missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
@@ -248,7 +248,7 @@ def photos_from_report_rows(rows):
 
 
 def write_map(rows, folder, colors=None, bridge_url="", buildings=None):
-    """colors: {nazwa pliku: kolor} — 12.2: kolor zdjęcia zgodny z paskiem na liście w programie;
+    """colors: {nazwa pliku: kolor} — 12.3: kolor zdjęcia zgodny z paskiem na liście w programie;
     bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów."""
     photos = photos_from_report_rows(rows)
     for photo in photos:
@@ -275,7 +275,7 @@ def _route_length(points):
 def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy"):
     """cameras: {nazwa aparatu: [(czas 'YYYY-MM-DD HH:MM:SS', lat, lon, nazwa pliku, zamrożone), ...]}
     track: [(czas, lat, lon)] z pliku GPX;
-    buildings (12.2): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
+    buildings (12.3): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
     routes = []
     for index, (camera, items) in enumerate(sorted(cameras.items())):
         items = sorted(items)
@@ -312,7 +312,7 @@ route.routes.forEach(r => {{
         (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
   }});
 }});
-// 12.2: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
+// 12.3: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
 const STATES = {{
   done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#1a7f37', fill:'#2da44e'}},
   pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#1a7f37', fill:'#e5534b'}},

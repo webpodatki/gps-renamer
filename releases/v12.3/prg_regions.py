@@ -157,7 +157,7 @@ def ensure_region(folder, code, notify, cancelled=lambda: False):
         archive, database = Path(temp) / "prg.zip", Path(temp) / "prg.sqlite"
         name = REGION_NAMES[code]
         notify(f"Pobieram paczkę PRG · {name}.")
-        request = Request(PACKAGE_URL.format(code), headers={"User-Agent": "GPS_Renamer/12.2"})
+        request = Request(PACKAGE_URL.format(code), headers={"User-Agent": "GPS_Renamer/12.3"})
         with urlopen(request, timeout=30) as response, archive.open("wb") as file:
             total = int(response.headers.get("Content-Length") or 0)
             written = 0

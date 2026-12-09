@@ -1,10 +1,10 @@
-# GPS Renamer 12.2
+# GPS Renamer 12.3
 
 GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
 
 **[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
 
-## Najważniejsze w wersji 12.2
+## Najważniejsze w wersji 12.3
 
 - **Zakładka „Dokumentacja zdjęciowa” w Excelu listy** — zapisuje się sama po każdej zmianie nazw: stan każdego budynku (✔ / ◐ / ✖), data i liczba zdjęć, Twoje uwagi. Pierwsza zakładka (dla QGIS-a) zostaje bez zmian, przed zapisem powstaje kopia pliku. Przycisk „Otwórz listę” otwiera plik w Excelu.
 - **Podpowiedzi adresu przy wpisywaniu** (najpierw budynki z listy z ✔ i ID, potem PRG) i **wybór adresu kliknięciem na mapie (przycisk „Wybierz na mapie / zobacz kierunki”)** — przydatne w piwnicach i klatkach, gdzie GPS się myli.

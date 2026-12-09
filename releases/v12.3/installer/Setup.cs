@@ -10,7 +10,7 @@ using Microsoft.Win32;
 internal static class Setup
 {
     // 12.1: jeden folder i jeden wpis „GPS Renamer” bez numeru wersji — kolejne wersje aktualizują instalację.
-    private const string Version = "12.2";
+    private const string Version = "12.3";
     private const string AppFolder = "GPS Renamer";
     private const string AppExe = "GPS_Renamer.exe";
     private const string UninstallExe = "Odinstaluj.exe";
@@ -88,7 +88,7 @@ internal static class Setup
         form.Controls.AddRange(new Control[] { body, footer, header });
         form.AcceptButton = next;
         form.CancelButton = cancel;
-        // 12.2: okno nie jest modalne (Application.Run), więc samo DialogResult go nie zamyka — „Anuluj” zamyka jawnie.
+        // 12.3: okno nie jest modalne (Application.Run), więc samo DialogResult go nie zamyka — „Anuluj” zamyka jawnie.
         cancel.Click += delegate { form.Close(); };
 
         var pages = new[] { folderPage, taskPage, finalPage };
@@ -127,7 +127,7 @@ internal static class Setup
             }
 
             {
-                // 12.2: przed instalacją upewnij się, że GPS Renamer jest zamknięty (inaczej pliku EXE nie da się podmienić).
+                // 12.3: przed instalacją upewnij się, że GPS Renamer jest zamknięty (inaczej pliku EXE nie da się podmienić).
                 string checkTarget = Path.Combine(location.Text, AppFolder);
                 while (!preview && IsAppRunning(checkTarget)) {
                     var answer = MessageBox.Show(form,

@@ -91,33 +91,33 @@ def read_thumbnail(path, outcome):
 
 
 def session_icon(kind):
-    """12.2: proste ikonki rysowane w programie (bez logo firm): „sheet” — arkusz, „route” — trasa z pinezką."""
+    """12.3: proste ikonki rysowane w programie (bez logo firm): „sheet” — arkusz, „route” — trasa z pinezką."""
     size = 44
     pix = QPixmap(size, size)
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    from PySide6.QtGui import QPen
     if kind == "sheet":
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#1f7a45"))
-        painter.drawRoundedRect(4, 4, 36, 36, 5, 5)
-        painter.setBrush(QColor("white"))
-        for row in range(3):
-            for col in range(3):
-                painter.drawRect(9 + col * 9, 11 + row * 9, 7, 6)
+        # lekki arkusz: cienki zielony kontur i cienka kratka
+        painter.setPen(QPen(QColor("#2e8b57"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(7, 7, 30, 30, 4, 4)
+        painter.setPen(QPen(QColor("#2e8b57"), 1.4))
+        for x in (17, 27):
+            painter.drawLine(x, 8, x, 36)
+        for y in (17, 27):
+            painter.drawLine(8, y, 36, y)
     else:
-        from PySide6.QtGui import QPen
-        pen = QPen(QColor("#1f6feb"), 3.5)
+        pen = QPen(QColor("#1f6feb"), 2.2)
         pen.setStyle(Qt.PenStyle.DashLine)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
-        painter.drawPolyline([QPoint(5, 38), QPoint(15, 28), QPoint(24, 33), QPoint(32, 20)])
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#d1242f"))
-        painter.drawEllipse(25, 3, 16, 16)
-        painter.drawPolygon([QPoint(27, 14), QPoint(39, 14), QPoint(33, 25)])
-        painter.setBrush(QColor("white"))
-        painter.drawEllipse(30, 8, 6, 6)
+        painter.drawPolyline([QPoint(6, 37), QPoint(15, 28), QPoint(24, 32), QPoint(31, 21)])
+        painter.setPen(QPen(QColor("#d1242f"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(27, 5, 12, 12)
+        painter.drawLine(33, 17, 33, 22)
     painter.end()
     return QIcon(pix)
 
@@ -236,11 +236,11 @@ class Workbench(QDialog):
         for mode, text in (("address", "Adres"), ("time", "Czas")):
             control = button(sort_row, text, lambda _checked=False, value=mode: self.set_sort_mode(value))
             control.setCheckable(True)
-            # 12.2: przyciski rozciągnięte po równo na szerokość bloku (miejsce na kolejny, np. „Wydarzenia”).
+            # 12.3: przyciski rozciągnięte po równo na szerokość bloku (miejsce na kolejny, np. „Wydarzenia”).
             control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             sort_row.setStretch(sort_row.count() - 1, 1)
             self.sort_buttons[mode] = control
-        # 12.2: przy sortowaniu „Czas” — wybór aparatu (każdy telefon ma swoją trasę).
+        # 12.3: przy sortowaniu „Czas” — wybór aparatu (każdy telefon ma swoją trasę).
         self.camera_filter = str(self.sort_settings.value("camera_filter", "") or "")
         self.camera_bar = QWidget()
         self.camera_row = QHBoxLayout(self.camera_bar)
@@ -299,7 +299,7 @@ class Workbench(QDialog):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.verticalScrollBar().valueChanged.connect(self.queue_visible_thumbnails)
         right.addWidget(self.scroll, 1)
-        # 12.2: wyraźny pasek po wyborze adresu na mapie (znika po zmianie grupy albo ręcznej poprawce pola).
+        # 12.3: wyraźny pasek po wyborze adresu na mapie (znika po zmianie grupy albo ręcznej poprawce pola).
         self.map_pick_banner = QFrame()
         self.map_pick_banner.setObjectName("workMapPick")
         self.map_pick_banner.setStyleSheet(
@@ -333,7 +333,7 @@ class Workbench(QDialog):
             fields.addLayout(col, 1 if label == "Numer" else 2)
             self.fields.append(edit)
         right.addLayout(fields)
-        # 12.2: podpowiedzi ulic i numerów — najpierw lista obiektów (✔ i ID), potem PRG w okolicy zdjęcia.
+        # 12.3: podpowiedzi ulic i numerów — najpierw lista obiektów (✔ i ID), potem PRG w okolicy zdjęcia.
         self._lookup = None
         self._completion_keys = {}
         self.map_timer = QTimer(self)
@@ -358,9 +358,9 @@ class Workbench(QDialog):
         self.preview.setWordWrap(True)
         tools = QHBoxLayout()
         tools.addWidget(self.preview, 1)
-        # 12.2: najpierw mapa programu (wybór na mapie), za kreską mapy zewnętrzne; „Mapa trasy” — w dolnej belce z prawej.
+        # 12.3: najpierw mapa programu (wybór na mapie), za kreską mapy zewnętrzne; „Mapa trasy” — w dolnej belce z prawej.
         self.direction_map = button(tools, "Wybierz na mapie\nzobacz kierunki", self.open_direction_map)
-        # 12.2: szerszy, z cienką zieloną obwódką — główna droga wyboru adresu, gdy GPS się myli.
+        # 12.3: szerszy, z cienką zieloną obwódką — główna droga wyboru adresu, gdy GPS się myli.
         self.direction_map.setStyleSheet("QPushButton { font-size: 8pt; padding: 4px 18px; border: 1px solid #2da44e; border-radius: 4px; background: white; }"
                                          "QPushButton:hover { background: #eafbee; }")
         self.direction_map.setMinimumWidth(self.direction_map.sizeHint().width() + 24)
@@ -407,7 +407,7 @@ class Workbench(QDialog):
             control.setText(f"{label}\n{quantity(888)}")
             button_size = button_size.expandedTo(control.sizeHint())
             control.setText(label)
-        # 12.2: każdy przycisk tak szeroki, jak jego napis (równa wysokość), żeby obok zmieściła się „Mapa trasy”
+        # 12.3: każdy przycisk tak szeroki, jak jego napis (równa wysokość), żeby obok zmieściła się „Mapa trasy”
         # także w oknie 1280 px; szersze okno rozsuwa przyciski równo.
         for control in self.decision_buttons:
             label = control.text()
@@ -422,7 +422,7 @@ class Workbench(QDialog):
             control.setMinimumWidth(pair)
         operations.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         decision.addStretch()
-        # 12.2: „Zapisz Excel” i „Mapa trasy” dotyczą całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej
+        # 12.3: „Zapisz Excel” i „Mapa trasy” dotyczą całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej
         # belki; ikonka nad napisem (przyciski w tej belce są wysokie).
         session_style = ("QToolButton { font-size: 8pt; background: white; border: 1px solid #d1d4d7; border-radius: 2px;"
                          " padding: 0px 10px; }"
@@ -455,7 +455,7 @@ class Workbench(QDialog):
         self.message = QLabel()
         self.message.setWordWrap(True)
         footer.addWidget(self.message, 1)
-        # 12.2: gdy plik listy był otwarty w Excelu — ręczne ponowienie zapisu zakładki.
+        # 12.3: gdy plik listy był otwarty w Excelu — ręczne ponowienie zapisu zakładki.
         self.selection_status = QLabel()
         footer.addWidget(self.selection_status)
         copyright_label = QLabel("Copyright © 2026 Rafał Kotyła · Licencja GNU GPL v3")
@@ -506,7 +506,7 @@ class Workbench(QDialog):
             return
         current = self.group.key if self.group else None
         self.rows, self.photos = self.backend.read()
-        self._lookup, self._completion_keys = None, {}  # 12.2: lista obiektów mogła się zmienić
+        self._lookup, self._completion_keys = None, {}  # 12.3: lista obiektów mogła się zmienić
         grouped = {}
         for photo in self.photos:
             row = self.rows[photo.name]
@@ -560,7 +560,7 @@ class Workbench(QDialog):
         self.list_progress.show()
 
     def camera_labels(self):
-        """12.2: {ID aparatu: (marka, model, kolor trasy)} — kolory jak na mapie trasy (alfabetycznie po modelu)."""
+        """12.3: {ID aparatu: (marka, model, kolor trasy)} — kolory jak na mapie trasy (alfabetycznie po modelu)."""
         found = {}
         for row in self.rows.values():
             camera_id = str(row.get("ID aparatu", "")).strip()
@@ -592,7 +592,7 @@ class Workbench(QDialog):
             for camera_id, text, color in [("", "Wszystkie\naparaty", None)] + [
                     (key, f"{brand}\n{model}" if brand else model, color)
                     for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]:
-                # 12.2: napis w osobnej etykiecie wyśrodkowanej w przycisku (kropka koloru trasy nie
+                # 12.3: napis w osobnej etykiecie wyśrodkowanej w przycisku (kropka koloru trasy nie
                 # przesuwa tekstu w bok); przycisk sam w sobie nie ma tekstu.
                 control = QPushButton()
                 control.setCheckable(True)
@@ -782,7 +782,7 @@ class Workbench(QDialog):
         if not cameras and not track_points:
             self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
             return
-        # 12.2: wszystkie budynki z listy z kolorem stanu (✔ / ◐ / ✖); „przy trasie” = do 30 m od trasy.
+        # 12.3: wszystkie budynki z listy z kolorem stanu (✔ / ◐ / ✖); „przy trasie” = do 30 m od trasy.
         buildings = []
         project = getattr(self.app, "project", None)
         if project is not None:
@@ -820,10 +820,10 @@ class Workbench(QDialog):
         rows = [self.rows[p.name] for p in members if p.name in self.rows and p.gps]
         if not rows:
             return
-        # 12.2: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
+        # 12.3: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
         everyone = list(self.group.members) if self.group else members
         colors = {p.name: photo_color(i) for i, p in enumerate(everyone)}
-        # 12.2: budynki z listy w okolicy (kolory stanu) i wybór adresu kliknięciem na mapie.
+        # 12.3: budynki z listy w okolicy (kolory stanu) i wybór adresu kliknięciem na mapie.
         bridge_factory = getattr(self.backend, "map_bridge", None)
         bridge = bridge_factory() if bridge_factory else None
         url = ""
@@ -849,7 +849,7 @@ class Workbench(QDialog):
                                           "state": states.get(entry["id"], {}).get("state", "missing")})
         path = write_map(rows, tempfile.gettempdir(), colors, url, buildings)
         if url:
-            # 12.2: mapę podaje sam program — kliknięcie na mapie trafia do niego bez blokady przeglądarki.
+            # 12.3: mapę podaje sam program — kliknięcie na mapie trafia do niego bez blokady przeglądarki.
             QDesktopServices.openUrl(QUrl(bridge.serve_page(path.read_text(encoding="utf-8"))))
         else:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
@@ -1033,7 +1033,7 @@ class Workbench(QDialog):
                 frame.setObjectName("workPhotoRow")
                 line = QHBoxLayout(frame)
                 line.setContentsMargins(0, 4, 5, 4)
-                # 12.2: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
+                # 12.3: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
                 bar = QFrame()
                 bar.setObjectName("photoColorBar")
                 bar.setFixedWidth(5)
@@ -1128,7 +1128,7 @@ class Workbench(QDialog):
     def eventFilter(self, obj, event):
         completion_field = obj.property("completionField")
         if completion_field and event.type() == QEvent.Type.FocusIn:
-            self.refresh_completions(int(completion_field))  # 12.2: podpowiedzi gotowe przed pierwszą literą
+            self.refresh_completions(int(completion_field))  # 12.3: podpowiedzi gotowe przed pierwszą literą
         name = obj.property("photoRow")
         mouse_events = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
         if name and event.type() in mouse_events and event.button() == Qt.MouseButton.LeftButton:
@@ -1321,7 +1321,7 @@ class Workbench(QDialog):
         )
 
     def take_map_pick(self):
-        """12.2: adres wybrany kliknięciem na mapie wyboru adresu trafia do pól Miejscowość / Ulica / Numer."""
+        """12.3: adres wybrany kliknięciem na mapie wyboru adresu trafia do pól Miejscowość / Ulica / Numer."""
         bridge_factory = getattr(self.backend, "map_bridge", None)
         bridge = bridge_factory() if bridge_factory else None
         pick = bridge.take() if bridge is not None else None
@@ -1341,7 +1341,7 @@ class Workbench(QDialog):
             bridge.report(bridge.last_seq, "✖ " + text[len("Z mapy: "):].capitalize() + " Kliknij bliżej budynku.")
             return
         city, street, number, meters, list_id = found
-        # 12.2: adres trafia do grupy, dla której otwarto mapę — także gdy w międzyczasie wybrano inną grupę.
+        # 12.3: adres trafia do grupy, dla której otwarto mapę — także gdy w międzyczasie wybrano inną grupę.
         if self.map_group_key and (self.group is None or self.group.key != self.map_group_key):
             for row in range(self.photo_list.count()):
                 item = self.photo_list.item(row)
@@ -1373,12 +1373,12 @@ class Workbench(QDialog):
                                        "i zatwierdź.")
 
     def confirm_map_pick(self):
-        """12.2: przycisk na pasku „Wybrano z mapy” — zatwierdza adres z pól dla bieżącej grupy."""
+        """12.3: przycisk na pasku „Wybrano z mapy” — zatwierdza adres z pól dla bieżącej grupy."""
         self.map_pick_banner.hide()
         self.apply_current()
 
     def flash_fields(self):
-        """12.2: pola wypełnione z mapy podświetlają się na chwilę na żółto."""
+        """12.3: pola wypełnione z mapy podświetlają się na chwilę na żółto."""
         for field in self.fields:
             field.setStyleSheet("background: #fff3b0;")
         QTimer.singleShot(2500, lambda: [field.setStyleSheet("") for field in self.fields if isValid(field)])
@@ -1390,7 +1390,7 @@ class Workbench(QDialog):
         return self._lookup
 
     def refresh_completions(self, index):
-        """12.2: przebudowuje podpowiedzi pola Ulica (index 1) albo Numer (index 2)."""
+        """12.3: przebudowuje podpowiedzi pola Ulica (index 1) albo Numer (index 2)."""
         lookup = self.lookup()
         if lookup is None:
             return
@@ -1643,7 +1643,7 @@ class Workbench(QDialog):
         self.backend.excel_text = ""
 
     def save_excel_now(self):
-        """12.2: ponowienie zapisu zakładki w Excelu."""
+        """12.3: ponowienie zapisu zakładki w Excelu."""
         save = getattr(self.backend, "save_excel", None)
         text = save() if save else ""
         self.message.setText(text or "Brak wczytanej listy obiektów.")

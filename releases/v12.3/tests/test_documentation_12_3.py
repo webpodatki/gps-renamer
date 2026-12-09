@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""Testy 12.2: stany budynków, zakładka „Dokumentacja zdjęciowa”, mapa trasy, sprawdzanie wersji.
-Uruchomienie: python tests/test_documentation_12_2.py"""
+"""Testy 12.3: stany budynków, zakładka „Dokumentacja zdjęciowa”, mapa trasy, sprawdzanie wersji.
+Uruchomienie: python tests/test_documentation_12_3.py"""
 import json
 import sys
 import tempfile

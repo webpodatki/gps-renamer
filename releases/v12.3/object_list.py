@@ -103,7 +103,7 @@ def _read_xlsx(path):
     try:
         best = []
         for sheet in book.worksheets:
-            if sheet.title == DOCUMENTATION_SHEET:  # 12.2: zakładka programu nie jest listą obiektów
+            if sheet.title == DOCUMENTATION_SHEET:  # 12.3: zakładka programu nie jest listą obiektów
                 continue
             rows = [list(row) for row in sheet.iter_rows(values_only=True)]
             if len(rows) > len(best):
@@ -324,7 +324,7 @@ def projects_root():
 
 
 def saved_projects(root=None):
-    """12.2: wszystkie wczytane wcześniej listy (projekty) — [(folder, nazwa, miejscowości {fold: liczba})]."""
+    """12.3: wszystkie wczytane wcześniej listy (projekty) — [(folder, nazwa, miejscowości {fold: liczba})]."""
     root = Path(root) if root else projects_root()
     out = []
     if not root.is_dir():
@@ -347,7 +347,7 @@ def saved_projects(root=None):
 
 
 def best_project_for_cities(projects, photo_cities):
-    """12.2: lista, której miejscowości najlepiej pasują do miejscowości ze zdjęć.
+    """12.3: lista, której miejscowości najlepiej pasują do miejscowości ze zdjęć.
     projects — wynik saved_projects(); photo_cities — {miejscowość: liczba zdjęć}. Zwraca folder albo None."""
     wanted = {}
     for city, count in photo_cities.items():
@@ -392,7 +392,7 @@ class Project:
 
     @classmethod
     def from_objects(cls, objects, root=None):
-        """Zapisuje listę jako projekt. 12.2: przy ponownym wczytaniu tej samej listy postęp zostaje —
+        """Zapisuje listę jako projekt. 12.3: przy ponownym wczytaniu tej samej listy postęp zostaje —
         identyfikatory obiektów są przenoszone według wiersza tabeli (np. gdy ID zmienia się z „W5” na „fid”)."""
         folder = (Path(root) if root else projects_root()) / safe_name(objects.name)
         folder.mkdir(parents=True, exist_ok=True)
@@ -416,14 +416,14 @@ class Project:
         return project
 
     def record(self, key, entry_id, address, when, file="", renamed=False):
-        """12.2: zapamiętuje też nazwę pliku i to, czy nazwa została już zmieniona (stan ✔)."""
+        """12.3: zapamiętuje też nazwę pliku i to, czy nazwa została już zmieniona (stan ✔)."""
         previous = self.progress.get(key) or {}
         self.progress[key] = {"id": entry_id, "address": address, "date": when,
                               "file": file or previous.get("file", ""),
                               "renamed": bool(renamed)}
 
     def mark_renamed(self, names, renamed=True):
-        """12.2: names = {stara nazwa: nowa nazwa} po zmianie nazw (renamed=True) albo po jej cofnięciu
+        """12.3: names = {stara nazwa: nowa nazwa} po zmianie nazw (renamed=True) albo po jej cofnięciu
         (renamed=False). Zwraca liczbę oznaczonych zdjęć."""
         changed = 0
         for item in self.progress.values():
@@ -445,10 +445,10 @@ class Project:
         return counts
 
     def states(self, session=None):
-        """12.2: wspólny stan każdego obiektu z listy — ten sam na mapie trasy, w Excelu i w raporcie.
+        """12.3: wspólny stan każdego obiektu z listy — ten sam na mapie trasy, w Excelu i w raporcie.
 
         Zwraca {id: {"state": DONE/PENDING/MISSING, "photos": liczba, "dates": [daty]}}.
-        Zdjęcia zapisane przed 12.2 (bez informacji o zmianie nazwy) liczą się jako udokumentowane.
+        Zdjęcia zapisane przed 12.3 (bez informacji o zmianie nazwy) liczą się jako udokumentowane.
         """
         session = session or {}
         out = {entry["id"]: {"state": MISSING, "photos": 0, "dates": []} for entry in self.objects.entries}
@@ -472,7 +472,7 @@ class Project:
         return out
 
 
-# ---------------------------------------------------------------- 12.2: wspólne stany obiektów
+# ---------------------------------------------------------------- 12.3: wspólne stany obiektów
 
 DONE, PENDING, MISSING = "done", "pending", "missing"
 STATE_LABELS = {DONE: "✔ Udokumentowany", PENDING: "◐ Zdjęcia czekają na zapis", MISSING: "✖ Brak zdjęcia"}

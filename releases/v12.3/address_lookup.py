@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""12.2: wyszukiwanie adresów do ręcznego wpisywania — podpowiedzi ulic i numerów oraz „adres w tym miejscu”.
+"""12.3: wyszukiwanie adresów do ręcznego wpisywania — podpowiedzi ulic i numerów oraz „adres w tym miejscu”.
 
 Źródła: wczytana lista obiektów (najpierw, z ✔ i ID) i lokalne bazy PRG (bez internetu).
 """

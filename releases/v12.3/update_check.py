@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""12.2: sprawdzanie, czy na GitHubie jest nowsze wydanie programu.
+"""12.3: sprawdzanie, czy na GitHubie jest nowsze wydanie programu.
 
 Tylko odczyt informacji o najnowszym wydaniu i pokazanie linku — nic nie jest pobierane ani instalowane.
 Sprawdzanie najwyżej raz na dobę; brak internetu nie przeszkadza w pracy programu.

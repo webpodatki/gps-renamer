@@ -93,5 +93,5 @@ def header(layout, title):
     layout.addWidget(frame)
 
 
-# 12.2: wszystkie okna wyboru plików to zwykłe okna Windows (miniatury, ulubione foldery, ten sam wygląd).
+# 12.3: wszystkie okna wyboru plików to zwykłe okna Windows (miniatury, ulubione foldery, ten sam wygląd).
 FILE_DIALOG_OPTIONS = QFileDialog.Option(0)

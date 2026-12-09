@@ -1,4 +1,4 @@
-# GPS Renamer 12.2 — przegląd funkcji
+# GPS Renamer 12.3 — przegląd funkcji
 
 GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-Lecia - 21 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
 
@@ -72,21 +72,21 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 ## 4. Mapy
 
 - **Mapa OSM** i **Geoportal**: punkt zdjęcia w przeglądarce.
-- **Wybierz na mapie / zobacz kierunki** (12.0 jako „Mapa kierunków”, nazwa od 12.2): mapa w przeglądarce ze zdjęciami grupy (podświetlonymi, a bez podświetlenia — zaznaczonymi ✔).
-  - Każde zdjęcie ma swój kolor i klin pola widzenia (±35°). Od 12.2 ten sam kolor ma pasek przy zdjęciu na liście w oknie sprawdzania (kolor stały dla miejsca zdjęcia w grupie).
+- **Wybierz na mapie / zobacz kierunki** (12.0 jako „Mapa kierunków”, nazwa od 12.3): mapa w przeglądarce ze zdjęciami grupy (podświetlonymi, a bez podświetlenia — zaznaczonymi ✔).
+  - Każde zdjęcie ma swój kolor i klin pola widzenia (±35°). Od 12.3 ten sam kolor ma pasek przy zdjęciu na liście w oknie sprawdzania (kolor stały dla miejsca zdjęcia w grupie).
   - Przy wspólnej pozycji kilku zdjęć kropka ma liczbę, a dymek listę zdjęć.
   - Na mapie są też kandydaci adresowi z oznaczeniami.
   - Warstwy: mapa ulic i zdjęcie lotnicze (Esri), ortofotomapa (Geoportal), punkty adresowe PRG i budynki EGiB (włączone od razu).
 
 - **Mapa trasy** (12.1): trasa każdego telefonu w kolejności czasu (zdjęcia z zamrożonym GPS poza linią), trasa GPX, godziny i długość tras oraz **„co pominąłem”** — budynki z listy obiektów do 30 m od trasy, które nie mają jeszcze zdjęcia (czerwone znaczniki).
-- **Stany budynków na mapie trasy** (12.2): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
-- **Zakładka „Dokumentacja zdjęciowa”** (12.2, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz listę”, „Zapisz Excel” gdy plik był otwarty): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
-- **Podpowiedzi adresu** (12.2): pola Ulica i Numer podpowiadają najpierw budynki z listy obiektów (✔, ID), potem PRG w okolicy zdjęcia (z odległością).
-- **Wybór adresu z mapy (przycisk „Wybierz na mapie / zobacz kierunki”)** (12.2): klik w mapę → „Użyj adresu w tym miejscu” → najbliższy adres z listy (do 25 m) lub PRG wpisany w pola; budynki z listy w kolorach stanu.
-- **Kilka list obiektów** (12.2): rozwijana lista wczytanych list, tryb „Automatycznie” według miejscowości ze zdjęć; ponowne wczytanie listy zachowuje postęp.
-- **Filtr aparatów** (12.2): przy sortowaniu według czasu — „Wszystkie aparaty” i przycisk każdego aparatu (marka/model, kolor trasy).
-- **Układ okna** (12.2): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (blok „Lista obiektów” przechodzi do drugiego rzędu, gdy okno jest wąskie); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
-- **Informacja o nowej wersji** (12.2): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
+- **Stany budynków na mapie trasy** (12.3): ✔ zielona kulka — udokumentowany (nazwy zmienione), ◐ czerwona z zieloną obwódką — zdjęcia czekają na zapis, ✖ czerwona — brak zdjęcia; legenda z liczbami, dymek po kliknięciu, przełącznik „Pokaż: przy trasie / wszystkie z listy”.
+- **Zakładka „Dokumentacja zdjęciowa”** (12.3, zapis sam po zmianie nazw i cofnięciu, przycisk „Otwórz listę”, „Zapisz Excel” gdy plik był otwarty): w pliku Excela listy — ID (`fid`), województwo, miasto, ulica, numer, stan (kolorowa komórka ze znakiem), data i liczba zdjęć, uwagi użytkownika (nigdy nienadpisywane); linijka „Stan na”, filtry, kopia zapasowa przed zapisem, pierwsza zakładka bez zmian.
+- **Podpowiedzi adresu** (12.3): pola Ulica i Numer podpowiadają najpierw budynki z listy obiektów (✔, ID), potem PRG w okolicy zdjęcia (z odległością).
+- **Wybór adresu z mapy (przycisk „Wybierz na mapie / zobacz kierunki”)** (12.3): klik w mapę → „Użyj adresu w tym miejscu” → najbliższy adres z listy (do 25 m) lub PRG wpisany w pola; budynki z listy w kolorach stanu.
+- **Kilka list obiektów** (12.3): rozwijana lista wczytanych list, tryb „Automatycznie” według miejscowości ze zdjęć; ponowne wczytanie listy zachowuje postęp.
+- **Filtr aparatów** (12.3): przy sortowaniu według czasu — „Wszystkie aparaty” i przycisk każdego aparatu (marka/model, kolor trasy).
+- **Układ okna** (12.3): zwykłe okna wyboru plików Windows; okno mieści się na 1280 × 720 (blok „Lista obiektów” przechodzi do drugiego rzędu, gdy okno jest wąskie); węższe podsumowanie; „Kolejność w nazwie pliku”: [Od miejsca][Od daty] | [✔ Kraj][✔ Aparat].
+- **Informacja o nowej wersji** (12.3): raz na dobę sprawdzenie najnowszego wydania na GitHubie i link do strony pobierania.
 
 ## 5. Nazwy plików
 
