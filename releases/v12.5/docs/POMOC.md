@@ -185,6 +185,12 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 - **Statystyki aparatów** (przycisk na dole pierwszego ekranu): porównanie telefonów zbierane ze wszystkich analiz. Najważniejsza kolumna to „Odległość od zatwierdzonego adresu” — prawdziwa celność GPS telefonu. Dane są w `%LOCALAPPDATA%\GPS_Renamer\Statystyki`, nie w folderze zdjęć.
 
 
+**Trasa z zegarka a adresy (od 12.5):**
+1. Program sam wykrywa, o ile zegar zegarka różni się od zegara telefonu (do 3 minut), i to wyrównuje. Informacja pojawia się w komunikatach.
+2. Gdy pozycja z telefonu i z zegarka różnią się o ponad 30 m, zdjęcie trafia do sprawdzenia z opisem „telefon i zegarek różnią się o … m”, a adres z trasy jest drugą propozycją.
+3. Gdy telefon zapisał pozycję sprzed ponad 15 s (stara pozycja), adres z trasy zegarka jest pierwszą propozycją.
+4. Trasa nigdy sama nie zatwierdza adresu — tylko podpowiada albo kieruje do sprawdzenia.
+
 **Przejazdy (od 12.5):** gdy między dwoma kolejnymi zdjęciami jest skok szybszy niż marsz (ponad 8 km/h i co najmniej 150 m, np. przejazd samochodem w drugi rejon), mapa trasy nie rysuje go jako trasy pieszej. Widać go jako cienką kropkowaną linię, a w legendzie „km pieszo” liczone są tylko odcinki piesze.
 
 ## Instalacja i aktualizacja

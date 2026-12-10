@@ -159,5 +159,10 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
 11. **Kolor ◐ „czeka na zapis”** na mapach: żółta kulka (wcześniej czerwona z zieloną obwódką) — jak żółta komórka w Excelu.
 12. **Mapa trasy: przejazdy.** Kontrola jest piesza (szybki marsz ok. 7 km/h). Gdy między kolejnymi zdjęciami jest skok ≥ 150 m szybszy niż 8 km/h (np. przejazd samochodem w drugi rejon), linia trasy się przerywa; przejazd to cienka kropkowana linia z dymkiem (czas, km), a długość w legendzie to „km pieszo” bez przejazdów (`view_map.split_walk`).
 13. **Mapa trasy: czytelność.** Budynki z listy mniejsze i półprzezroczyste, pod trasą (osobna warstwa); punkty zdjęć na wierzchu, większe, z białą obwódką; trasa GPX ciemniejsza i grubsza.
-14. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
+14. **GPX a dopasowanie adresów** (`_write_report`, `gpx_track.clock_offset`):
+    - różnica zegarów zegarka i telefonu wykrywana sama (±3 min, co 5 s) z dobrych zdjęć (GPS świeży, niezamrożony); przyjmowana tylko przy wyraźnej poprawie zgodności (o 25% i ≥ 3 m), wpis w komunikatach;
+    - zdjęcie z GPS telefonu: gdy pozycja telefonu i zegarka różnią się o ponad 30 m (`GPX_CONFLICT_M`) — zdjęcie do sprawdzenia, adres z trasy GPX jako druga propozycja, opis „telefon i zegarek różnią się o … m”;
+    - pozycja w telefonie starsza niż 15 s (`GPX_STALE_S`) — adres z trasy GPX na pierwszym miejscu propozycji; gdy różni się od propozycji telefonu, grupa idzie do sprawdzenia;
+    - niezgodność źródeł tylko obniża pewność (reguła ostrożności); GPX nigdy nie zatwierdza adresu sam.
+15. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
 

@@ -7,7 +7,7 @@ lokalny komputera (z uwzględnieniem czasu letniego dla danej daty)."""
 import math
 import xml.etree.ElementTree as ET
 from bisect import bisect_left
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 MAX_GAP_S = 120          # punkty trasy dalej niż 2 min od zdjęcia nie są używane
@@ -136,6 +136,43 @@ class Track:
         if nearest and abs((moment - nearest[0]).total_seconds()) <= MAX_GAP_S / 4:
             return nearest[1], nearest[2]
         return None
+
+    def position_shifted(self, moment, offset_s=0):
+        """12.5: pozycja z trasy z poprawką zegara zegarka (offset_s — o ile zegarek spieszy się względem aparatu)."""
+        if moment is None:
+            return None
+        return self.position_at(moment + timedelta(seconds=offset_s) if offset_s else moment)
+
+    def clock_offset(self, samples, limit_s=180, step_s=5, min_samples=8):
+        """12.5: różnica zegarów zegarka i telefonu. samples: [(czas zdjęcia, lat, lon)] — zdjęcia z dobrym GPS.
+        Szuka przesunięcia (co step_s, do ±limit_s), przy którym pozycje z trasy najlepiej pokrywają się
+        z pozycjami telefonu. Zwraca (przesunięcie s, mediana odległości m, liczba zdjęć) albo None,
+        gdy danych jest za mało albo poprawa jest niewyraźna (wtedy zostaje 0)."""
+        def median_distance(offset):
+            distances = []
+            for moment, lat, lon in samples:
+                position = self.position_shifted(moment, offset)
+                if position is not None:
+                    distances.append(_distance(lat, lon, position[0], position[1]))
+            if len(distances) < min_samples:
+                return None, len(distances)
+            distances.sort()
+            return distances[len(distances) // 2], len(distances)
+
+        base, count = median_distance(0)
+        if base is None:
+            return None
+        best = (base, 0, count)
+        for offset in range(-limit_s, limit_s + 1, step_s):
+            if offset == 0:
+                continue
+            value, used = median_distance(offset)
+            if value is not None and used >= max(min_samples, count // 2) and value < best[0]:
+                best = (value, offset, used)
+        # Przesunięcie przyjmujemy tylko, gdy wyraźnie poprawia zgodność (o 25% i co najmniej 3 m).
+        if best[1] and best[0] <= base * 0.75 and base - best[0] >= 3:
+            return best[1], best[0], best[2]
+        return 0, base, count
 
     def thinned(self, step_m=5):
         """Punkty trasy co ok. 5 m — do rysowania i do szukania pominiętych budynków."""

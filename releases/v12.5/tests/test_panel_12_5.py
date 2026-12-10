@@ -101,6 +101,29 @@ class WalkTest(unittest.TestCase):
         self.assertIn("km pieszo", page)
 
 
+class ClockOffsetTest(unittest.TestCase):
+    def test_watch_offset_found(self):
+        from datetime import datetime, timedelta
+        from gpx_track import Track
+        start = datetime(2026, 12, 10, 11, 0, 0)
+        # marsz na północ ok. 1,5 m/s; zegarek spieszy się o 30 s względem telefonu
+        track = Track([(start + timedelta(seconds=i * 5 + 30), 54.38 + i * 5 * 1.5 / 111_000, 19.82) for i in range(400)])
+        samples = [(start + timedelta(seconds=60 * k), 54.38 + 60 * k * 1.5 / 111_000, 19.82) for k in range(1, 25)]
+        offset, median, count = track.clock_offset(samples)
+        self.assertEqual(offset, 30)
+        self.assertLess(median, 3)
+        self.assertGreaterEqual(count, 8)
+
+    def test_no_offset_when_clocks_agree(self):
+        from datetime import datetime, timedelta
+        from gpx_track import Track
+        start = datetime(2026, 12, 10, 11, 0, 0)
+        track = Track([(start + timedelta(seconds=i * 5), 54.38 + i * 5 * 1.5 / 111_000, 19.82) for i in range(400)])
+        samples = [(start + timedelta(seconds=60 * k), 54.38 + 60 * k * 1.5 / 111_000, 19.82) for k in range(1, 25)]
+        self.assertEqual(track.clock_offset(samples)[0], 0)
+        self.assertIsNone(track.clock_offset(samples[:3]))
+
+
 class MapAndStatsTest(unittest.TestCase):
     def test_layers(self):
         page = build_html([{"name": "a.jpg", "lat": 54.37, "lon": 19.81, "direction": 42}], compact=True)

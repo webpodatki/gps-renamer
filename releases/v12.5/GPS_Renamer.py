@@ -195,6 +195,9 @@ MODEL_ALIASES = {
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
 APP_VERSION = "12.5"
+# 12.5: porównanie GPS telefonu z trasą GPX z zegarka.
+GPX_CONFLICT_M = 30      # różnica telefon–zegarek, od której zdjęcie idzie do sprawdzenia
+GPX_STALE_S = 15         # pozycja w telefonie starsza niż tyle sekund — pierwszeństwo ma trasa z zegarka
 USER_AGENT = f"GPS_Renamer/{APP_VERSION} (+https://github.com/webpodatki/gps-renamer" + (f"; {EMAIL}" if EMAIL else "") + ")"
 NOMINATIM_DELAY = 1.1
 SERVICE_FAILURE_LIMIT = 3
@@ -3152,6 +3155,33 @@ class GPSRenamerApp:
                     if item.get("lat") is not None and item.get("number"):
                         known_points.setdefault(address_key((item["city"], item["street"], item["number"])), item)
         gpx_used = 0
+        gpx_offset = 0
+        gpx_conflicts = gpx_stale = 0
+        if track is not None:
+            # 12.5: różnica zegarów zegarka i telefonu — z dobrych zdjęć (GPS świeży, niezamrożony).
+            samples = [(dt, gps[0], gps[1]) for path, dt, gps, camera in photo_data
+                       if gps and dt and path not in frozen
+                       and (camera.get("gps_fix_age_s") is None or camera.get("gps_fix_age_s") <= GPX_STALE_S)]
+            try:
+                found = track.clock_offset(samples)
+            except (TypeError, ValueError):
+                found = None
+            if found is not None:
+                gpx_offset = found[0]
+                if gpx_offset:
+                    self.events.put(("log", f"Trasa GPX: zegar zegarka przesunięty o {gpx_offset:+d} s względem "
+                                            f"aparatu — wyrównano (zgodność z GPS telefonu: mediana {found[1]:.0f} m, "
+                                            f"{found[2]} zdjęć)."))
+
+        def gpx_hint(position, moment, distance_limit=40):
+            near = min(((haversine(position[0], position[1], item["lat"], item["lon"]), item)
+                        for item in known_points.values()), default=None, key=lambda pair: pair[0])
+            if near is None or near[0] > distance_limit:
+                return None
+            hint = dict(near[1])
+            hint.update(provider="GPX", gpx_czas=f"{moment:%H:%M}", distance_m=near[0])
+            return hint
+
         for path, dt, gps, camera in photo_data:
             result = dict(results.get(coord_key(*gps), {})) if gps else {"parts": ("", "", ""), "source": "Brak GPS", "confidence": "BRAK", "status": "BRAK_GPS", "candidates": []}
             result.setdefault("parts", ("", "", ""))
@@ -3207,22 +3237,49 @@ class GPSRenamerApp:
                     reason += " · podpowiedź " + "; ".join(described)
                 source.update(shadow_kind="review", shadow_parts=("", "", ""), street_confidence="BRAK",
                               review_reason=reason)
-            if track is not None and dt and (not gps or path in frozen):
-                position = track.position_at(dt)
-                if position is not None:
-                    near = min(((haversine(position[0], position[1], item["lat"], item["lon"]), item)
-                                for item in known_points.values()), default=None, key=lambda pair: pair[0])
-                    if near is not None and near[0] <= 40:
-                        hint = dict(near[1])
-                        hint.update(provider="GPX", gpx_czas=f"{dt:%H:%M}", distance_m=near[0])
+            gpx_position = track.position_shifted(dt, gpx_offset) if track is not None and dt else None
+            if gpx_position is not None and (not gps or path in frozen):
+                hint = gpx_hint(gpx_position, dt)
+                if hint is not None:
+                    key = address_key((hint["city"], hint["street"], hint["number"]))
+                    others = [c for c in source.get("candidates", [])
+                              if address_key((c.get("city"), c.get("street"), c.get("number"))) != key]
+                    result["candidates"] = source["candidates"] = [hint, *others]
+                    note = f"pozycja z trasy GPX ({dt:%H:%M}): {hint['street']} {hint['number']} · {hint['distance_m']:.0f} m".strip()
+                    source["review_reason"] = (source.get("review_reason") + " · " + note
+                                               if source.get("review_reason") else note)
+                    gpx_used += 1
+            elif gpx_position is not None and gps:
+                # 12.5: zdjęcie z GPS telefonu — porównanie z trasą z zegarka.
+                apart = haversine(gps[0], gps[1], gpx_position[0], gpx_position[1])
+                age = camera.get("gps_fix_age_s")
+                stale = age is not None and age > GPX_STALE_S
+                if stale or apart > GPX_CONFLICT_M:
+                    hint = gpx_hint(gpx_position, dt)
+                    if stale:
+                        note = (f"telefon zapisał pozycję sprzed {age:.0f} s — podpowiedź z trasy GPX ({dt:%H:%M})"
+                                + (f": {hint['street']} {hint['number']}".rstrip() if hint else ""))
+                        gpx_stale += 1
+                    else:
+                        note = (f"telefon i zegarek różnią się o {apart:.0f} m ({dt:%H:%M})"
+                                + (f" · z trasy GPX: {hint['street']} {hint['number']}".rstrip() if hint else ""))
+                        gpx_conflicts += 1
+                    if hint is not None:
                         key = address_key((hint["city"], hint["street"], hint["number"]))
                         others = [c for c in source.get("candidates", [])
                                   if address_key((c.get("city"), c.get("street"), c.get("number"))) != key]
-                        result["candidates"] = source["candidates"] = [hint, *others]
-                        note = f"pozycja z trasy GPX ({dt:%H:%M}): {hint['street']} {hint['number']} · {near[0]:.0f} m".strip()
-                        source["review_reason"] = (source.get("review_reason") + " · " + note
-                                                   if source.get("review_reason") else note)
-                        gpx_used += 1
+                        # Stara pozycja telefonu → zegarek pierwszy; rozbieżność → zegarek jako druga propozycja.
+                        ordered = [hint, *others] if stale else [*others[:1], hint, *others[1:]]
+                        result["candidates"] = source["candidates"] = ordered
+                    shadow = source.get("shadow_parts") or ("", "", "")
+                    agrees = hint is not None and address_key((hint["city"], hint["street"], hint["number"])) == \
+                        address_key(tuple(shadow))
+                    conflict = apart > GPX_CONFLICT_M or (stale and hint is not None and not agrees)
+                    if source.get("shadow_kind") in {"full", "street"} and conflict:
+                        # Reguła ostrożności: niezgodność źródeł tylko obniża pewność (do sprawdzenia).
+                        source.update(shadow_kind="review", shadow_parts=("", "", ""), street_confidence="BRAK")
+                    source["review_reason"] = (source.get("review_reason") + " · " + note
+                                               if source.get("review_reason") else note)
             # 12.0: kierunek zdjęcia może tylko obniżyć pewność (reguła ostrożności).
             direction_info = (apply_direction(source, camera, gps, min(NUMBER_LIMIT_M, search_radius), address_key)
                               if gps else {"direction": None, "in_view": "", "agreement": "BRAK DANYCH"})
@@ -3388,6 +3445,10 @@ class GPSRenamerApp:
                 log_error(f"Kontrola kompletności: {exc}")
         if track is not None and gpx_used:
             self.events.put(("log", f"Trasa GPX: podpowiedź pozycji dla {gpx_used} zdjęć bez GPS lub z zamrożonym GPS."))
+        if track is not None and (gpx_conflicts or gpx_stale):
+            self.events.put(("log", f"Trasa GPX: {gpx_stale} zdjęć ze starą pozycją telefonu (podpowiedź z zegarka), "
+                                    f"{gpx_conflicts} zdjęć, gdzie telefon i zegarek różnią się o ponad "
+                                    f"{GPX_CONFLICT_M} m — do sprawdzenia."))
         try:
             self._update_camera_stats(rows, frozen)
         except Exception as exc:
