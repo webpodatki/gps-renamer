@@ -106,6 +106,37 @@ def _plain_id(value):
     return value
 
 
+def documentation_rows(project, session=None, notes=None):
+    """12.5: wiersze zakładki „Dokumentacja zdjęciowa” (te same dla Excela i dla zakładki „Tabela” w programie).
+    Zwraca (lista (stan, wiersz według HEADERS), liczniki stanów)."""
+    values = _table_values(Path(project.objects.source))
+    states = project.states(session)
+    counts = {DONE: 0, PENDING: 0, MISSING: 0}
+    lines = []
+    for entry in project.objects.entries:
+        fid, region = values.get(entry.get("row"), (None, None))
+        shown_id = _plain_id(fid) if fid not in (None, "") else entry["id"]
+        info = states.get(entry["id"], {"state": MISSING, "photos": 0, "dates": [], "notes": []})
+        counts[info["state"]] += 1
+        lines.append((info["state"], [shown_id, region or "", entry["city"], entry["street"], entry["number"],
+                                      STATE_LABELS[info["state"]], ", ".join(info["dates"]), info["photos"],
+                                      "; ".join(info.get("notes", [])),
+                                      (notes or {}).get(str(shown_id).strip(), "")]))
+    return lines, counts
+
+
+def documentation_target(project):
+    """12.5: plik, do którego trafia zakładka (sama lista .xlsx albo „…_dokumentacja.xlsx” obok CSV)."""
+    source = Path(project.objects.source)
+    return source if source.suffix.lower() == ".xlsx" else source.with_name(source.stem + "_dokumentacja.xlsx")
+
+
+def documentation_busy(project):
+    """12.5: czy plik zakładki jest teraz otwarty w Excelu (szybkie sprawdzenie, bez zapisu)."""
+    target = documentation_target(project)
+    return target.exists() and _file_is_open(target)
+
+
 def write_documentation(project, session=None, now=None):
     """Zapisuje zakładkę „Dokumentacja zdjęciowa”. Zwraca (ścieżka pliku, ścieżka kopii, liczniki)."""
     from openpyxl import Workbook, load_workbook
@@ -123,10 +154,8 @@ def write_documentation(project, session=None, now=None):
     excel = source.suffix.lower() == ".xlsx"
     target = source if excel else source.with_name(source.stem + "_dokumentacja.xlsx")
     if target.exists() and _file_is_open(target):
-        raise ExcelBusy(f"Plik „{target.name}” jest otwarty w Excelu. Zamknij go i kliknij „Zapisz w Excelu” jeszcze raz.")
+        raise ExcelBusy(f"Plik „{target.name}” jest otwarty w Excelu. Zamknij go — program zapisze zmiany sam.")
 
-    values = _table_values(source)
-    states = project.states(session)
     backup = _backup(target, project.folder / "Kopie_Excela", now) if target.exists() else None
 
     book = load_workbook(target) if target.exists() else Workbook()
@@ -154,20 +183,13 @@ def write_documentation(project, session=None, now=None):
         cell = sheet.cell(HEADER_ROW, column, title)
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="DDEBF7")
-    counts = {DONE: 0, PENDING: 0, MISSING: 0}
-    for row_number, entry in enumerate(objects.entries, HEADER_ROW + 1):
-        fid, region = values.get(entry.get("row"), (None, None))
-        shown_id = _plain_id(fid) if fid not in (None, "") else entry["id"]
-        info = states.get(entry["id"], {"state": MISSING, "photos": 0, "dates": [], "notes": []})
-        counts[info["state"]] += 1
-        line = [shown_id, region or "", entry["city"], entry["street"], entry["number"],
-                STATE_LABELS[info["state"]], ", ".join(info["dates"]), info["photos"],
-                "; ".join(info.get("notes", [])), notes.get(str(shown_id).strip(), "")]
+    lines, counts = documentation_rows(project, session, notes)
+    for row_number, (state, line) in enumerate(lines, HEADER_ROW + 1):
         for column, value in enumerate(line, 1):
             sheet.cell(row_number, column, value)
         state_cell = sheet.cell(row_number, 6)
-        state_cell.fill = PatternFill("solid", fgColor=FILLS[info["state"]])
-        state_cell.font = Font(color=FONTS[info["state"]], bold=True)
+        state_cell.fill = PatternFill("solid", fgColor=FILLS[state])
+        state_cell.font = Font(color=FONTS[state], bold=True)
     last = HEADER_ROW + len(objects.entries)
     sheet.auto_filter.ref = f"A{HEADER_ROW}:{get_column_letter(len(HEADERS))}{max(last, HEADER_ROW)}"
     sheet.freeze_panes = f"A{HEADER_ROW + 1}"

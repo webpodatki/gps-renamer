@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 12.4 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 12.5 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -194,7 +194,7 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-APP_VERSION = "12.4"
+APP_VERSION = "12.5"
 USER_AGENT = f"GPS_Renamer/{APP_VERSION} (+https://github.com/webpodatki/gps-renamer" + (f"; {EMAIL}" if EMAIL else "") + ")"
 NOMINATIM_DELAY = 1.1
 SERVICE_FAILURE_LIMIT = 3
@@ -1435,6 +1435,26 @@ class WorkbenchBackend:
     def excel_pending(self):
         return bool(getattr(self.app, "_excel_pending", False)) and getattr(self.app, "project", None) is not None
 
+    def excel_busy(self):
+        """12.5: plik listy nadal otwarty w Excelu → nie ponawiamy zapisu (bez zbędnych wpisów w komunikatach)."""
+        project = getattr(self.app, "project", None)
+        if project is None:
+            return False
+        from excel_status import documentation_busy
+        try:
+            return documentation_busy(project)
+        except OSError:
+            return True
+
+    def documentation_rows(self):
+        """12.5: wiersze zakładki „Dokumentacja zdjęciowa” do podglądu w oknie (zakładka „Tabela”)."""
+        project = getattr(self.app, "project", None)
+        if project is None:
+            return None
+        from excel_status import HEADERS, documentation_rows
+        lines, counts = documentation_rows(project, getattr(project, "session", None))
+        return HEADERS[:-1], [(state, line[:-1]) for state, line in lines], counts
+
     def _mark_project_renamed(self, rows):
         """12.3: po zmianie nazw budynki z listy przechodzą z ◐ (czeka na zapis) na ✔ (udokumentowany)."""
         project = getattr(self.app, "project", None)
@@ -2179,8 +2199,7 @@ class GPSRenamerApp:
             target, backup, counts = write_documentation(self.project, getattr(self.project, "session", None))
         except ExcelBusy:
             self._excel_pending = True
-            self.events.put(("log", "Excel: plik listy jest otwarty — zamknij go; zapis przy następnej zmianie nazw "
-                                    "albo przyciskiem „Zapisz Excel”."))
+            self.events.put(("log", "Excel: plik listy jest otwarty — zamknij go; program zapisze zmiany sam."))
             return "Excel: zamknij plik"
         except Exception as exc:
             self._excel_pending = True

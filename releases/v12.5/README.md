@@ -1,8 +1,18 @@
-# GPS Renamer 12.4
+# GPS Renamer 12.5
 
 GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
 
 **[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+
+## Najważniejsze w wersji 12.5
+
+- **Mapa w oknie programu** — mapa kierunków (kliny i stopnie, numery PRG, budynki) w prawym panelu okna „Sprawdź i zmień nazwy”, zamiast w przeglądarce. Podkład: mapa ulic Esri (domyślnie), OpenStreetMap, zdjęcie lotnicze, ortofotomapa i mapa topograficzna z Geoportalu; nakładki: numery PRG, budynki i działki EGiB. Przełącznik „Grupa / Trasa”.
+- **Prawy panel z zakładkami** Podgląd | Mapa | Informacje | Tabela — zwija się jednym kliknięciem i sam, gdy okno jest węższe niż ok. 1280 punktów.
+- **Informacje o pliku** — EXIF, IPTC i XMP w zwijanych sekcjach (Plik, Aparat, Parametry zdjęcia, Lokalizacja, Autor i opis), „Kopiuj wszystko”.
+- **Tabela** — podgląd zakładki „Dokumentacja zdjęciowa” na żywo, bez otwierania Excela.
+- **Jeden przycisk „✔ Zatwierdź i zmień nazwy”** — zatwierdza wybrane adresy, zmienia nazwy i zapisuje Excela. Gdy Excel blokuje plik, pojawia się ostrzeżenie, a zapis ponawia się sam po zamknięciu pliku.
+- **Symbole stanu przy grupach**: ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione. Pod datą zdjęcia — aplikacja aparatu (jeśli telefon ją zapisał).
+- Czytelne nagłówki w oknie „Statystyki aparatów”.
 
 ## Najważniejsze w wersji 12.4
 

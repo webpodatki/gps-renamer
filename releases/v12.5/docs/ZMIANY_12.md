@@ -141,3 +141,20 @@ Pierwszy ekran i dolna belka (uwagi Rafała z 2026-12-09, 15:14–15:25):
 10. **Statystyki pod blokami**, w wierszu „Przykładowa nazwa”: „Lista: ✔ 12 · ◐ 3 · ✖ 25 z 40” kończy się pod prawą krawędzią „Otwórz w Excelu”, „Trasy: 2 pliki · 14,2 km · 08:05–13:40” zaczyna się pod początkiem bloku trasy; wyrównanie liczone przy każdej zmianie rozmiaru okna. Puste statystyki nie zajmują miejsca.
 11. **„Otwórz Excel”** w dolnej belce okna sprawdzania, między „Zapisz Excel” a „Mapa trasy” — zapisuje zakładkę „Dokumentacja zdjęciowa” i otwiera plik listy (gdy plik jest już otwarty w Excelu — tylko go pokazuje). Ikonka: arkusz ze strzałką. Trzy przyciski mają tę samą szerokość (według najdłuższego napisu).
 12. Testy: `tests/test_gpx_stats_12_4.py` (długość i statystyka kilku tras, odmiana „plik / pliki / plików”).
+
+## Wersja 12.5
+
+Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
+
+1. **Prawy panel z zakładkami** Podgląd | Mapa | Informacje | Tabela (`Workbench.build_side_panel`). Zwijanie strzałką ⇥ do paska z symbolami; samoczynne zwijanie, gdy okno ma mniej niż ok. 1240 px szerokości (`AUTO_COLLAPSE_WIDTH`). Odświeżana jest tylko widoczna zakładka i tylko po zmianie zdjęcia/grupy. Wybrana zakładka zapamiętywana w ustawieniach.
+2. **Mapa w oknie** (`QWebEngineView`, pakiet `PySide6-WebEngine`): `open_direction_map(external=False)` i `open_route_map(external=False)`; mapa grupy podawana przez `map_bridge` z 127.0.0.1, więc kliknięcie na mapie wpisuje adres jak dotąd. Bez Qt WebEngine — mapa w przeglądarce, jak w 12.4. `build_html(..., compact=True)`: zwinięta legenda, krótszy podpis źródeł.
+3. **Podkłady i nakładki** (`view_map.py`): dodane OpenStreetMap, mapa topograficzna Geoportalu (WMS TOPO), działki z numerami (KIEG `dzialki,numery_dzialek`); nakładki Geoportalu włączane tylko, gdy wszystkie zdjęcia są w Polsce. Domyślnie nadal mapa ulic Esri.
+4. **Informacje o pliku** (`photo_info.py`, Pillow): EXIF (w tym GPS i IFD Exif), IPTC (`IptcImagePlugin`), XMP (dc:creator, dc:rights, dc:subject, xmp:CreatorTool…); „Kopiuj wszystko”.
+5. **Tabela**: `excel_status.documentation_rows()` — wspólne wiersze dla Excela i podglądu; `WorkbenchBackend.documentation_rows()`.
+6. **Jeden przycisk** „✔ Zatwierdź i zmień nazwy” (`Workbench.commit_all`): zatwierdza szkice (✎) we wszystkich grupach, zmienia nazwy wszystkich zatwierdzonych i zapisuje Excela; jedna lista do potwierdzenia. Usunięte: „Zatwierdź zapisane wybory”, „Zapisz Excel”. „Otwórz Excel” zostaje.
+7. **Excel otwarty**: żółte ostrzeżenie na dole okna; `retry_excel` co 4 s sprawdza (`excel_status.documentation_busy`) i zapisuje, gdy plik zostanie zamknięty.
+8. **Symbole stanu grup** (`state_icon`): ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione, legenda pod listą.
+9. **Aplikacja aparatu** (EXIF „Software” albo XMP „CreatorTool”) pod datą zdjęcia na liście.
+10. **Statystyki aparatów**: krótkie nagłówki w dwóch wierszach (`camera_stats.SHORT_TITLES`), pełna nazwa w podpowiedzi, wartości wyśrodkowane, bez numerów wierszy; CSV bez zmian.
+11. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
+

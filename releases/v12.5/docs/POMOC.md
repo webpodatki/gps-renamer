@@ -6,7 +6,7 @@ Pełny przegląd funkcji: [FUNKCJE.md](FUNKCJE.md).
 
 1. Kliknij **Wybierz zdjęcia…** i zaznacz pliki JPG/JPEG z jednego folderu. Mogą pochodzić z różnych części Polski.
 2. Kliknij **Uruchom analizę** lub **Szukaj ponownie**. Program odczyta EXIF i wyszuka adresy w pobliżu współrzędnych GPS. Promień wyszukiwania określa, jak daleko od punktu szukać adresów. Wynik przybliżony lub brak GPS wymaga sprawdzenia i ewentualnego wpisania adresu ręcznie.
-3. Otwórz **Dalej: sprawdź i zmień nazwy**. Aby szybko przejść przez serię zdjęć, kliknij **Wybierz najbliższe adresy**, przejrzyj propozycje, kliknij **Zatwierdź zapisane wybory**, a potem **Zmień nazwy plików**.
+3. Otwórz **Dalej: sprawdź i zmień nazwy**. Aby szybko przejść przez serię zdjęć, kliknij **Wybierz najbliższe adresy**, przejrzyj propozycje i kliknij **✔ Zatwierdź i zmień nazwy**.
 
 ## Przyciski w oknie sprawdzania zdjęć
 
@@ -28,16 +28,15 @@ Od wersji 12.4 przyciski są ułożone według tego, czego dotyczą.
 
 Oba przyciski są tak szerokie jak lista grup; pionowa kreska stoi pod granicą listy i przesuwa się razem z nią.
 
-7. **Zatwierdź zapisane wybory** (zaraz za kreską) pokazuje podsumowanie adresów wybranych, ale jeszcze niezatwierdzonych, we wszystkich grupach. Po potwierdzeniu dodaje zdjęcia do kolejki zmiany nazw.
-
 **Pliki na dysku (w ramce z prawej):**
 
-8. **Zmień nazwy plików** (dawniej „Wykonaj”) zmienia nazwy plików z kolejki po potwierdzeniu. Jeśli są jeszcze zapisane wybory do zatwierdzenia, najpierw je zatwierdź.
+7. **✔ Zatwierdź i zmień nazwy** (od 12.5; dawniej dwa przyciski: „Zatwierdź zapisane wybory” i „Zmień nazwy plików”) zatwierdza adresy wybrane (✎) we wszystkich grupach, zmienia nazwy wszystkich zatwierdzonych zdjęć i zapisuje zakładkę w Excelu listy — po jednym potwierdzeniu.
+8. Pod przyciskiem widać liczbę zdjęć i „zapis do Excela”, gdy lista budynków jest wczytana.
 9. **Cofnij ostatnie** (dawniej „Cofnij zmianę”) cofa ostatnią decyzję adresową w bieżącym oknie albo przywraca poprzednie nazwy z ostatniej transakcji po potwierdzeniu. Do przywrócenia nazw zachowaj dziennik zmian w folderze zdjęć.
 
-W samym rogu, za kreską: **Zapisz Excel**, **Otwórz Excel** (zapisuje i od razu otwiera plik listy) i **Mapa trasy** (cała sesja).
+W samym rogu, za kreską: **Otwórz Excel** (zapisuje i od razu otwiera plik listy) i **Mapa trasy** (cała sesja). Od wersji 12.5 nie ma osobnego „Zapisz Excel” — zapis dzieje się sam.
 
-**Nazwy na liście (od wersji 12.4):** zatwierdzone zdjęcia („Gotowe do zmiany nazwy”) pokazują od razu nową nazwę, a pod nią drobnym drukiem obecną („obecnie: IMG…”). Po **Zmień nazwy plików** zdjęcia nie znikają — przechodzą do sekcji **Zmienione nazwy** (z nową nazwą i „było: IMG…”). Tam adresu już się nie zmienia; aby przywrócić nazwy, użyj **Cofnij ostatnie**.
+**Nazwy na liście (od wersji 12.4):** zatwierdzone zdjęcia („Gotowe do zmiany nazwy”) pokazują od razu nową nazwę, a pod nią drobnym drukiem obecną („obecnie: IMG…”). Po zmianie nazw zdjęcia nie znikają — przechodzą do sekcji **Zmienione nazwy** (z nową nazwą i „było: IMG…”). Tam adresu już się nie zmienia; aby przywrócić nazwy, użyj **Cofnij ostatnie**.
 
 ### Notatka (od wersji 12.4)
 
@@ -73,6 +72,22 @@ Próg 8 m dotyczy różnicy odległości, a promień wyszukiwania określa, jak 
 - **Wybierz na mapie / zobacz kierunki** (mapa wyboru adresu) pokazuje zdjęcia podświetlone na niebiesko (co najmniej 2), w przeciwnym razie zaznaczone ✔.
 - **📂 Pokaż w folderze** (w nagłówku grupy) otwiera Eksplorator z podświetlonymi zdjęciami. Prawy przycisk myszy na zdjęciu pokazuje w folderze to jedno zdjęcie.
 - Kliknięcie miniatury otwiera podgląd w oknie wielkości zdjęcia; **Powiększ / dopasuj** i kółko myszy powiększają, strzałki lewo/prawo przechodzą między zdjęciami.
+
+## Prawy panel: Podgląd, Mapa, Informacje, Tabela (od wersji 12.5)
+
+1. Po prawej stronie okna „Sprawdź i zmień nazwy” są cztery zakładki: **Podgląd** (duże zdjęcie, kliknięcie powiększa), **Mapa**, **Informacje** i **Tabela**.
+2. Strzałka **⇥** w rogu zwija panel do wąskiego paska z symbolami (▣ ⌖ ⓘ ▦). Kliknięcie symbolu albo **⇤** rozwija panel. Gdy okno jest węższe niż ok. 1280 punktów, panel zwija się sam.
+3. **Mapa** pokazuje zdjęcia bieżącej grupy: kropka to miejsce zdjęcia, klin to kierunek (z kątem). Kliknij mapę i wybierz „Użyj adresu w tym miejscu”, a adres trafi do pól Miejscowość / Ulica / Numer. Przycisk **Trasa** pokazuje całą trasę i budynki z listy. Podkład zmienisz ikoną warstw w prawym górnym rogu mapy (domyślnie mapa ulic Esri; są też OpenStreetMap, ortofotomapa, mapa topograficzna i działki). Za granicą warstwy Geoportalu są wyłączone. **Przeglądarka ↗**, **OSM** i **Geoportal** otwierają mapę w przeglądarce.
+4. **Informacje**: dane zapisane w zdjęciu (EXIF, IPTC, XMP) w zwijanych sekcjach. **Kopiuj wszystko** kopiuje je do schowka.
+5. **Tabela**: zakładka „Dokumentacja zdjęciowa” tak, jak będzie w Excelu (stan, daty, liczba zdjęć, notatki), bez otwierania pliku.
+
+## Zatwierdzanie i zmiana nazw jednym przyciskiem (od wersji 12.5)
+
+1. Kliknij propozycję adresu albo wpisz adres. Grupa dostaje symbol **✎** (wybrany).
+2. Kliknij **✔ Zatwierdź i zmień nazwy** na dole. Program pokaże jedną listę do potwierdzenia, zatwierdzi wybrane adresy we wszystkich grupach, zmieni nazwy i zapisze zakładkę w Excelu.
+3. **↶ Cofnij ostatnie** cofa zmianę nazw (a następne kliknięcie — zatwierdzenie adresów).
+4. Jeśli plik listy jest otwarty w Excelu, na dole pojawi się żółte ostrzeżenie. Zamknij Excela — program zapisze zmiany sam.
+5. Symbole przy grupach: ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione.
 
 ## Pobieranie i przechowywanie PRG
 
@@ -116,8 +131,8 @@ Cofnięcie zmiany nazw przywraca stan ◐. Zdjęcia zatwierdzone w wersjach 12.0
 
 **Zakładka „Dokumentacja zdjęciowa” w Excelu:**
 
-1. Zakładka zapisuje się **sama** po każdym kliknięciu **Zmień nazwy plików** i po **Cofnij ostatnie** w oknie sprawdzania. Na dole okna widać krótki wynik, np. „Excel ✔ 45 · ◐ 3 · ✖ 650”.
-2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik i kliknij **Zapisz Excel** (prawy róg dolnej belki, obok „Mapa trasy”; podświetlony na żółto, gdy zapis czeka) albo poczekaj na następną zmianę nazw.
+1. Zakładka zapisuje się **sama** po każdym kliknięciu **✔ Zatwierdź i zmień nazwy** i po **Cofnij ostatnie** w oknie sprawdzania. Na dole okna widać krótki wynik, np. „Excel ✔ 45 · ◐ 3 · ✖ 650”.
+2. Jeśli plik listy jest otwarty w Excelu, program pokaże „Excel: zamknij plik”. Zamknij plik — od wersji 12.5 program sam ponawia zapis po zamknięciu pliku (żółte ostrzeżenie na dole okna znika).
 3. **Otwórz w Excelu** (pierwszy ekran, blok „Lista budynków”) albo **Otwórz Excel** (okno sprawdzania, dolna belka — najpierw zapisuje) otwiera plik w Excelu od razu na tej zakładce. Pod blokiem listy widać stan: „Lista: ✔ 12 · ◐ 3 · ✖ 25 z 40”.
 4. Program zapisuje w pliku listy zakładkę **„Dokumentacja zdjęciowa”**: ID (`fid`), województwo, miasto, ulica, numer, stan, data zdjęć, liczba zdjęć i uwagi. Na górze jest linijka „Stan na: data, godzina”, a filtry są włączone.
 5. W kolumnie **Uwagi** możesz pisać własne notatki — przy kolejnym zapisie program ich nie nadpisze.
@@ -136,7 +151,7 @@ Pierwsza zakładka (ta, z której korzysta QGIS) zostaje bez zmian w danych. Prz
 ## Ręczne wpisywanie adresu (od wersji 12.3)
 
 - **Podpowiedzi:** w polu **Ulica** zacznij pisać (np. „Buk”) — na górze są ulice z listy obiektów (✔ lista), niżej ulice z PRG w okolicy zdjęcia. W polu **Numer** podpowiedzi pokazują odległość od zdjęcia i ID budynku z listy, np. „2 · 85 m · ✔ 1234”. Działa bez internetu.
-- **Klik na mapie:** kliknij **Wybierz na mapie / zobacz kierunki**, kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer tej grupy zdjęć, dla której otwarto mapę. Pola podświetlą się na żółto, a nad nimi pojawi się zielony pasek **„📍 Wybrano z mapy: …”** z przyciskiem **Zatwierdź adres z mapy** — kliknij go, aby zatwierdzić. Mapa w przeglądarce też pokazuje, co program wpisał (np. „✔ Wpisano w programie: Olsztyn, Jerzego Bukowskiego 2”). Okno „Sprawdź i zmień nazwy” musi być otwarte; mapę podaje sam program (adres 127.0.0.1), połączenie działa tylko na tym komputerze.
+- **Klik na mapie:** otwórz zakładkę **Mapa** w prawym panelu (od 12.5; bez Qt WebEngine — **Wybierz na mapie / zobacz kierunki** w przeglądarce), kliknij budynek albo dowolne miejsce na mapie i wybierz **Użyj adresu w tym miejscu** (albo **Wybierz ten budynek** przy kulce z listy). Program wpisze najbliższy adres — najpierw budynek z listy do 25 m, potem najbliższy punkt PRG — w pola Miejscowość / Ulica / Numer tej grupy zdjęć, dla której otwarto mapę. Pola podświetlą się na żółto, a nad nimi pojawi się zielony pasek **„📍 Wybrano z mapy: …”** z przyciskiem **Zatwierdź adres z mapy** — kliknij go, aby zatwierdzić. Mapa w przeglądarce też pokazuje, co program wpisał (np. „✔ Wpisano w programie: Olsztyn, Jerzego Bukowskiego 2”). Okno „Sprawdź i zmień nazwy” musi być otwarte; mapę podaje sam program (adres 127.0.0.1), połączenie działa tylko na tym komputerze.
 - Na mapie wyboru adresu są też budynki z listy w promieniu 300 m, w kolorach stanu (✔ / ◐ / ✖).
 
 ## Sortowanie według czasu i kilka aparatów (od wersji 12.3)

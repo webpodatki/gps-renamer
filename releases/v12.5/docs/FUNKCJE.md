@@ -115,3 +115,14 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 - Licencja: GNU GPL v3 lub późniejsza (wersje do 11.0 — MIT). Dane: PRG © GUGiK, © OpenStreetMap contributors (ODbL), granice krajów Natural Earth (domena publiczna).
 
 Copyright © 2026 Rafał Kotyła
+
+## Wersja 12.5
+
+- **Prawy panel** w oknie „Sprawdź i zmień nazwy”: Podgląd | Mapa | Informacje | Tabela; zwijany (⇥ / pasek z symbolami), sam zwija się poniżej ok. 1280 punktów szerokości okna.
+- **Mapa w oknie** (Qt WebEngine): ta sama mapa kierunków co w przeglądarce, podawana przez program z 127.0.0.1 (działa wybór adresu kliknięciem). Podkłady: mapa ulic Esri (domyślnie), OpenStreetMap, zdjęcie lotnicze Esri, ortofotomapa i mapa topograficzna Geoportalu; nakładki: numery PRG, budynki EGiB, działki z numerami. Za granicą bez nakładek Geoportalu. Przełącznik Grupa / Trasa; Przeglądarka ↗, OSM, Geoportal.
+- **Informacje o pliku** (`photo_info.py`): Plik, Aparat (z aplikacją), Parametry zdjęcia, Lokalizacja (współrzędne, wysokość, kierunek, dokładność), Autor i opis (EXIF, IPTC, XMP), Pozostałe EXIF; „Kopiuj wszystko”.
+- **Tabela**: podgląd zakładki „Dokumentacja zdjęciowa” (`excel_status.documentation_rows` — te same wiersze co w Excelu).
+- **„✔ Zatwierdź i zmień nazwy”** zastępuje „Zatwierdź zapisane wybory”, „Zmień nazwy plików” i „Zapisz Excel”; ostrzeżenie i samoczynne ponawianie zapisu, gdy Excel blokuje plik.
+- **Symbole stanu grup** ○ ✎ ✔ ● (rysowane w programie) z legendą pod listą; aplikacja aparatu (EXIF „Software”) pod datą zdjęcia.
+- **Statystyki aparatów**: krótkie dwuwierszowe nagłówki, pełna nazwa w podpowiedzi.
+

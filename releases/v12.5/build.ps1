@@ -26,7 +26,7 @@ if ($LASTEXITCODE) { throw 'Use 64-bit Python.' }
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $output '.build')).FullName
 # 12.1: nazwa programu bez numeru wersji (jeden folder instalacji); numer wersji tylko w nazwie instalatora.
-$version = '12.4'
+$version = '12.5'
 $name = 'GPS_Renamer'
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
     --specpath $scratch --workpath $scratch --distpath $output @iconArgs `

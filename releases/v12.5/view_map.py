@@ -43,7 +43,8 @@ def cone(lat, lon, direction, half_angle=CONE_HALF_ANGLE, length=CONE_LENGTH_M):
     return [[round(a, 7), round(b, 7)] for a, b in points]
 
 
-def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć", bridge_url="", buildings=None):
+def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć", bridge_url="", buildings=None,
+               compact=False):
     """photos: lista słowników {name, time, lat, lon, direction (lub None), candidates: [...]}
     12.3: bridge_url — adres programu dla „Użyj adresu w tym miejscu”; buildings — budynki z listy obiektów
     [{lat, lon, label, id, state}] w kolorach stanu."""
@@ -65,7 +66,7 @@ def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć",
             })
         features.append(item)
     data = json.dumps(features, ensure_ascii=False)
-    extra = json.dumps({"bridge": bridge_url, "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
+    extra = json.dumps({"bridge": bridge_url, "compact": bool(compact), "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
                        ensure_ascii=False)
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8">
@@ -86,21 +87,34 @@ html,body,#map{{height:100%;margin:0;font:13px "Segoe UI",sans-serif}}
 const photos = {data};
 const map = L.map('map');
 // Podkłady bez klucza API. Serwery OSM blokują mapy otwierane z pliku (file://), a CARTO wymaga klucza.
+// 12.5: mapa w oknie programu jest podawana z http://127.0.0.1 — wtedy działa też podkład OpenStreetMap.
 const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{{z}}/{{y}}/{{x}}',
   {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Mapa &copy; Esri'}}).addTo(map);
+const osm = L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',
+  {{maxZoom: 21, maxNativeZoom: 19, attribution: '&copy; autorzy OpenStreetMap'}});
 const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}',
   {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Zdjęcia &copy; Esri'}});
 const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution',
   {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
+const topo = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/img/guest/TOPO/MapServer/WMSServer',
+  {{layers: 'Raster', format: 'image/png', version: '1.1.1', maxZoom: 21, attribution: 'Mapa topograficzna &copy; GUGiK'}});
 const addresses = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/ext/KrajowaIntegracjaNumeracjiAdresowej',
   {{layers: 'prg-adresy,prg-ulice', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
-    attribution: 'Punkty adresowe PRG &copy; GUGiK'}}).addTo(map);
+    attribution: 'Punkty adresowe PRG &copy; GUGiK'}});
 const buildings = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow',
   {{layers: 'budynki', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
-    attribution: 'Budynki EGiB &copy; GUGiK'}}).addTo(map);
+    attribution: 'Budynki EGiB &copy; GUGiK'}});
+const parcels = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow',
+  {{layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
+    attribution: 'Działki EGiB &copy; GUGiK'}});
+// 12.5: warstwy Geoportalu tylko w Polsce — za granicą zostaje sama mapa ulic (bez pustych, szarych nakładek).
+const inPoland = photos.every(p => p.lat > 48.9 && p.lat < 55.0 && p.lon > 14.0 && p.lon < 24.2);
+if (inPoland) {{ addresses.addTo(map); buildings.addTo(map); }}
 L.control.layers(
-  {{'Mapa ulic (Esri)': streets, 'Zdjęcie lotnicze (Esri)': aerial, 'Ortofotomapa (Geoportal)': orto}},
-  {{'Punkty adresowe PRG (numery)': addresses, 'Budynki (EGiB)': buildings}}).addTo(map);
+  {{'Mapa ulic (Esri)': streets, 'OpenStreetMap': osm, 'Zdjęcie lotnicze (Esri)': aerial,
+    'Ortofotomapa (Geoportal)': orto, 'Mapa topograficzna (Geoportal)': topo}},
+  {{'Punkty adresowe PRG (numery)': addresses, 'Budynki (EGiB)': buildings, 'Działki z numerami (EGiB)': parcels}},
+  {{collapsed: true}}).addTo(map);
 const bounds = [];
 const seen = new Set();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
@@ -156,6 +170,8 @@ photos.forEach((p, i) => {{
 }});
 // 12.3: budynki z listy obiektów w kolorach stanu i wybór adresu kliknięciem (wysyłany tylko do programu na tym komputerze).
 const extra = {extra};
+// 12.5: w oknie programu krótszy podpis źródeł (bez „Leaflet”).
+if (extra.compact) map.attributionControl.setPrefix(false);
 const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#1a7f37', '#e5534b', '◐ czeka na zapis'],
                      missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
 function sendPick(lat, lon, id) {{
@@ -222,7 +238,15 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
     if (layer.wedge) {{ layer.wedge.setStyle({{fillOpacity: 0.45}}); setTimeout(() => layer.wedge.setStyle({{fillOpacity: 0.18}}), 1500); }}
   }}));
   return d; }};
-legend.addTo(map);
+// 12.5: w oknie programu legenda jest zwinięta do jednej linijki (rozwija się po kliknięciu).
+if (!extra.compact) legend.addTo(map);
+else {{
+  const mini = L.control({{position:'bottomleft'}});
+  mini.onAdd = () => {{ const d = L.DomUtil.create('div','legend'); d.style.cursor = 'pointer';
+    d.innerHTML = '<b>Legenda ▸</b>'; L.DomEvent.disableClickPropagation(d);
+    d.addEventListener('click', () => {{ map.removeControl(mini); legend.addTo(map); }}); return d; }};
+  mini.addTo(map);
+}}
 </script></body></html>"""
 
 
@@ -247,14 +271,15 @@ def photos_from_report_rows(rows):
     return out
 
 
-def write_map(rows, folder, colors=None, bridge_url="", buildings=None):
+def write_map(rows, folder, colors=None, bridge_url="", buildings=None, compact=False):
     """colors: {nazwa pliku: kolor} — 12.3: kolor zdjęcia zgodny z paskiem na liście w programie;
     bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów."""
     photos = photos_from_report_rows(rows)
     for photo in photos:
         photo["color"] = (colors or {}).get(photo["name"])
     path = Path(folder) / "GPS_Renamer_mapa_kierunkow.html"
-    path.write_text(build_html(photos, bridge_url=bridge_url, buildings=buildings), encoding="utf-8")
+    path.write_text(build_html(photos, bridge_url=bridge_url, buildings=buildings, compact=compact),
+                    encoding="utf-8")
     return path
 
 

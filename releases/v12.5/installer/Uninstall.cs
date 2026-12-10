@@ -17,7 +17,7 @@ internal static class Removal
     private const string ExeName = "GPS_Renamer_" + Version;
 #else
     // 12.1: jedna instalacja „GPS Renamer” bez numeru wersji w nazwie folderu, wpisu i pliku EXE.
-    private const string Version = "12.4";
+    private const string Version = "12.5";
     private const string KeyName = "GPSRenamer";
     private const string Name = "GPS Renamer";
     private const string ExeName = "GPS_Renamer";

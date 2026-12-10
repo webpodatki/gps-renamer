@@ -16,11 +16,20 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QToolButton,
     QCompleter, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
+    QGridLayout, QHeaderView, QTabWidget, QTableWidget, QTableWidgetItem,
 )
 from shiboken6 import isValid
 
+# 12.5: mapa w oknie programu (Qt WebEngine). Bez tego modułu mapa otwiera się w przeglądarce, jak dotąd.
+try:
+    from PySide6.QtWebEngineCore import QWebEngineSettings
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+except ImportError:  # pragma: no cover — zależy od instalacji
+    QWebEngineView = None
+
 from address_engine import address_key
 from view_map import ROUTE_COLORS, photo_color, write_map, write_route_map
+from photo_info import as_text as info_as_text, read_info, software as photo_software
 from explorer_select import show_in_folder
 from qt_address_review import Review
 from qt_interface import button, section, set_button
@@ -88,6 +97,44 @@ def read_thumbnail(path, outcome):
     except Exception:
         outcome.put(None)
 
+
+
+STATE_COLORS = {"none": "#8c959f", "draft": "#bf8700", "ready": "#1a7f37", "done": "#1f6feb", "skip": "#c9cdd1"}
+_STATE_ICONS = {}
+
+
+def state_icon(kind):
+    """12.5: cienki symbol stanu grupy: ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione."""
+    if kind in _STATE_ICONS:
+        return _STATE_ICONS[kind]
+    from PySide6.QtGui import QPen
+    size = 32
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(STATE_COLORS[kind]), 2.6)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    if kind == "draft":  # ołówek
+        painter.drawLine(9, 23, 22, 10)
+        painter.drawLine(12, 26, 25, 13)
+        painter.drawLine(22, 10, 25, 13)
+        painter.drawLine(9, 23, 7, 28)
+        painter.drawLine(7, 28, 12, 26)
+    elif kind == "ready":  # ptaszek
+        painter.drawPolyline([QPoint(7, 17), QPoint(13, 23), QPoint(25, 9)])
+    elif kind == "done":  # pełna kropka
+        painter.setBrush(QColor(STATE_COLORS[kind]))
+        painter.drawEllipse(9, 9, 14, 14)
+    elif kind == "skip":
+        painter.drawLine(9, 16, 23, 16)
+    else:  # pusty krążek
+        painter.drawEllipse(9, 9, 14, 14)
+    painter.end()
+    _STATE_ICONS[kind] = QIcon(pix)
+    return _STATE_ICONS[kind]
 
 
 def session_icon(kind):
@@ -184,7 +231,7 @@ class Workbench(QDialog):
             QFrame#workHeader { border: 1px solid #d5dfe9; border-radius: 6px; }
             QFrame#workHeader QLabel, QLabel#workBrand { background: transparent; }
             QLabel#workBrand { font-weight: 600; }
-            QLabel#workTitle { font-size: 15pt; font-weight: 600; background: white; }
+            QLabel#workTitle { font-size: 13.5pt; font-weight: 600; background: white; }
             QLabel#workReason { background: #fff0cc; color: #2b3038; padding: 6px 9px; border-radius: 4px; }
             QFrame#workCandidates { background: #f7f9fc; border: 1px solid #dce5ef; border-radius: 4px; }
             QLabel#candidateCaption { font-weight: 600; background: transparent; }
@@ -207,6 +254,22 @@ class Workbench(QDialog):
             QPushButton#workFilename { background: white; border: none; text-align: left;
                 padding: 0px; font-weight: 600; }
             QPushButton#workFilename:hover { color: #175597; }
+            QWidget#workSide { background: white; }
+            QWidget#workSideStrip { background: #f2f5f9; border-left: 1px solid #d5dfe9; }
+            QWidget#workSideStrip QToolButton { border: none; background: transparent; font-size: 13pt; color: #40546b;
+                padding: 3px; }
+            QWidget#workSideStrip QToolButton:hover { background: #e2effd; border-radius: 4px; }
+            QTabWidget#workSideTabs::pane { border: 1px solid #d5dfe9; border-top: none; }
+            QTabWidget#workSideTabs QTabBar::tab { padding: 5px 12px; color: #57606a; background: transparent;
+                border: none; border-bottom: 2px solid transparent; }
+            QTabWidget#workSideTabs QTabBar::tab:selected { color: #0b3d91; border-bottom: 2px solid #1f6feb;
+                font-weight: 600; }
+            QTabWidget#workSideTabs QTabBar::tab:hover { color: #0b3d91; }
+            QPushButton#infoHeader { border: none; border-bottom: 1px solid #e3e8ee; background: transparent;
+                font-weight: 600; text-align: left; padding: 5px 0px 3px 0px; color: #182738; border-radius: 0px; }
+            QPushButton#infoHeader:checked { background: transparent; }
+            QPushButton#infoHeader:hover { color: #0b3d91; }
+            QWidget#infoBody, QScrollArea#infoScroll { background: white; }
             QLabel#workPreview { background: #eaf2fb; border: 1px solid #b9d3ee; border-radius: 4px;
                 padding: 4px 9px; color: #182738; }
         """)
@@ -245,6 +308,7 @@ class Workbench(QDialog):
         self.only_review.toggled.connect(self.render_groups)
         self.photo_list = QListWidget()
         self.photo_list.setObjectName("workGroups")
+        self.photo_list.setIconSize(QSize(16, 16))
         self.photo_list.setWordWrap(True)
         self.photo_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.photo_list.currentItemChanged.connect(self.select_photo)
@@ -276,6 +340,15 @@ class Workbench(QDialog):
         left.addWidget(self.camera_bar)
         for widget in (self.only_review, self.photo_list):
             left.addWidget(widget)
+        # 12.5: legenda symboli stanu pod listą grup
+        legend = QLabel("<span style='color:#8c959f'>○</span> bez adresu&nbsp;&nbsp; <span style='color:#bf8700'>✎</span> wybrany"
+                        "&nbsp;&nbsp; <span style='color:#1a7f37'>✔</span> zatwierdzony&nbsp;&nbsp; "
+                        "<span style='color:#1f6feb'>●</span> zmienione")
+        legend.setObjectName("muted")
+        legend.setTextFormat(Qt.TextFormat.RichText)
+        legend.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        legend.setStyleSheet("font-size: 7.5pt; background: transparent;")
+        left.addWidget(legend)
         split.addWidget(self.sidebar)
         details = QWidget()
         details.setObjectName("workDetails")
@@ -389,25 +462,35 @@ class Workbench(QDialog):
         self.preview.setTextFormat(Qt.TextFormat.RichText)
         tools = QHBoxLayout()
         tools.addWidget(self.preview, 1)
-        # 12.3: najpierw mapa programu (wybór na mapie), za kreską mapy zewnętrzne; „Mapa trasy” — w dolnej belce z prawej.
-        self.direction_map = button(tools, "Wybierz na mapie\nzobacz kierunki", self.open_direction_map)
-        # 12.3: szerszy, z cienką zieloną obwódką — główna droga wyboru adresu, gdy GPS się myli.
+        # 12.5: mapy są w prawym panelu (zakładka „Mapa”); tu zostaje tylko adres dla grupy i nowa nazwa.
+        # Bez Qt WebEngine przycisk „Wybierz na mapie” otwiera mapę w przeglądarce, jak w 12.4.
+        self.direction_map = QPushButton("Wybierz na mapie\nzobacz kierunki")
+        self.direction_map.clicked.connect(self.show_direction_map)
         self.direction_map.setStyleSheet("QPushButton { font-size: 8pt; padding: 4px 18px; border: 1px solid #2da44e; border-radius: 4px; background: white; }"
                                          "QPushButton:hover { background: #eafbee; }")
-        self.direction_map.setMinimumWidth(self.direction_map.sizeHint().width() + 24)
-        maps_divider = QLabel("│")
-        maps_divider.setStyleSheet("color: #9aa4ae; padding: 0 3px; background: transparent;")
-        tools.addWidget(maps_divider)
-        self.map_button = button(tools, "Mapa OSM", self.open_map)
-        self.geoportal = button(tools, "Geoportal", self.open_geoportal)
-        maps_height = self.direction_map.sizeHint().height()
-        for control in (self.direction_map, self.map_button, self.geoportal):
-            control.setFixedHeight(maps_height)
         self.direction_map.setToolTip("Mapa wyboru adresu: miejsca i kierunki zdjęć z grupy, propozycje adresów\n"
-                                      "i budynki z listy. Kliknij na mapie, aby wpisać adres w pola poniżej.")
+                                      "i budynki z listy. Kliknij na mapie, aby wpisać adres w pola powyżej.")
+        self.map_button = QPushButton("OSM")
+        self.map_button.clicked.connect(self.open_map)
+        self.map_button.setToolTip("Otwiera miejsce zdjęcia na openstreetmap.org w przeglądarce")
+        self.geoportal = QPushButton("Geoportal")
+        self.geoportal.clicked.connect(self.open_geoportal)
+        self.geoportal.setToolTip("Otwiera miejsce zdjęcia w Geoportalu w przeglądarce")
+        if QWebEngineView is None:
+            tools.addWidget(self.direction_map)
+            maps_height = self.direction_map.sizeHint().height()
+            for control in (self.map_button, self.geoportal):
+                tools.addWidget(control)
+                control.setFixedHeight(maps_height)
         right.addLayout(tools)
         split.addWidget(details)
-        split.setSizes([350, 930])
+        self.build_side_panel(split)
+        split.setSizes([270, 560, 450])
+        split.setStretchFactor(1, 1)
+        split.setStretchFactor(2, 1)
+        split.setCollapsible(1, False)
+        details.setMinimumWidth(500)
+        self.sidebar.setMinimumWidth(280)
 
         decision = section(main, "", horizontal=True)
         decision.setSpacing(4)
@@ -424,8 +507,6 @@ class Workbench(QDialog):
         self.prep_divider.setFixedWidth(1)
         self.prep_divider.setStyleSheet("background: #c9cdd1; border: none;")
         decision.addWidget(self.prep_divider)
-        self.all_btn = button(decision, "Zatwierdź zapisane wybory", self.confirm_drafts)
-        self.all_btn.setToolTip("Zatwierdza adresy wybrane (ale jeszcze niezatwierdzone) we wszystkich grupach.")
         decision.addStretch()
         operations = QFrame()
         operations.setObjectName("workOperations")
@@ -433,15 +514,16 @@ class Workbench(QDialog):
         actions.setContentsMargins(5, 3, 5, 3)
         actions.setSpacing(4)
         decision.addWidget(operations)
-        self.rename_btn = button(actions, "Zmień nazwy plików", self.rename_ready, primary=True)
-        self.undo_btn = button(actions, "Cofnij ostatnie", self.undo)
+        # 12.5: jeden główny przycisk — zatwierdza wybrane adresy, zmienia nazwy i zapisuje Excela.
+        self.rename_btn = button(actions, "✔ Zatwierdź i zmień nazwy", self.commit_all, primary=True)
+        self.undo_btn = button(actions, "↶ Cofnij ostatnie", self.undo)
         session_divider = QFrame()
         session_divider.setFixedWidth(1)
         session_divider.setStyleSheet("background: #c9cdd1; border: none;")
         decision.addSpacing(4)
         decision.addWidget(session_divider)
         decision.addSpacing(4)
-        self.decision_buttons = (self.nearest_btn, self.certain_btn, self.all_btn, self.confirm_btn,
+        self.decision_buttons = (self.nearest_btn, self.certain_btn, self.confirm_btn,
                                  self.area_btn, self.rename_btn, self.undo_btn)
         button_size = QSize(140, 0)
         for control in self.decision_buttons:
@@ -466,9 +548,18 @@ class Workbench(QDialog):
         self.prep_divider.setFixedHeight(button_size.height())
         session_divider.setFixedHeight(button_size.height())
         self.prep_natural = 2 * button_size.width() + 4
-        pair = max(self.rename_btn.minimumWidth(), self.undo_btn.minimumWidth())
-        for control in (self.rename_btn, self.undo_btn):
-            control.setMinimumWidth(pair)
+        # 12.5: główny przycisk szerszy (druga linijka: liczba zdjęć · zapis do Excela), wyróżniony kolorem.
+        self.rename_btn.setText(f"✔ Zatwierdź i zmień nazwy\n{quantity(888)} · zapis do Excela")
+        wide = self.rename_btn.sizeHint().width() + 16
+        self.rename_btn.setText("✔ Zatwierdź i zmień nazwy")
+        self.rename_btn.setMinimumWidth(wide)
+        self.rename_btn.setMaximumWidth(wide)
+        self.rename_btn.setStyleSheet("QPushButton { font-size: 8pt; padding-left: 9px; padding-right: 9px;"
+                                      " font-weight: 600; color: #0b3d91; background: #e8f1fd; border: 1px solid #1f6feb;"
+                                      " border-radius: 3px; }"
+                                      "QPushButton:hover { background: #d8e8fc; }"
+                                      "QPushButton:disabled { color: #9aa4ae; background: #f4f4f4; border-color: #d1d4d7;"
+                                      " font-weight: normal; }")
         operations.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         # 12.3: „Zapisz Excel” i „Mapa trasy” dotyczą całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej
         # belki; ikonka nad napisem (przyciski w tej belce są wysokie).
@@ -477,12 +568,6 @@ class Workbench(QDialog):
                          "QToolButton:hover { background: #f3f6f9; }"
                          "QToolButton:disabled { color: #9aa4ae; background: #f4f4f4; }"
                          "QToolButton[pending=\"true\"] { border: 1px solid #bf8700; background: #fff8e1; font-weight: 600; }")
-        self.excel_now_btn = QToolButton()
-        self.excel_now_btn.setText("Zapisz Excel")
-        self.excel_now_btn.setIcon(session_icon("sheet"))
-        self.excel_now_btn.setToolTip("Zapisuje zakładkę „Dokumentacja zdjęciowa” w pliku listy obiektów.\n"
-                                      "Zapis dzieje się sam po „Zmień nazwy plików” i „Cofnij ostatnie”; ręcznie — gdy plik był otwarty.")
-        self.excel_now_btn.clicked.connect(self.save_excel_now)
         # 12.4: „Otwórz Excel” — zapisuje zakładkę i od razu otwiera plik listy.
         self.excel_open_btn = QToolButton()
         self.excel_open_btn.setText("Otwórz Excel")
@@ -494,20 +579,28 @@ class Workbench(QDialog):
         self.route_map.setIcon(session_icon("route"))
         self.route_map.clicked.connect(self.open_route_map)
         session_width = 0
-        session_buttons = (self.excel_now_btn, self.excel_open_btn, self.route_map)
+        session_buttons = (self.excel_open_btn, self.route_map)
         for control in session_buttons:
             control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             control.setIconSize(QSize(24, 24))
             control.setStyleSheet(session_style)
             control.setFixedHeight(button_size.height())
             session_width = max(session_width, control.sizeHint().width() + 8)
-        # 12.4: trzy przyciski tej samej szerokości — według najdłuższego napisu.
+        # 12.4: przyciski tej samej szerokości — według najdłuższego napisu.
         for control in session_buttons:
             control.setFixedWidth(session_width)
             decision.addWidget(control)
         self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
                                   "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
         footer = QHBoxLayout()
+        # 12.5: Excel otwarty → zapis czeka; program sam ponawia zapis co kilka sekund.
+        self.excel_warning = QLabel("⚠ Plik listy jest otwarty w Excelu — zamknij go, program zapisze zmiany sam")
+        self.excel_warning.setObjectName("workReason")
+        self.excel_warning.hide()
+        footer.addWidget(self.excel_warning)
+        self.excel_retry = QTimer(self)
+        self.excel_retry.setInterval(4000)
+        self.excel_retry.timeout.connect(self.retry_excel)
         self.message = QLabel()
         self.message.setWordWrap(True)
         footer.addWidget(self.message, 1)
@@ -528,6 +621,355 @@ class Workbench(QDialog):
         QShortcut(QKeySequence(Qt.Key.Key_Enter), self, activated=self.enter_pressed)
         QShortcut(QKeySequence(Qt.Key.Key_Down), self, activated=lambda: self.step_group(1))
         QShortcut(QKeySequence(Qt.Key.Key_Up), self, activated=lambda: self.step_group(-1))
+
+    # --- 12.5: prawy panel Podgląd | Mapa | Informacje | Tabela ---------------------------------------------
+    PANEL_TABS = (("preview", "Podgląd", "▣"), ("map", "Mapa", "⌖"), ("info", "Informacje", "ⓘ"), ("table", "Tabela", "▦"))
+    AUTO_COLLAPSE_WIDTH = 1240  # okno węższe niż ok. 1280 punktów → panel zwija się do paska z symbolami
+
+    def build_side_panel(self, split):
+        self.side_manual = None  # True/False — wybór użytkownika; None — panel zwija się sam przy wąskim oknie
+        self.side_collapsed = False
+        self._side_state = {}
+        self.side = QWidget()
+        self.side.setObjectName("workSide")
+        outer = QHBoxLayout(self.side)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        # pasek widoczny, gdy panel jest zwinięty: cztery cienkie symbole zakładek i strzałka „rozwiń”
+        self.side_strip = QWidget()
+        self.side_strip.setObjectName("workSideStrip")
+        strip = QVBoxLayout(self.side_strip)
+        strip.setContentsMargins(3, 4, 3, 4)
+        strip.setSpacing(4)
+        expand = QToolButton()
+        expand.setText("⇤")
+        expand.setToolTip("Rozwiń panel")
+        expand.clicked.connect(lambda: self.set_side_collapsed(False, manual=True))
+        strip.addWidget(expand)
+        for index, (_key, name, symbol) in enumerate(self.PANEL_TABS):
+            control = QToolButton()
+            control.setText(symbol)
+            control.setToolTip(name)
+            control.clicked.connect(lambda _checked=False, i=index: (self.side_tabs.setCurrentIndex(i),
+                                                                      self.set_side_collapsed(False, manual=True)))
+            strip.addWidget(control)
+        strip.addStretch()
+        self.side_strip.setFixedWidth(34)
+        self.side_strip.hide()
+        outer.addWidget(self.side_strip)
+        self.side_tabs = QTabWidget()
+        self.side_tabs.setObjectName("workSideTabs")
+        self.side_tabs.setDocumentMode(True)
+        collapse = QToolButton()
+        collapse.setText("⇥")
+        collapse.setToolTip("Zwiń panel (więcej miejsca na zdjęcia)")
+        collapse.setAutoRaise(True)
+        collapse.clicked.connect(lambda: self.set_side_collapsed(True, manual=True))
+        self.side_tabs.setCornerWidget(collapse, Qt.Corner.TopRightCorner)
+        outer.addWidget(self.side_tabs, 1)
+
+        # Podgląd — duże zdjęcie bieżącego pliku (klik → powiększenie)
+        self.preview_image = QLabel("Wybierz zdjęcie")
+        self.preview_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_image.setObjectName("muted")
+        self.preview_image.setMinimumSize(200, 150)
+        self.preview_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.preview_image.mousePressEvent = lambda _event: self.open_lightbox(self.group.members.index(self.look_at)) \
+            if self.group and self.look_at in self.group.members else None
+        self.side_tabs.addTab(self.preview_image, "Podgląd")
+
+        # Mapa — mapa kierunków (ta sama co w przeglądarce) w oknie programu
+        map_page = QWidget()
+        map_layout = QVBoxLayout(map_page)
+        map_layout.setContentsMargins(0, 0, 0, 0)
+        map_layout.setSpacing(4)
+        self.map_view = None
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            settings = self.map_view.settings()
+            settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+            map_layout.addWidget(self.map_view, 1)
+        else:
+            missing = QLabel("Mapa w oknie wymaga składnika Qt WebEngine.\nMapa otworzy się w przeglądarce.")
+            missing.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            missing.setObjectName("muted")
+            map_layout.addWidget(missing, 1)
+        map_tools = QHBoxLayout()
+        map_tools.setContentsMargins(4, 0, 4, 4)
+        map_tools.setSpacing(4)
+        self.map_mode = "group"
+        self.map_mode_buttons = {}
+        for mode, text, tip in (("group", "Grupa", "Zdjęcia bieżącej grupy z kierunkami i propozycjami adresów"),
+                                ("route", "Trasa", "Cała trasa: każdy aparat, trasa GPX i budynki z listy")):
+            control = button(map_tools, text, lambda _checked=False, value=mode: self.set_map_mode(value))
+            control.setCheckable(True)
+            control.setToolTip(tip)
+            self.map_mode_buttons[mode] = control
+        map_tools.addStretch()
+        browser = button(map_tools, "Przeglądarka ↗", self.open_map_in_browser)
+        browser.setToolTip("Ta sama mapa w przeglądarce (większa)")
+        for control in (*self.map_mode_buttons.values(), browser, self.map_button, self.geoportal):
+            control.setMinimumWidth(0)
+            control.setStyleSheet("padding-left: 8px; padding-right: 8px;")
+        map_tools.addWidget(self.map_button)
+        map_tools.addWidget(self.geoportal)
+        map_layout.addLayout(map_tools)
+        self.side_tabs.addTab(map_page, "Mapa")
+
+        # Informacje — EXIF / IPTC / XMP w zwijanych sekcjach
+        info_page = QWidget()
+        info_layout = QVBoxLayout(info_page)
+        info_layout.setContentsMargins(0, 0, 0, 4)
+        self.info_scroll = QScrollArea()
+        self.info_scroll.setObjectName("infoScroll")
+        self.info_scroll.setWidgetResizable(True)
+        self.info_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        info_layout.addWidget(self.info_scroll, 1)
+        info_tools = QHBoxLayout()
+        info_tools.setContentsMargins(4, 0, 4, 0)
+        info_tools.addStretch()
+        button(info_tools, "Kopiuj wszystko", self.copy_info)
+        info_layout.addLayout(info_tools)
+        self.info_sections = []
+        self.info_open = {"Plik": True, "Aparat": True, "Parametry zdjęcia": True, "Lokalizacja": True,
+                          "Autor i opis": True, "Pozostałe EXIF": False}
+        self.side_tabs.addTab(info_page, "Informacje")
+
+        # Tabela — podgląd zakładki „Dokumentacja zdjęciowa” na żywo (bez otwierania Excela)
+        table_page = QWidget()
+        table_layout = QVBoxLayout(table_page)
+        table_layout.setContentsMargins(0, 4, 0, 4)
+        self.table_counts = QLabel()
+        self.table_counts.setObjectName("muted")
+        table_layout.addWidget(self.table_counts)
+        self.doc_table = QTableWidget()
+        self.doc_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.doc_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.doc_table.verticalHeader().setVisible(False)
+        self.doc_table.setWordWrap(False)
+        self.doc_table.setSortingEnabled(True)
+        table_layout.addWidget(self.doc_table, 1)
+        self.side_tabs.addTab(table_page, "Tabela")
+
+        self.side_tabs.currentChanged.connect(lambda _index: self.refresh_side_panel())
+        self.side_settings = QSettings("GPS Renamer", "Sprawdz")
+        self.side_tabs.setCurrentIndex(int(self.side_settings.value("side_tab", 1) or 1))
+        self.side.setMinimumWidth(320)
+        split.addWidget(self.side)
+
+    def set_side_collapsed(self, collapsed, manual=False):
+        if manual:
+            self.side_manual = collapsed
+        if collapsed == self.side_collapsed:
+            return
+        self.side_collapsed = collapsed
+        self.side_tabs.setVisible(not collapsed)
+        self.side_strip.setVisible(collapsed)
+        if collapsed:
+            self.side.setMinimumWidth(34)
+            self.side.setMaximumWidth(34)
+        else:
+            self.side.setMaximumWidth(16777215)
+            self.side.setMinimumWidth(320)
+            sizes = self.split.sizes()
+            if len(sizes) == 3 and sizes[2] < 320:
+                total = sum(sizes)
+                side = max(320, int(total * 0.36))
+                left = sizes[0] if self.sidebar.isVisible() else 0
+                self.split.setSizes([left, max(500, total - left - side), side])
+            self.refresh_side_panel()
+        QTimer.singleShot(0, self.sync_bottom_bar)
+
+    def auto_collapse_side(self):
+        """Panel zwija się sam, gdy okno jest węższe niż ok. 1280 punktów (np. laptop 1366×768 albo Full HD przy 150%)."""
+        if not hasattr(self, "side") or self.side_manual is not None:
+            return
+        self.set_side_collapsed(self.width() < self.AUTO_COLLAPSE_WIDTH)
+
+    def refresh_side_panel(self, force=False):
+        """Odświeża tylko widoczną zakładkę i tylko gdy zmieniło się zdjęcie, grupa albo dane."""
+        if not hasattr(self, "side_tabs") or self.side_collapsed or self._closed:
+            return
+        index = self.side_tabs.currentIndex()
+        if hasattr(self, "side_settings"):
+            self.side_settings.setValue("side_tab", index)
+        kind = self.PANEL_TABS[index][0]
+        photo = self.look_at
+        if kind == "preview":
+            key = (photo.name if photo else None, self.preview_image.width() // 40, self.preview_image.height() // 40)
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_preview_image()
+        elif kind == "info":
+            key = photo.name if photo else None
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_info()
+        elif kind == "map":
+            members = tuple(sorted(p.name for p in self.group.members)) if self.group else ()
+            key = (self.map_mode, self.group.key if self.group and self.map_mode == "group" else None, members
+                   if self.map_mode == "group" else len(self.photos))
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_embedded_map()
+        elif kind == "table":
+            self.refresh_table()
+
+    def show_preview_image(self):
+        photo = self.look_at
+        if photo is None or self.photo_path(photo) is None:
+            self.preview_image.setPixmap(QPixmap())
+            self.preview_image.setText("Wybierz zdjęcie")
+            return
+        size = self.preview_image.size()
+        pixmap = self.load_pixmap(photo, QSize(max(200, size.width() - 8), max(150, size.height() - 8)))
+        if pixmap.isNull():
+            self.preview_image.setText("Nie można wczytać podglądu")
+        else:
+            self.preview_image.setPixmap(pixmap)
+        self.preview_image.setToolTip(photo.name + " · kliknij, aby powiększyć")
+
+    def show_info(self):
+        photo = self.look_at
+        body = QWidget()
+        body.setObjectName("infoBody")
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(2)
+        self.info_sections = []
+        path = self.photo_path(photo) if photo else None
+        if path is None or not path.exists():
+            empty = QLabel("Wybierz zdjęcie, aby zobaczyć informacje o pliku.")
+            empty.setObjectName("muted")
+            layout.addWidget(empty)
+        else:
+            try:
+                self.info_sections = read_info(path)
+            except Exception as exc:  # uszkodzony plik nie może zatrzymać okna
+                self.info_sections = [("Błąd", [("Odczyt", str(exc))])]
+            for title, rows in self.info_sections:
+                if not rows:
+                    continue
+                header = QPushButton()
+                header.setObjectName("infoHeader")
+                header.setFlat(True)
+                header.setCheckable(True)
+                header.setChecked(self.info_open.get(title, True))
+                header.setCursor(Qt.CursorShape.PointingHandCursor)
+                header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                grid_box = QWidget()
+                grid = QGridLayout(grid_box)
+                grid.setContentsMargins(14, 0, 0, 6)
+                grid.setHorizontalSpacing(10)
+                grid.setVerticalSpacing(2)
+                grid.setColumnStretch(1, 1)
+                for row_index, (name, value) in enumerate(rows):
+                    label = QLabel(name)
+                    label.setObjectName("muted")
+                    label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+                    shown = QLabel(value)
+                    shown.setWordWrap(True)
+                    shown.setTextFormat(Qt.TextFormat.PlainText)
+                    shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    grid.addWidget(label, row_index, 0)
+                    grid.addWidget(shown, row_index, 1)
+
+                def toggle(checked, box=grid_box, control=header, name=title, count=len(rows)):
+                    box.setVisible(checked)
+                    control.setText(f"{'▾' if checked else '▸'}  {name} ({count})")
+                    self.info_open[name] = checked
+                header.toggled.connect(toggle)
+                toggle(header.isChecked())
+                layout.addWidget(header)
+                layout.addWidget(grid_box)
+        layout.addStretch()
+        self.info_scroll.setWidget(body)
+
+    def copy_info(self):
+        if self.info_sections:
+            QApplication.clipboard().setText(info_as_text(self.info_sections))
+            self.message.setText("Skopiowano informacje o pliku do schowka.")
+
+    def refresh_table(self):
+        if not hasattr(self, "doc_table") or self.side_collapsed or self.side_tabs.currentIndex() != 3:
+            return
+        reader = getattr(self.backend, "documentation_rows", None)
+        try:
+            data = reader() if reader else None
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self.table_counts.setText(f"Nie można odczytać listy obiektów: {exc}")
+            return
+        if data is None:
+            self.doc_table.clear()
+            self.doc_table.setRowCount(0)
+            self.doc_table.setColumnCount(0)
+            self.table_counts.setText("Wczytaj listę budynków (okno „Analiza zdjęć”), aby zobaczyć tabelę.")
+            return
+        headers, lines, counts = data
+        from object_list import DONE, MISSING, PENDING
+        self.table_counts.setText(f"Dokumentacja zdjęciowa · ✔ {counts[DONE]} · ◐ {counts[PENDING]} · "
+                                  f"✖ {counts[MISSING]} · tak jak w Excelu po zapisie")
+        fills = {DONE: "#c6efce", PENDING: "#ffeb9c", MISSING: "#ffc7ce"}
+        fonts = {DONE: "#006100", PENDING: "#9c5700", MISSING: "#9c0006"}
+        self.doc_table.setSortingEnabled(False)
+        self.doc_table.clear()
+        self.doc_table.setColumnCount(len(headers))
+        self.doc_table.setRowCount(len(lines))
+        self.doc_table.setHorizontalHeaderLabels(headers)
+        state_column = headers.index("Stan") if "Stan" in headers else -1
+        for row, (state, values) in enumerate(lines):
+            for column, value in enumerate(values):
+                item = QTableWidgetItem()
+                item.setData(Qt.ItemDataRole.DisplayRole, value if isinstance(value, (int, float)) else str(value or ""))
+                if column == state_column:
+                    item.setBackground(QColor(fills[state]))
+                    item.setForeground(QColor(fonts[state]))
+                self.doc_table.setItem(row, column, item)
+        header = self.doc_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        self.doc_table.setSortingEnabled(True)
+
+    def set_map_mode(self, mode):
+        self.map_mode = mode
+        for value, control in self.map_mode_buttons.items():
+            control.setChecked(value == mode)
+        self.refresh_side_panel(force=True)
+
+    def show_direction_map(self):
+        """„Wybierz na mapie”: w oknie programu (zakładka Mapa) albo — bez Qt WebEngine — w przeglądarce."""
+        if self.map_view is None:
+            self.open_direction_map()
+            return
+        self.set_side_collapsed(False, manual=self.side_collapsed or self.side_manual)
+        self.side_tabs.setCurrentIndex(1)
+        self.set_map_mode("group")
+
+    def open_map_in_browser(self):
+        if self.map_mode == "route":
+            self.open_route_map()
+        else:
+            self.open_direction_map()
+
+    def show_embedded_map(self):
+        for value, control in self.map_mode_buttons.items():
+            control.setChecked(value == self.map_mode)
+        if self.map_view is None:
+            return
+        if self.map_mode == "route":
+            path = self.open_route_map(external=False)
+            if path is not None:
+                self.map_view.setUrl(QUrl.fromLocalFile(str(path)))
+            else:
+                self.map_view.setHtml("<p style='font:13px sans-serif;color:#666;padding:20px'>"
+                                      "Brak zdjęć z GPS do pokazania na mapie trasy.</p>")
+            return
+        url = self.open_direction_map(external=False)
+        if url:
+            self.map_view.setUrl(QUrl(url))
+        else:
+            self.map_view.setHtml("<p style='font:13px sans-serif;color:#666;padding:20px'>"
+                                  "Ta grupa nie ma zdjęć z pozycją GPS.</p>")
 
     def return_to_analysis(self):
         self.hide()
@@ -631,6 +1073,7 @@ class Workbench(QDialog):
         self.render_groups(current if current in grouped else None)
         self.update_status()
         self.refresh_list_progress()
+        self.refresh_table()
 
     def refresh_list_progress(self):
         """12.0: licznik postępu listy obiektów („27/698 udokumentowanych”)."""
@@ -828,12 +1271,33 @@ class Workbench(QDialog):
         elif any(p.name in self.nearest_drafts for p in group.members):
             count = sum(p.name in self.nearest_drafts for p in group.members)
             title += f"\nWybrano najbliższe adresy · {quantity(count)}"
+        # 12.5: symbol stanu grupy — ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione.
+        if group.phase == "done":
+            state = "done"
+        elif group.phase == "ready":
+            state = "ready"
+        elif group.phase == "skip":
+            state = "skip"
+        elif (draft and draft.ready) or any(p.name in self.nearest_drafts for p in group.members):
+            state = "draft"
+        else:
+            state = "none"
+        item.setIcon(state_icon(state))
         item.setText(title)
         item.setToolTip(title)
         item.setSizeHint(QSize(0, 66 if "\n" in title else 36))
 
     def current_photo(self):
         return self.look_at
+
+    def camera_app(self, photo):
+        """12.5: nazwa aplikacji aparatu (EXIF „Software” / XMP „CreatorTool”), zapamiętana dla pliku."""
+        cache = self.__dict__.setdefault("_camera_apps", {})
+        if photo.name not in cache:
+            path = self.photo_path(photo)
+            value = photo_software(path) if path is not None and path.exists() else ""
+            cache[photo.name] = value[:40]
+        return cache[photo.name]
 
     def show_in_explorer(self, names=None):
         """12.0: Eksplorator z podświetlonymi plikami: wskazane → podświetlone → zaznaczone → kliknięte → grupa."""
@@ -851,8 +1315,9 @@ class Workbench(QDialog):
         if not show_in_folder(paths) and self.photo_folder is not None:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.photo_folder)))
 
-    def open_route_map(self):
-        """12.1: mapa trasy wszystkich zdjęć z analizy + „co pominąłem” z listy obiektów."""
+    def open_route_map(self, external=True):
+        """12.1: mapa trasy wszystkich zdjęć z analizy + „co pominąłem” z listy obiektów.
+        12.5: external=False — tylko zapis pliku mapy (dla mapy w oknie programu); zwraca ścieżkę albo None."""
         import tempfile
         cameras = {}
         for photo in self.photos:
@@ -865,8 +1330,9 @@ class Workbench(QDialog):
         track = getattr(self.app, "track", None)
         track_points = track.thinned() if track is not None else []
         if not cameras and not track_points:
-            self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
-            return
+            if external:
+                self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
+            return None
         # 12.3: wszystkie budynki z listy z kolorem stanu (✔ / ◐ / ✖); „przy trasie” = do 30 m od trasy.
         buildings = []
         project = getattr(self.app, "project", None)
@@ -885,13 +1351,16 @@ class Workbench(QDialog):
                                   "id": entry["id"], "state": info["state"], "near": entry["id"] in near,
                                   "photos": info["photos"], "dates": info["dates"]})
         path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings)
+        if not external:
+            return path
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
         missed = sum(1 for b in buildings if b["near"] and b["state"] == "missing")
         if missed:
             self.message.setText(f"Mapa trasy: {missed} budynków z listy przy trasie nie ma jeszcze zdjęcia.")
 
-    def open_direction_map(self):
-        """12.0: mapa w przeglądarce z klinem pola widzenia dla zdjęć wybranej grupy."""
+    def open_direction_map(self, external=True):
+        """12.0: mapa w przeglądarce z klinem pola widzenia dla zdjęć wybranej grupy.
+        12.5: external=False — mapa dla zakładki „Mapa” w oknie programu; zwraca jej adres (albo "")."""
         import tempfile
         members = list(self.group.members) if self.group else []
         self.map_group_key = self.group.key if self.group else None
@@ -904,7 +1373,7 @@ class Workbench(QDialog):
             members = chosen
         rows = [self.rows[p.name] for p in members if p.name in self.rows and p.gps]
         if not rows:
-            return
+            return ""
         # 12.3: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
         everyone = list(self.group.members) if self.group else members
         colors = {p.name: photo_color(i) for i, p in enumerate(everyone)}
@@ -932,7 +1401,9 @@ class Workbench(QDialog):
                         buildings.append({"lat": entry["lat"], "lon": entry["lon"], "id": entry["id"],
                                           "label": project.objects.label(entry),
                                           "state": states.get(entry["id"], {}).get("state", "missing")})
-        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings)
+        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings, compact=not external)
+        if not external:
+            return bridge.serve_page(path.read_text(encoding="utf-8")) if url else QUrl.fromLocalFile(str(path)).toString()
         if url:
             # 12.3: mapę podaje sam program — kliknięcie na mapie trafia do niego bez blokady przeglądarki.
             QDesktopServices.openUrl(QUrl(bridge.serve_page(path.read_text(encoding="utf-8"))))
@@ -1171,7 +1642,11 @@ class Workbench(QDialog):
                     old_name.setTextFormat(Qt.TextFormat.PlainText)
                     old_name.setStyleSheet("font-size: 8pt; color: #7a8794;")
                     caption.addWidget(old_name)
-                time = QLabel(member.capture_time)
+                # 12.5: pod datą — aplikacja aparatu, jeśli telefon ją zapisał (EXIF „Software”).
+                app_name = self.camera_app(member)
+                time = QLabel(member.capture_time + (f" · {app_name}" if app_name else ""))
+                if app_name:
+                    time.setToolTip(f"Aplikacja aparatu: {app_name}")
                 time.setObjectName("muted")
                 time.setProperty("photoRow", member.name)
                 time.installEventFilter(self)
@@ -1198,6 +1673,7 @@ class Workbench(QDialog):
                 button(self.context_actions, "Przywróć do sprawdzenia", self.restore_skipped)
         layout.addStretch()
         self.queue_visible_thumbnails()
+        self.refresh_side_panel()
         if reset:
             draft = self.drafts.get(group.key) if group else None
             if draft:
@@ -1492,8 +1968,7 @@ class Workbench(QDialog):
         self.message.setText(f"Z mapy: {text} — sprawdź i zatwierdź.")
         photos = len(self.edit_targets())
         self.set_address_source(f"📍 z mapy · {text}")
-        bridge.report(bridge.last_seq, f"✔ Wpisano w programie: {text} · {photos} zdj. — wróć do okna GPS Renamera "
-                                       "i zatwierdź.")
+        bridge.report(bridge.last_seq, f"✔ Wpisano w programie: {text} · {photos} zdj. — sprawdź i zatwierdź.")
 
     def flash_fields(self):
         """12.3: pola wypełnione z mapy podświetlają się na chwilę na żółto."""
@@ -1620,12 +2095,12 @@ class Workbench(QDialog):
         pending = getattr(self.backend, "excel_pending", None)
         has_list = getattr(self.app, "project", None) is not None
         waiting = bool(has_list and pending and pending())
-        self.excel_now_btn.setEnabled(has_list)
         self.excel_open_btn.setEnabled(has_list)
-        if self.excel_now_btn.property("pending") != waiting:
-            self.excel_now_btn.setProperty("pending", waiting)
-            self.excel_now_btn.style().unpolish(self.excel_now_btn)
-            self.excel_now_btn.style().polish(self.excel_now_btn)
+        self.excel_warning.setVisible(waiting)
+        if waiting and not self.excel_retry.isActive():
+            self.excel_retry.start()
+        elif not waiting:
+            self.excel_retry.stop()
         groups = self.selected_groups()
         targets = self.edit_targets()
         city, street, number = self.parts()
@@ -1642,12 +2117,12 @@ class Workbench(QDialog):
         replacing = any(p.confirmed for p in targets)
         self.confirm_btn.setText(f"{'Zmień adres' if replacing else 'Zatwierdź adres'}\n{quantity(len(targets))}")
         self.confirm_btn.setEnabled(bool(live and targets and city and (street or number)))
-        self.all_btn.setText(f"Zatwierdź zapisane wybory\n{quantity(draft_count)}")
-        self.all_btn.setEnabled(bool(live and draft_count))
-        self.rename_btn.setText(f"Zmień nazwy plików\n{quantity(ready)}")
-        self.rename_btn.setEnabled(bool(not self.app.running and ready and not draft_count))
-        self.rename_btn.setToolTip("Najpierw zatwierdź zapisane wybory adresów." if draft_count
-                                   else "Zmień nazwy zatwierdzonych zdjęć z bieżącej i pozostałych grup.")
+        total = ready + draft_count
+        has_list = getattr(self.app, "project", None) is not None
+        self.rename_btn.setText(f"✔ Zatwierdź i zmień nazwy\n{quantity(total)}" + (" · zapis do Excela" if has_list else ""))
+        self.rename_btn.setEnabled(bool(not self.app.running and total and (live or not draft_count)))
+        self.rename_btn.setToolTip("Zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy zatwierdzonych "
+                                   "zdjęć (✔)\ni od razu zapisuje zakładkę „Dokumentacja zdjęciowa” w Excelu listy.")
         self.certain_btn.setText(f"Zatwierdź pewne\n{quantity(certain)}")
         self.certain_btn.setEnabled(bool(live and certain))
         area = self.area_name()
@@ -1657,7 +2132,7 @@ class Workbench(QDialog):
         decision_to_undo = self.history[-1] if self.history else None
         undo_count = decision_to_undo[1] if decision_to_undo else self.backend.undo_count()
         self.undo_btn.setEnabled(bool(not self.app.running and undo_count))
-        self.undo_btn.setText(f"Cofnij ostatnie\n{quantity(undo_count)}")
+        self.undo_btn.setText(f"↶ Cofnij ostatnie\n{quantity(undo_count)}")
         self.undo_btn.setToolTip("Cofnij decyzję adresową" if decision_to_undo else "Przywróć poprzednie nazwy plików")
         self.map_button.setEnabled(bool(current and (current.gps or city or street)))
         self.geoportal.setEnabled(bool(current and current.gps))
@@ -1787,32 +2262,44 @@ class Workbench(QDialog):
             detail += f"\n… i {len(counts) - 8} pozostałych adresów"
         return f"{quantity(len(choices))} przejdzie do kolejki zmiany nazw.\n\n{detail}"
 
-    def confirm_drafts(self):
+    def commit_all(self):
+        """12.5: jeden krok — zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy wszystkich
+        zatwierdzonych zdjęć (✔) i zapisuje Excela (zapis robi samo zaplecze po zmianie nazw)."""
+        if self.app.running:
+            return
         choices = self.draft_choices()
-        if not choices or not self.backend.editable():
+        if choices and not self.backend.editable():
+            self.message.setText("Uruchom analizę zdjęć, aby zatwierdzić wybrane adresy.")
             return
-        if not self.ask("Zatwierdź wszystkie zapisane wybory", self.confirmation_details(choices)):
+        ready_now = sum(len(g.members) for g in self.groups.values() if g.phase == "ready")
+        if not choices and not ready_now:
             return
-        previous = self.snapshot()
-        try:
-            self.backend.save(choices)
+        text = f"Zmienię nazwy plików · {quantity(ready_now + len(choices))}."
+        if choices:
+            text += "\n\nNajpierw zatwierdzę wybrane adresy:\n" + self.confirmation_details(choices).split("\n\n", 1)[-1]
+        if getattr(self.app, "project", None) is not None:
+            text += "\n\nPotem zapiszę zakładkę „Dokumentacja zdjęciowa” w Excelu listy."
+        if not self.ask("Zatwierdź i zmień nazwy", text):
+            return
+        if choices:
+            previous = self.snapshot()
+            try:
+                self.backend.save(choices)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.message.setText(str(exc))
+                return
             for name in choices:
                 self.nearest_drafts.pop(name, None)
-            for key, draft in list(self.drafts.items()):
+            for key in list(self.drafts):
                 group = self.groups.get(key)
-                if not group or not any(p.name in choices for p in group.members):
-                    continue
-                self.drafts.pop(key)
+                if group and any(p.name in choices for p in group.members):
+                    self.drafts.pop(key)
             self.history.append((previous, len(choices)))
             self._refresh()
-            self.advance()
-            self.message.setText(f"Zatwierdzono zapisane wybory · {quantity(len(choices))}.")
-        except (OSError, RuntimeError, ValueError) as exc:
-            self.message.setText(str(exc))
-
-    def rename_ready(self):
         ready = [self.rows[p.name] for g in self.groups.values() if g.phase == "ready" for p in g.members]
-        if self.app.running or self.draft_choices() or not ready or not self.ask("Zmień nazwy", f"Zmień nazwy plików w kolejce · {quantity(len(ready))}"):
+        if not ready:
+            self.message.setText(f"Zatwierdzono adresy · {quantity(len(choices))} · brak nazw do zmiany "
+                                 "(sprawdź kolizje nazw).")
             return
         try:
             self.backend.rename(ready)
@@ -1824,6 +2311,18 @@ class Workbench(QDialog):
                 self.history.append(None)
             self.message.setText(str(exc))
         self._refresh()
+
+    def retry_excel(self):
+        """12.5: gdy plik listy był otwarty w Excelu — ponowny zapis, gdy tylko zostanie zamknięty."""
+        busy = getattr(self.backend, "excel_busy", None)
+        if busy is not None and busy():
+            return
+        save = getattr(self.backend, "save_excel", None)
+        text = save() if save else ""
+        if text:
+            self.message.setText(text)
+        self.update_status()
+        self.refresh_table()
 
     def undo(self):
         if not self.history or self.history[-1] is None:
@@ -1850,13 +2349,6 @@ class Workbench(QDialog):
         self.message.setText("Cofnięto ostatnią operację." + (f" · {excel}" if excel else ""))
         self.backend.excel_text = ""
 
-    def save_excel_now(self):
-        """12.3: ponowienie zapisu zakładki w Excelu."""
-        save = getattr(self.backend, "save_excel", None)
-        text = save() if save else ""
-        self.message.setText(text or "Brak wczytanej listy obiektów.")
-        self.update_status()
-
     def open_excel_now(self):
         """12.4: zapis zakładki i otwarcie pliku listy (gdy plik jest już otwarty — tylko otwarcie)."""
         save = getattr(self.backend, "save_excel", None)
@@ -1882,11 +2374,22 @@ class Workbench(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if not getattr(self, "_sized", False):
+            # 12.5: lista grup ok. 21%, środek ok. 44%, panel ok. 35% szerokości okna
+            self._sized = True
+            total = sum(self.split.sizes())
+            side = max(320, int(total * 0.33))
+            left = min(340, max(300, int(total * 0.22)))
+            self.split.setSizes([left, max(500, total - left - side), side])
+        self.auto_collapse_side()
         self.queue_visible_thumbnails()
         QTimer.singleShot(0, self.sync_bottom_bar)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.auto_collapse_side()
+        if hasattr(self, "side_tabs") and self.side_tabs.currentIndex() == 0:
+            QTimer.singleShot(0, self.refresh_side_panel)
         self.queue_visible_thumbnails()
         QTimer.singleShot(0, self.sync_bottom_bar)
 
