@@ -12,6 +12,9 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 - **Tabela** — podgląd zakładki „Dokumentacja zdjęciowa” na żywo, bez otwierania Excela.
 - **Jeden przycisk „✔ Zatwierdź i zmień nazwy”** — zatwierdza wybrane adresy, zmienia nazwy i zapisuje Excela. Gdy Excel blokuje plik, pojawia się ostrzeżenie, a zapis ponawia się sam po zamknięciu pliku.
 - **Symbole stanu przy grupach**: ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione. Pod datą zdjęcia — aplikacja aparatu (jeśli telefon ją zapisał).
+- **Mapa trasy po dniach** — zdjęcia z kilku dni w jednym folderze nie plączą się: każdy dzień to osobna trasa, domyślnie widać ostatni, inne włącza się w legendzie. **Podsumowanie dnia**: czas w terenie, km pieszo i tempo, zdjęcia na godzinę, udokumentowane budynki.
+- **Przejazdy** (szybciej niż marsz, np. samochodem w drugi rejon) rysowane kropkami i nie liczone do km pieszo.
+- **Trasa GPX z zegarka mądrzej pomaga w adresach** — program sam wyrównuje różnicę zegarów zegarka i telefonu, a gdy pozycja z telefonu jest stara albo różni się od zegarka o ponad 30 m, podsuwa adres z trasy GPX i zostawia grupę do sprawdzenia.
 - Czytelne nagłówki w oknie „Statystyki aparatów”.
 
 ## Najważniejsze w wersji 12.4
@@ -57,8 +60,8 @@ Wydanie udostępnia kod źródłowy. Instrukcja uruchomienia z kodu i zbudowania
 Przycisk **Pomoc** i klawisz **F1** otwierają [instrukcję obsługi](docs/POMOC.md), dostępną także bez internetu.
 
 1. Wskaż zdjęcia JPG/JPEG i rozpocznij analizę. Przed zmianą nazw wykonaj kopię folderu.
-2. W oknie **Sprawdź i zmień nazwy** wybierz propozycje adresów (myszą albo klawiszami 1–5 i Enter) i zatwierdź je. Przycisk **Zmień nazwy plików** jest w ramce po prawej stronie dolnej belki.
-3. Po potwierdzeniu **Zmień nazwy plików** program zmienia nazwy plików.
+2. W oknie **Sprawdź i zmień nazwy** wybierz propozycje adresów (myszą, klawiszami 1–5 i Enter albo kliknięciem na mapie w prawym panelu).
+3. Kliknij **✔ Zatwierdź i zmień nazwy** (w ramce po prawej stronie dolnej belki). Po jednym potwierdzeniu program zatwierdza wybrane adresy, zmienia nazwy plików i zapisuje Excela listy.
 4. **Cofnij ostatnie** cofa decyzję adresową albo przywraca poprzednie nazwy z ostatniej transakcji. Zachowaj plik `GPS_Renamer_dziennik_zmian.json` w folderze zdjęć.
 
 Folder `GPS_Renamer_Dane` zawiera dane robocze, m.in. wyniki i pamięć podręczną. Raport XLSX oraz dziennik mogą ujawniać nazwy zdjęć, lokalizacje i adresy. Aplikacja zapamiętuje ustawienia w `%APPDATA%\GPS_Renamer\settings.json`, a projekty list obiektów w `%LOCALAPPDATA%\GPS_Renamer\Projekty`.

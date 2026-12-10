@@ -98,7 +98,7 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 
 ## 6. Zmiana nazw, cofanie i raporty
 
-- **Zmień nazwy plików** zmienia nazwy z kolejki po potwierdzeniu.
+- **✔ Zatwierdź i zmień nazwy** (12.5; dawniej „Zatwierdź zapisane wybory” + „Zmień nazwy plików”) zatwierdza wybrane adresy, zmienia nazwy i zapisuje Excela — po jednym potwierdzeniu.
 - **Cofnij ostatnie** cofa ostatnią decyzję adresową albo przywraca poprzednie nazwy z ostatniej transakcji. Służy do tego dziennik `GPS_Renamer_dziennik_zmian.json` w folderze zdjęć.
 - **Utwórz raport**: raport XLSX dla klienta.
 - **Raport CSV** z pełną oceną każdego zdjęcia (kandydaci, kierunek, wiek pozycji GPS, lista obiektów).
@@ -125,5 +125,6 @@ Copyright © 2026 Rafał Kotyła
 - **„✔ Zatwierdź i zmień nazwy”** zastępuje „Zatwierdź zapisane wybory”, „Zmień nazwy plików” i „Zapisz Excel”; ostrzeżenie i samoczynne ponawianie zapisu, gdy Excel blokuje plik.
 - **Symbole stanu grup** ○ ✎ ✔ ● (rysowane w programie) z legendą pod listą; aplikacja aparatu (EXIF „Software”) pod datą zdjęcia.
 - **Mapa trasy po dniach**: osobna trasa dla każdego dnia, domyślnie ostatni dzień, pozostałe włączane w legendzie; podsumowanie dnia (czas, km, tempo, zdjęcia/h, budynki); przejazdy (> 8 km/h) kropkowane i nie liczone do km pieszo.
+- **GPX a adresy**: samoczynne wyrównanie zegarów zegarka i telefonu; rozbieżność telefon–zegarek > 30 m albo pozycja telefonu starsza niż 15 s → podpowiedź z trasy GPX i grupa do sprawdzenia.
 - **Statystyki aparatów**: krótkie dwuwierszowe nagłówki, pełna nazwa w podpowiedzi.
 
