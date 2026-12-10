@@ -172,7 +172,7 @@ photos.forEach((p, i) => {{
 const extra = {extra};
 // 12.5: w oknie programu krótszy podpis źródeł (bez „Leaflet”).
 if (extra.compact) map.attributionControl.setPrefix(false);
-const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#1a7f37', '#e5534b', '◐ czeka na zapis'],
+const STATE_STYLE = {{done: ['#1a7f37', '#2da44e', '✔ udokumentowany'], pending: ['#9a6700', '#f2c94c', '◐ czeka na zapis'],
                      missing: ['#a40e26', '#e5534b', '✖ brak zdjęcia']}};
 function sendPick(lat, lon, id) {{
   if (!extra.bridge) return;
@@ -205,7 +205,7 @@ document.addEventListener('click', ev => {{
 }});
 extra.buildings.forEach(b => {{
   const st = STATE_STYLE[b.state] || STATE_STYLE.missing;
-  const marker = L.circleMarker([b.lat, b.lon], {{radius: 6, color: st[0], weight: b.state === 'pending' ? 3 : 2,
+  const marker = L.circleMarker([b.lat, b.lon], {{radius: 6, color: st[0], weight: 2,
     fillColor: st[1], fillOpacity: 0.85}}).addTo(map);
   marker.bindPopup('<b>' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') + '<br>' + st[2] +
     (extra.bridge ? '<br><button class="pick" style="margin-top:6px" data-lat="' + b.lat + '" data-lon="' + b.lon +
@@ -224,7 +224,7 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   d.innerHTML = '<b>Wybór adresu i kierunki zdjęć</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
   '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
   '<br><span class="lbl off">adres</span> spoza listy' +
-  (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#e5534b">●</span> ◐ ✖ budynki z listy (stan)' : '') +
+  (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#f2c94c">●</span> ◐ <span style="color:#e5534b">●</span> ✖ budynki z listy (stan)' : '') +
   (extra.bridge ? '<br><i>Kliknij mapę, aby wybrać adres w tym miejscu</i>' : '') +
   (photos.length > 1 ? '<hr style="margin:4px 0">' + photos.map((p, i) =>
      '<div class="ph" data-i="' + i + '" style="cursor:pointer"><span style="display:inline-block;width:10px;height:10px;' +
@@ -340,7 +340,7 @@ route.routes.forEach(r => {{
 // 12.3: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
 const STATES = {{
   done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#1a7f37', fill:'#2da44e'}},
-  pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#1a7f37', fill:'#e5534b'}},
+  pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#9a6700', fill:'#f2c94c'}},
   missing: {{sign:'✖', text:'brak zdjęcia', color:'#a40e26', fill:'#e5534b'}}
 }};
 const buildingLayer = L.layerGroup().addTo(map);
@@ -350,7 +350,7 @@ function drawBuildings() {{
   route.buildings.forEach(b => {{
     if (!showAll && !b.near) return;
     const st = STATES[b.state] || STATES.missing;
-    const marker = L.circleMarker([b.lat, b.lon], {{radius: 7, color: st.color, weight: b.state === 'pending' ? 3 : 2,
+    const marker = L.circleMarker([b.lat, b.lon], {{radius: 7, color: st.color, weight: 2,
       fillColor: st.fill, fillOpacity: 0.9}}).addTo(buildingLayer);
     marker.bindPopup('<b>' + st.sign + ' ' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') +
       '<br>' + st.text + (b.photos ? '<br>zdjęcia: ' + b.photos : '') +

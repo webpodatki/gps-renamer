@@ -156,5 +156,6 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
 8. **Symbole stanu grup** (`state_icon`): ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione, legenda pod listą.
 9. **Aplikacja aparatu** (EXIF „Software” albo XMP „CreatorTool”) pod datą zdjęcia na liście.
 10. **Statystyki aparatów**: krótkie nagłówki w dwóch wierszach (`camera_stats.SHORT_TITLES`), pełna nazwa w podpowiedzi, wartości wyśrodkowane, bez numerów wierszy; CSV bez zmian.
-11. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
+11. **Kolor ◐ „czeka na zapis”** na mapach: żółta kulka (wcześniej czerwona z zieloną obwódką) — jak żółta komórka w Excelu.
+12. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
 
