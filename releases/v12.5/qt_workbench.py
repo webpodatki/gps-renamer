@@ -2186,7 +2186,7 @@ class Workbench(QDialog):
             self.backend.save({p.name: parts for p in targets}, replace=True)
             for photo in targets:
                 self.nearest_drafts.pop(photo.name, None)
-            for group in {*self.selected_groups(), self.group}:
+            for group in [*self.selected_groups(), self.group]:  # 12.5: lista (Group nie jest haszowalna)
                 if group is not None:
                     self.drafts.pop(group.key, None)
             self.history.append((previous, len(targets)))
