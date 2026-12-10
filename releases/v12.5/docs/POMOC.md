@@ -193,6 +193,8 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 
 **Przejazdy (od 12.5):** gdy między dwoma kolejnymi zdjęciami jest skok szybszy niż marsz (ponad 8 km/h i co najmniej 150 m, np. przejazd samochodem w drugi rejon), mapa trasy nie rysuje go jako trasy pieszej. Widać go jako cienką kropkowaną linię, a w legendzie „km pieszo” liczone są tylko odcinki piesze.
 
+**Kilka dni w jednym folderze (od 12.5):** mapa trasy dzieli zdjęcia na dni. Na start widać tylko ostatni dzień. W legendzie zaznacz pola przy innych datach albo kliknij „pokaż wszystkie”; „tylko ostatni” wraca do widoku jednego dnia. Przerwa w zdjęciach dłuższa niż 30 minut urywa linię trasy.
+
 ## Instalacja i aktualizacja
 
 Od wersji 12.3 program raz na dobę sprawdza na GitHubie, czy jest nowsza wersja. Jeśli jest, pokazuje okienko z przyciskiem **Otwórz stronę pobierania** (albo „Nie przypominaj o tej wersji”). Program niczego nie pobiera ani nie instaluje sam; bez internetu po prostu nic nie pokazuje.

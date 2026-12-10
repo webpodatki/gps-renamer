@@ -301,6 +301,7 @@ def _route_length(points):
 # (np. przejazd samochodem w drugi rejon) nie jest rysowany jako trasa piesza ani doliczany do jej długości.
 WALK_MAX_KMH = 8.0
 JUMP_MIN_M = 150.0
+PAUSE_S = 30 * 60   # 12.5: przerwa dłuższa niż 30 min (np. inny dzień) — linia trasy się urywa
 
 
 def _seconds(stamp):
@@ -324,7 +325,12 @@ def split_walk(items):
             start, end = _seconds(previous[0]), _seconds(stamp)
             seconds = (end - start) if start is not None and end is not None else None
             fast = seconds is not None and (seconds <= 0 or meters / seconds * 3.6 > WALK_MAX_KMH)
-            if meters >= JUMP_MIN_M and fast:
+            if seconds is not None and seconds > PAUSE_S:
+                # długa przerwa albo inny dzień — bez linii (ani marsz, ani przejazd)
+                if len(current) > 1:
+                    segments.append(current)
+                current = []
+            elif meters >= JUMP_MIN_M and fast:
                 if len(current) > 1:
                     segments.append(current)
                 drives.append({"from": [previous[1], previous[2]], "to": [lat, lon], "m": round(meters),
@@ -343,11 +349,18 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
     track: [(czas, lat, lon)] z pliku GPX;
     buildings (12.3): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
     routes = []
-    for index, (camera, items) in enumerate(sorted(cameras.items())):
+    # 12.5: osobna trasa dla każdego dnia (zdjęcia z różnych dni w jednym folderze nie plączą się w jeden kłąb).
+    by_day = {}
+    for camera, items in cameras.items():
+        for item in items:
+            by_day.setdefault((item[0][:10], camera), []).append(item)
+    days = sorted({day for day, _ in by_day})
+    many_days = len(days) > 1
+    for index, ((day, camera), items) in enumerate(sorted(by_day.items())):
         items = sorted(items)
         segments, drives = split_walk([item for item in items if not item[4]])
         routes.append({
-            "camera": camera, "color": ROUTE_COLORS[index % len(ROUTE_COLORS)],
+            "camera": camera, "day": day, "color": ROUTE_COLORS[index % len(ROUTE_COLORS)],
             "segments": segments, "drives": drives,
             "length": round(sum(_route_length(segment) for segment in segments)),
             "start": items[0][0][11:16] if items else "", "end": items[-1][0][11:16] if items else "",
@@ -355,7 +368,7 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
                        for t, lat, lon, name, frozen in items],
         })
     gpx = [(lat, lon) for _, lat, lon in (track or [])]
-    data = json.dumps({"routes": routes, "gpx": gpx, "gpx_length": round(_route_length(gpx)),
+    data = json.dumps({"routes": routes, "days": days if many_days else [], "gpx": gpx, "gpx_length": round(_route_length(gpx)),
                        "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
                       ensure_ascii=False)
     page = build_html([], title)
@@ -371,18 +384,24 @@ if (route.gpx.length > 1) {{
     .bindTooltip('Trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km');
   route.gpx.forEach(p => bounds.push(p));
 }}
+// 12.5: każda trasa (dzień · aparat) w osobnej warstwie — w legendzie można ją ukryć albo pokazać sam jeden dzień.
+const dayLayers = [];
+const lastDay = route.days.length ? route.days[route.days.length - 1] : null;
 route.routes.forEach(r => {{
-  r.segments.forEach(seg => L.polyline(seg, {{color: r.color, weight: 4, opacity: 0.85}}).addTo(map)
+  const group = L.layerGroup();
+  dayLayers.push(group);
+  if (!lastDay || r.day === lastDay) group.addTo(map);
+  r.segments.forEach(seg => L.polyline(seg, {{color: r.color, weight: 4, opacity: 0.85}}).addTo(group)
     .bindTooltip(esc(r.camera) + ' · ' + r.start + '–' + r.end));
   // 12.5: przejazd (szybciej niż marsz) — cienka kropkowana linia, bez doliczania do trasy pieszej.
   r.drives.forEach(d => L.polyline([d.from, d.to], {{color: r.color, weight: 1.5, dashArray: '2 6', opacity: 0.6}})
-    .addTo(map).bindTooltip('Przejazd ' + d.t + ' · ' + (d.m / 1000).toFixed(2) + ' km' + (d.min ? ' w ' + d.min + ' min' : '') +
+    .addTo(group).bindTooltip('Przejazd ' + d.t + ' · ' + (d.m / 1000).toFixed(2) + ' km' + (d.min ? ' w ' + d.min + ' min' : '') +
       ' — szybciej niż marsz, nie liczony do trasy pieszej'));
   r.photos.forEach((p, i) => {{
-    bounds.push([p.lat, p.lon]);
+    if (!lastDay || r.day === lastDay) bounds.push([p.lat, p.lon]);
     L.circleMarker([p.lat, p.lon], {{pane: 'photosPane', radius: p.frozen ? 4 : 6, color: p.frozen ? r.color : '#fff',
       weight: 2, fillColor: p.frozen ? '#fff' : r.color, fillOpacity: p.frozen ? 0.3 : 1, dashArray: p.frozen ? '2 2' : null}})
-      .addTo(map).bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(r.camera) + ' · ' + p.t +
+      .addTo(group).bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(r.camera) + ' · ' + p.t +
         (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
   }});
 }});
@@ -414,13 +433,18 @@ drawBuildings();
 if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:18}}); else map.setView([52, 19], 6);
 const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
-  d.innerHTML = '<b>Mapa trasy</b>' + route.routes.map(r =>
-    '<div><span style="display:inline-block;width:18px;height:4px;background:' + r.color + ';margin:0 6px 3px 0"></span>' +
-    esc(r.camera) + ' · ' + r.start + '–' + r.end + ' · ' + (r.length / 1000).toFixed(2) + ' km pieszo · ' +
+  const manyDays = route.days.length > 1;
+  d.innerHTML = '<b>Mapa trasy</b>' + (manyDays ? ' · dni: ' + route.days.length +
+    ' <a href="#" data-days="all">pokaż wszystkie</a> · <a href="#" data-days="last">tylko ostatni</a>' : '') +
+    '<div style="max-height:40vh;overflow:auto">' + route.routes.map((r, i) =>
+    '<div>' + (manyDays ? '<input type="checkbox" data-route="' + i + '"' + (r.day === lastDay ? ' checked' : '') +
+    ' style="margin:0 4px -2px 0">' : '') +
+    '<span style="display:inline-block;width:18px;height:4px;background:' + r.color + ';margin:0 6px 3px 0"></span>' +
+    (manyDays ? '<b>' + esc(r.day) + '</b> · ' : '') + esc(r.camera) + ' · ' + r.start + '–' + r.end + ' · ' + (r.length / 1000).toFixed(2) + ' km pieszo · ' +
     r.photos.length + ' zdj.' + (r.photos.some(p => p.frozen) ? ' (' + r.photos.filter(p => p.frozen).length +
     ' z zamrożonym GPS — poza linią)' : '') + (r.drives.length ? '<br><span style="margin-left:24px;color:#666">' +
     'przejazdy: ' + r.drives.length + ' (' + (r.drives.reduce((a, d) => a + d.m, 0) / 1000).toFixed(2) +
-    ' km, kropkowane — nie liczone)</span>' : '') + '</div>').join('') +
+    ' km, kropkowane — nie liczone)</span>' : '') + '</div>').join('') + '</div>' +
     (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #2b2f36;margin:0 6px 3px 0">' +
      '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
     (route.buildings.length ? '<hr style="margin:4px 0"><b>Budynki z listy</b>' +
@@ -432,6 +456,28 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
      '<div style="margin-top:4px">Pokaż: <label><input type="radio" name="show" value="near" checked> przy trasie</label> ' +
      '<label><input type="radio" name="show" value="all"> wszystkie z listy</label></div>' : '');
   L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.disableScrollPropagation(d);
+  // 12.5: włączanie i wyłączanie dni; mapa dopasowuje się do widocznych zdjęć.
+  const boxes = Array.from(d.querySelectorAll('input[data-route]'));
+  function fitVisible() {{
+    const pts = [];
+    route.routes.forEach((r, i) => {{ if (map.hasLayer(dayLayers[i])) r.photos.forEach(p => pts.push([p.lat, p.lon])); }});
+    if (pts.length) map.fitBounds(pts, {{padding:[40,40], maxZoom:18}});
+  }}
+  boxes.forEach(el => el.addEventListener('change', () => {{
+    const layer = dayLayers[+el.dataset.route];
+    if (el.checked) layer.addTo(map); else map.removeLayer(layer);
+    fitVisible();
+  }}));
+  d.querySelectorAll('a[data-days]').forEach(a => a.addEventListener('click', ev => {{
+    ev.preventDefault();
+    boxes.forEach(el => {{
+      el.checked = a.dataset.days === 'all' || route.routes[+el.dataset.route].day === lastDay;
+      const layer = dayLayers[+el.dataset.route];
+      if (el.checked) layer.addTo(map); else map.removeLayer(layer);
+    }});
+    fitVisible();
+  }}));
   d.querySelectorAll('input[name=show]').forEach(el => el.addEventListener('change', () => {{
     showAll = el.value === 'all' && el.checked;
     drawBuildings();

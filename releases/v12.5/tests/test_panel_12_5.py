@@ -100,6 +100,22 @@ class WalkTest(unittest.TestCase):
         self.assertIn('"drives": [{', page)
         self.assertIn("km pieszo", page)
 
+    def test_days_split(self):
+        import json, re
+        cam = [("2026-12-08 10:00:00", 54.38, 19.82, "a.jpg", False), ("2026-12-08 10:02:00", 54.3818, 19.82, "b.jpg", False),
+               ("2026-12-10 11:00:00", 54.10, 19.40, "c.jpg", False), ("2026-12-10 11:02:00", 54.1018, 19.40, "d.jpg", False)]
+        page = build_route_html({"OnePlus": cam})
+        data = json.loads(re.search(r"const route = (\{.*?\});\n", page, re.S).group(1))
+        self.assertEqual(data["days"], ["2026-12-08", "2026-12-10"])
+        self.assertEqual([r["day"] for r in data["routes"]], ["2026-12-08", "2026-12-10"])
+        self.assertTrue(all(not r["drives"] for r in data["routes"]))
+
+    def test_long_pause_no_line(self):
+        items = [("2026-12-10 09:00:00", 54.38, 19.82), ("2026-12-10 09:01:00", 54.3803, 19.82),
+                 ("2026-12-10 14:00:00", 54.3806, 19.82), ("2026-12-10 14:01:00", 54.3809, 19.82)]
+        segments, drives = split_walk(items)
+        self.assertEqual((len(segments), len(drives)), (2, 0))
+
 
 class ClockOffsetTest(unittest.TestCase):
     def test_watch_offset_found(self):
