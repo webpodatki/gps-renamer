@@ -124,6 +124,6 @@ Copyright © 2026 Rafał Kotyła
 - **Tabela**: podgląd zakładki „Dokumentacja zdjęciowa” (`excel_status.documentation_rows` — te same wiersze co w Excelu).
 - **„✔ Zatwierdź i zmień nazwy”** zastępuje „Zatwierdź zapisane wybory”, „Zmień nazwy plików” i „Zapisz Excel”; ostrzeżenie i samoczynne ponawianie zapisu, gdy Excel blokuje plik.
 - **Symbole stanu grup** ○ ✎ ✔ ● (rysowane w programie) z legendą pod listą; aplikacja aparatu (EXIF „Software”) pod datą zdjęcia.
-- **Mapa trasy po dniach**: osobna trasa dla każdego dnia, domyślnie ostatni dzień, pozostałe włączane w legendzie; przejazdy (> 8 km/h) kropkowane i nie liczone do km pieszo.
+- **Mapa trasy po dniach**: osobna trasa dla każdego dnia, domyślnie ostatni dzień, pozostałe włączane w legendzie; podsumowanie dnia (czas, km, tempo, zdjęcia/h, budynki); przejazdy (> 8 km/h) kropkowane i nie liczone do km pieszo.
 - **Statystyki aparatów**: krótkie dwuwierszowe nagłówki, pełna nazwa w podpowiedzi.
 

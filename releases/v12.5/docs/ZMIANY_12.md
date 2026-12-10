@@ -164,6 +164,6 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
     - zdjęcie z GPS telefonu: gdy pozycja telefonu i zegarka różnią się o ponad 30 m (`GPX_CONFLICT_M`) — zdjęcie do sprawdzenia, adres z trasy GPX jako druga propozycja, opis „telefon i zegarek różnią się o … m”;
     - pozycja w telefonie starsza niż 15 s (`GPX_STALE_S`) — adres z trasy GPX na pierwszym miejscu propozycji; gdy różni się od propozycji telefonu, grupa idzie do sprawdzenia;
     - niezgodność źródeł tylko obniża pewność (reguła ostrożności); GPX nigdy nie zatwierdza adresu sam.
-15. **Mapa trasy: podział na dni.** Zdjęcia z różnych dni w jednym folderze nie tworzą już kłębu linii: każdy dzień (i aparat) to osobna trasa z datą w legendzie. Domyślnie widać ostatni dzień; pola wyboru w legendzie włączają inne dni („pokaż wszystkie”, „tylko ostatni”). Przerwa dłuższa niż 30 min urywa linię bez rysowania przejazdu.
+15. **Mapa trasy: podział na dni.** Zdjęcia z różnych dni w jednym folderze nie tworzą już kłębu linii: każdy dzień (i aparat) to osobna trasa z datą w legendzie. Domyślnie widać ostatni dzień; pola wyboru w legendzie włączają inne dni („pokaż wszystkie”, „tylko ostatni”). Przerwa dłuższa niż 30 min urywa linię bez rysowania przejazdu. Pod listą: podsumowanie dnia (lub zaznaczonych dni) — czas w terenie, km pieszo i tempo, zdjęcia na godzinę, udokumentowane budynki i minuty na budynek, przejazdy.
 16. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
 

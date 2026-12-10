@@ -447,6 +447,7 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
     ' km, kropkowane — nie liczone)</span>' : '') + '</div>').join('') + '</div>' +
     (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #2b2f36;margin:0 6px 3px 0">' +
      '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
+    '<div id="daysum" style="margin-top:4px;padding-top:4px;border-top:1px solid #ddd"></div>' +
     (route.buildings.length ? '<hr style="margin:4px 0"><b>Budynki z listy</b>' +
      ['done', 'pending', 'missing'].map(k => {{ const st = STATES[k];
        const shown = route.buildings.filter(b => b.state === k);
@@ -459,7 +460,31 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   L.DomEvent.disableScrollPropagation(d);
   // 12.5: włączanie i wyłączanie dni; mapa dopasowuje się do widocznych zdjęć.
   const boxes = Array.from(d.querySelectorAll('input[data-route]'));
+  // 12.5: podsumowanie dnia (albo zaznaczonych dni).
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3, 5) + +t.slice(6, 8) / 60;
+  function summary() {{
+    const shown = route.routes.filter((r, i) => map.hasLayer(dayLayers[i]));
+    const days = new Set(shown.map(r => r.day));
+    let minutes = 0, walk = 0, drive = 0, photos = 0;
+    shown.forEach(r => {{
+      if (r.photos.length) minutes += Math.max(0, mins(r.photos[r.photos.length - 1].t) - mins(r.photos[0].t));
+      walk += r.length; photos += r.photos.length; drive += r.drives.reduce((a, x) => a + x.m, 0);
+    }});
+    const built = route.buildings.filter(b => b.state !== 'missing' && (b.dates || []).some(x => days.has(x))).length;
+    const hours = minutes / 60;
+    const fmt = m => Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0') + ' min';
+    const el = d.querySelector('#daysum');
+    if (!shown.length) {{ el.innerHTML = '<i>Zaznacz dzień, aby zobaczyć podsumowanie.</i>'; return; }}
+    el.innerHTML = '<b>Podsumowanie ' + (days.size > 1 ? days.size + ' dni' : 'dnia') + '</b><br>' +
+      'w terenie ' + fmt(minutes) + ' · ' + (walk / 1000).toFixed(2) + ' km pieszo' +
+      (hours > 0.1 ? ' (' + (walk / 1000 / hours).toFixed(1) + ' km/h)' : '') + '<br>' +
+      '' + photos + ' zdj.' + (hours > 0.1 ? ' (' + Math.round(photos / hours) + ' na godzinę)' : '') +
+      (route.buildings.length ? ' · ' + built + ' bud. udokumentowanych' +
+        (hours > 0.1 && built ? ' (' + Math.round(minutes / built) + ' min na budynek)' : '') : '') +
+      (drive ? '<br>przejazdy ' + (drive / 1000).toFixed(2) + ' km' : '');
+  }}
   function fitVisible() {{
+    summary();
     const pts = [];
     route.routes.forEach((r, i) => {{ if (map.hasLayer(dayLayers[i])) r.photos.forEach(p => pts.push([p.lat, p.lon])); }});
     if (pts.length) map.fitBounds(pts, {{padding:[40,40], maxZoom:18}});
@@ -478,6 +503,7 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
     }});
     fitVisible();
   }}));
+  setTimeout(summary, 0);
   d.querySelectorAll('input[name=show]').forEach(el => el.addEventListener('change', () => {{
     showAll = el.value === 'all' && el.checked;
     drawBuildings();
