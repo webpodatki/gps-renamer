@@ -157,5 +157,7 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
 9. **Aplikacja aparatu** (EXIF „Software” albo XMP „CreatorTool”) pod datą zdjęcia na liście.
 10. **Statystyki aparatów**: krótkie nagłówki w dwóch wierszach (`camera_stats.SHORT_TITLES`), pełna nazwa w podpowiedzi, wartości wyśrodkowane, bez numerów wierszy; CSV bez zmian.
 11. **Kolor ◐ „czeka na zapis”** na mapach: żółta kulka (wcześniej czerwona z zieloną obwódką) — jak żółta komórka w Excelu.
-12. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
+12. **Mapa trasy: przejazdy.** Kontrola jest piesza (szybki marsz ok. 7 km/h). Gdy między kolejnymi zdjęciami jest skok ≥ 150 m szybszy niż 8 km/h (np. przejazd samochodem w drugi rejon), linia trasy się przerywa; przejazd to cienka kropkowana linia z dymkiem (czas, km), a długość w legendzie to „km pieszo” bez przejazdów (`view_map.split_walk`).
+13. **Mapa trasy: czytelność.** Budynki z listy mniejsze i półprzezroczyste, pod trasą (osobna warstwa); punkty zdjęć na wierzchu, większe, z białą obwódką; trasa GPX ciemniejsza i grubsza.
+14. Numer wersji 12.5 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_panel_12_5.py`.
 

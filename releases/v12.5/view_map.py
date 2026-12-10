@@ -297,6 +297,47 @@ def _route_length(points):
     return total
 
 
+# 12.5: kontrola jest piesza — szybki marsz to ok. 7 km/h. Szybszy „przeskok” między kolejnymi zdjęciami
+# (np. przejazd samochodem w drugi rejon) nie jest rysowany jako trasa piesza ani doliczany do jej długości.
+WALK_MAX_KMH = 8.0
+JUMP_MIN_M = 150.0
+
+
+def _seconds(stamp):
+    from datetime import datetime
+    try:
+        return datetime.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S").timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def split_walk(items):
+    """items: [(czas, lat, lon, ...)] posortowane według czasu (bez zamrożonych).
+    Zwraca (odcinki piesze [[(lat, lon), ...]], przejazdy [{"from", "to", "m", "min"}])."""
+    segments, drives = [], []
+    current = []
+    previous = None
+    for item in items:
+        stamp, lat, lon = item[0], item[1], item[2]
+        if previous is not None:
+            meters = _route_length([(previous[1], previous[2]), (lat, lon)])
+            start, end = _seconds(previous[0]), _seconds(stamp)
+            seconds = (end - start) if start is not None and end is not None else None
+            fast = seconds is not None and (seconds <= 0 or meters / seconds * 3.6 > WALK_MAX_KMH)
+            if meters >= JUMP_MIN_M and fast:
+                if len(current) > 1:
+                    segments.append(current)
+                drives.append({"from": [previous[1], previous[2]], "to": [lat, lon], "m": round(meters),
+                               "min": round(seconds / 60) if seconds and seconds > 0 else 0,
+                               "t": f"{previous[0][11:16]}–{stamp[11:16]}"})
+                current = []
+        current.append((lat, lon))
+        previous = item
+    if len(current) > 1:
+        segments.append(current)
+    return segments, drives
+
+
 def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy"):
     """cameras: {nazwa aparatu: [(czas 'YYYY-MM-DD HH:MM:SS', lat, lon, nazwa pliku, zamrożone), ...]}
     track: [(czas, lat, lon)] z pliku GPX;
@@ -304,10 +345,11 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
     routes = []
     for index, (camera, items) in enumerate(sorted(cameras.items())):
         items = sorted(items)
-        live = [(lat, lon) for _, lat, lon, _, frozen in items if not frozen]
+        segments, drives = split_walk([item for item in items if not item[4]])
         routes.append({
             "camera": camera, "color": ROUTE_COLORS[index % len(ROUTE_COLORS)],
-            "line": live, "length": round(_route_length(live)),
+            "segments": segments, "drives": drives,
+            "length": round(sum(_route_length(segment) for segment in segments)),
             "start": items[0][0][11:16] if items else "", "end": items[-1][0][11:16] if items else "",
             "photos": [{"t": t[11:19], "lat": lat, "lon": lon, "name": name, "frozen": bool(frozen)}
                        for t, lat, lon, name, frozen in items],
@@ -321,23 +363,30 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
     return head + f"""const route = {data};
 const bounds = [];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));
+// 12.5: budynki z listy pod trasą (osobna warstwa niżej), trasa i zdjęcia na wierzchu.
+map.createPane('buildingsPane'); map.getPane('buildingsPane').style.zIndex = 390;
+map.createPane('photosPane'); map.getPane('photosPane').style.zIndex = 450;
 if (route.gpx.length > 1) {{
-  L.polyline(route.gpx, {{color:'#555', weight:3, dashArray:'6 6', opacity:0.8}}).addTo(map)
+  L.polyline(route.gpx, {{color:'#2b2f36', weight:4, dashArray:'8 6', opacity:0.9}}).addTo(map)
     .bindTooltip('Trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km');
   route.gpx.forEach(p => bounds.push(p));
 }}
 route.routes.forEach(r => {{
-  if (r.line.length > 1) L.polyline(r.line, {{color: r.color, weight: 4, opacity: 0.85}}).addTo(map)
-    .bindTooltip(esc(r.camera) + ' · ' + r.start + '–' + r.end);
+  r.segments.forEach(seg => L.polyline(seg, {{color: r.color, weight: 4, opacity: 0.85}}).addTo(map)
+    .bindTooltip(esc(r.camera) + ' · ' + r.start + '–' + r.end));
+  // 12.5: przejazd (szybciej niż marsz) — cienka kropkowana linia, bez doliczania do trasy pieszej.
+  r.drives.forEach(d => L.polyline([d.from, d.to], {{color: r.color, weight: 1.5, dashArray: '2 6', opacity: 0.6}})
+    .addTo(map).bindTooltip('Przejazd ' + d.t + ' · ' + (d.m / 1000).toFixed(2) + ' km' + (d.min ? ' w ' + d.min + ' min' : '') +
+      ' — szybciej niż marsz, nie liczony do trasy pieszej'));
   r.photos.forEach((p, i) => {{
     bounds.push([p.lat, p.lon]);
-    L.circleMarker([p.lat, p.lon], {{radius: p.frozen ? 4 : 5, color: r.color, weight: 2,
-      fillColor: p.frozen ? '#fff' : r.color, fillOpacity: p.frozen ? 0.3 : 0.9, dashArray: p.frozen ? '2 2' : null}})
+    L.circleMarker([p.lat, p.lon], {{pane: 'photosPane', radius: p.frozen ? 4 : 6, color: p.frozen ? r.color : '#fff',
+      weight: 2, fillColor: p.frozen ? '#fff' : r.color, fillOpacity: p.frozen ? 0.3 : 1, dashArray: p.frozen ? '2 2' : null}})
       .addTo(map).bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(r.camera) + ' · ' + p.t +
         (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
   }});
 }});
-// 12.3: stany budynków z listy — ✔ zielona kulka, ◐ czerwona z zieloną obwódką, ✖ czerwona.
+// 12.3: stany budynków z listy — ✔ zielona kulka, ◐ żółta (12.5), ✖ czerwona.
 const STATES = {{
   done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#1a7f37', fill:'#2da44e'}},
   pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#9a6700', fill:'#f2c94c'}},
@@ -350,8 +399,8 @@ function drawBuildings() {{
   route.buildings.forEach(b => {{
     if (!showAll && !b.near) return;
     const st = STATES[b.state] || STATES.missing;
-    const marker = L.circleMarker([b.lat, b.lon], {{radius: 7, color: st.color, weight: 2,
-      fillColor: st.fill, fillOpacity: 0.9}}).addTo(buildingLayer);
+    const marker = L.circleMarker([b.lat, b.lon], {{pane: 'buildingsPane', radius: 5, color: st.color, weight: 1.5,
+      opacity: 0.8, fillColor: st.fill, fillOpacity: 0.55}}).addTo(buildingLayer);
     marker.bindPopup('<b>' + st.sign + ' ' + esc(b.label) + '</b>' + (b.id ? '<br>ID: ' + esc(b.id) : '') +
       '<br>' + st.text + (b.photos ? '<br>zdjęcia: ' + b.photos : '') +
       (b.dates && b.dates.length ? '<br>daty: ' + esc(b.dates.join(', ')) : ''));
@@ -367,10 +416,12 @@ const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   d.innerHTML = '<b>Mapa trasy</b>' + route.routes.map(r =>
     '<div><span style="display:inline-block;width:18px;height:4px;background:' + r.color + ';margin:0 6px 3px 0"></span>' +
-    esc(r.camera) + ' · ' + r.start + '–' + r.end + ' · ' + (r.length / 1000).toFixed(2) + ' km · ' +
+    esc(r.camera) + ' · ' + r.start + '–' + r.end + ' · ' + (r.length / 1000).toFixed(2) + ' km pieszo · ' +
     r.photos.length + ' zdj.' + (r.photos.some(p => p.frozen) ? ' (' + r.photos.filter(p => p.frozen).length +
-    ' z zamrożonym GPS — poza linią)' : '') + '</div>').join('') +
-    (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #555;margin:0 6px 3px 0">' +
+    ' z zamrożonym GPS — poza linią)' : '') + (r.drives.length ? '<br><span style="margin-left:24px;color:#666">' +
+    'przejazdy: ' + r.drives.length + ' (' + (r.drives.reduce((a, d) => a + d.m, 0) / 1000).toFixed(2) +
+    ' km, kropkowane — nie liczone)</span>' : '') + '</div>').join('') +
+    (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #2b2f36;margin:0 6px 3px 0">' +
      '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
     (route.buildings.length ? '<hr style="margin:4px 0"><b>Budynki z listy</b>' +
      ['done', 'pending', 'missing'].map(k => {{ const st = STATES[k];

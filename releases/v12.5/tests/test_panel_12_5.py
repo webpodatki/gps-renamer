@@ -16,7 +16,7 @@ from camera_stats import COLUMNS, SHORT_TITLES  # noqa: E402
 from object_list import DONE, MISSING, PENDING  # noqa: E402
 from photo_info import as_text, read_info, software  # noqa: E402
 from test_documentation_12_3 import make_project, make_xlsx  # noqa: E402
-from view_map import build_html  # noqa: E402
+from view_map import build_html, build_route_html, split_walk  # noqa: E402
 
 
 def make_photo(folder, software_name="Open Camera", gps=True):
@@ -74,6 +74,31 @@ class DocumentationRowsTest(unittest.TestCase):
         self.assertEqual(lines[0][1][0], 101)
         self.assertEqual(len(lines[0][1]), len(excel_status.HEADERS))
         self.assertFalse(excel_status.documentation_busy(project))
+
+
+class WalkTest(unittest.TestCase):
+    def test_drive_breaks_route(self):
+        items = [("2026-12-10 11:00:00", 54.3800, 19.8200), ("2026-12-10 11:01:00", 54.3803, 19.8202),
+                 # 1,3 km w 4 minuty (ok. 20 km/h) — przejazd samochodem
+                 ("2026-12-10 11:05:00", 54.3920, 19.8250), ("2026-12-10 11:06:00", 54.3922, 19.8252)]
+        segments, drives = split_walk(items)
+        self.assertEqual(len(segments), 2)
+        self.assertEqual(len(drives), 1)
+        self.assertEqual(drives[0]["min"], 4)
+        self.assertGreater(drives[0]["m"], 1200)
+
+    def test_walk_and_gps_jitter_stay(self):
+        # 200 m w 2 minuty = 6 km/h (marsz); 30 m w 5 s = szum GPS, za krótko na przejazd
+        items = [("2026-12-10 11:00:00", 54.3800, 19.8200), ("2026-12-10 11:02:00", 54.3818, 19.8200),
+                 ("2026-12-10 11:02:05", 54.38207, 19.8200)]
+        segments, drives = split_walk(items)
+        self.assertEqual((len(segments), len(drives)), (1, 0))
+
+    def test_route_html(self):
+        page = build_route_html({"OnePlus": [("2026-12-10 11:00:00", 54.38, 19.82, "a.jpg", False),
+                                             ("2026-12-10 11:05:00", 54.392, 19.825, "b.jpg", False)]})
+        self.assertIn('"drives": [{', page)
+        self.assertIn("km pieszo", page)
 
 
 class MapAndStatsTest(unittest.TestCase):
