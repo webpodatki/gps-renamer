@@ -1,0 +1,59 @@
+param(
+    [Parameter(Mandatory)][string]$InputDirectory,
+    [string]$Python = 'python',
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist')
+)
+$ErrorActionPreference = 'Stop'
+$inputs = (Resolve-Path -LiteralPath $InputDirectory).Path
+$Python = (Get-Command $Python -CommandType Application).Source
+$seed = (Resolve-Path -LiteralPath (Join-Path $inputs 'prg-wm.sqlite')).Path
+$countries = Join-Path $PSScriptRoot "countries.json.gz"
+$boundaries = (Resolve-Path -LiteralPath (Join-Path $inputs 'prg-boundaries.json.gz')).Path
+$helpFile = Join-Path $PSScriptRoot 'docs\POMOC.md'
+$featuresFile = Join-Path $PSScriptRoot 'docs\FUNKCJE.md'
+$notices = (Resolve-Path -LiteralPath (Join-Path $inputs 'Licencje')).Path
+$icon = Join-Path $inputs 'v10-icon.ico'
+$iconArgs = @()
+$compilerIcon = @()
+if (Test-Path -LiteralPath $icon -PathType Leaf) {
+    $iconArgs = @('--icon', $icon)
+    $compilerIcon = @("/win32icon:$icon")
+}
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { throw "Missing .NET Framework x64 compiler: $csc" }
+& $Python -c "import struct, sys; sys.exit(struct.calcsize('P') != 8)"
+if ($LASTEXITCODE) { throw 'Use 64-bit Python.' }
+$output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
+$scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $output '.build')).FullName
+# 12.1: nazwa programu bez numeru wersji (jeden folder instalacji); numer wersji tylko w nazwie instalatora.
+$version = '12.6'
+$name = 'GPS_Renamer'
+& $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
+    --specpath $scratch --workpath $scratch --distpath $output @iconArgs `
+    --add-data "$($seed):." --add-data "$($boundaries):." --add-data "$($countries):." --add-data "$($helpFile):docs" --add-data "$($featuresFile):docs" `
+    (Join-Path $PSScriptRoot 'GPS_Renamer.py')
+if ($LASTEXITCODE) { throw 'PyInstaller failed.' }
+
+$app = Join-Path $output $name
+Copy-Item -LiteralPath $notices -Destination (Join-Path $app 'Licencje') -Recurse
+$payload = Join-Path $scratch 'installer-payload.zip'
+Push-Location $app
+try {
+    & tar.exe -a -cf $payload (Get-ChildItem -Force | ForEach-Object Name)
+    if ($LASTEXITCODE) { throw 'Unable to create installer payload.' }
+} finally {
+    Pop-Location
+}
+
+$uninstall = Join-Path $scratch 'Odinstaluj.exe'
+& $csc /nologo /target:winexe /optimize+ /platform:x64 /r:System.Windows.Forms.dll `
+    @compilerIcon "/out:$uninstall" (Join-Path $PSScriptRoot 'installer\Uninstall.cs')
+if ($LASTEXITCODE) { throw 'Uninstaller compilation failed.' }
+
+$setup = Join-Path $output "$($name)_$($version)_Setup.exe"
+& $csc /nologo /target:winexe /optimize+ /platform:x64 /r:System.Windows.Forms.dll `
+    /r:System.Drawing.dll /r:System.IO.Compression.dll @compilerIcon `
+    "/resource:$payload,GPSRenamer.Windows.zip" "/resource:$uninstall,GPSRenamer.Uninstall.exe" `
+    "/out:$setup" (Join-Path $PSScriptRoot 'installer\Setup.cs')
+if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
+Get-FileHash -LiteralPath $setup -Algorithm SHA256
