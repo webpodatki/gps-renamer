@@ -31,7 +31,7 @@ class MapHtmlTest(unittest.TestCase):
         page = build_html([{"name": "A.jpg", "lat": 54.38, "lon": 19.82, "direction": 30}], compact=True)
         self.assertIn("window.gpsFocus", page)
         self.assertIn("'gps-pick|'", page)
-        self.assertIn("toBounds(200)", page)  # min. 100 m od środka
+        self.assertIn("toBounds(80)", page)  # min. 40 m od środka
 
     def test_route_legend_sections(self):
         page = build_route_html({"OnePlus": [("2026-12-10 10:00:00", 54.38, 19.82, "A.jpg", False)]},
