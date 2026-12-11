@@ -1,0 +1,2489 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright © 2026 Rafał Kotyła
+"""Połączony podgląd grup i kolejka zmiany nazw."""
+import html
+from dataclasses import dataclass
+from math import isfinite
+from queue import Empty, Queue
+from threading import Thread
+
+from PySide6.QtCore import QSettings, QEvent, QItemSelectionModel, QPoint, QSignalBlocker, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import (QColor, QStandardItem, QStandardItemModel, QDesktopServices, QFont, QIcon, QImageReader, QKeySequence, QPainter, QPixmap,
+                           QShortcut)
+from PySide6.QtNetwork import QNetworkAccessManager
+from PySide6.QtWidgets import (
+    QMenu,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QToolButton,
+    QCompleter, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
+    QGridLayout, QHeaderView, QTabWidget, QTableWidget, QTableWidgetItem,
+)
+from shiboken6 import isValid
+
+# 12.5: mapa w oknie programu (Qt WebEngine). Bez tego modułu mapa otwiera się w przeglądarce, jak dotąd.
+try:
+    from PySide6.QtWebEngineCore import QWebEngineSettings
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+except ImportError:  # pragma: no cover — zależy od instalacji
+    QWebEngineView = None
+
+from address_engine import address_key
+from view_map import ROUTE_COLORS, photo_color, write_map, write_route_map
+from photo_info import as_text as info_as_text, read_info, software as photo_software
+from explorer_select import show_in_folder
+from qt_address_review import Review
+from qt_interface import button, section, set_button
+
+PHASES = {"review": "Wymaga decyzji", "certain": "Propozycja pewna",
+          "ready": "Gotowe do zmiany nazwy", "done": "Zmienione nazwy", "skip": "Pominięte"}
+ROLE = Qt.ItemDataRole.UserRole
+
+
+def quantity(number, forms=("zdjęcie", "zdjęcia", "zdjęć")):
+    slot = 0 if number == 1 else 1 if 2 <= number % 10 <= 4 and not 12 <= number % 100 <= 14 else 2
+    return f"{number} {forms[slot]}"
+
+
+def format_address(parts):
+    return ", ".join(part for part in parts if part)
+
+
+@dataclass
+class Group:
+    key: tuple
+    phase: str
+    title: str
+    members: list
+
+
+@dataclass(frozen=True)
+class Draft:
+    address: tuple[str, str, str]
+    included: frozenset[str]
+
+    @property
+    def ready(self):
+        return bool(self.included and self.address[0] and (self.address[1] or self.address[2]))
+
+
+def lead(photo):
+    # 12.0: gdy zdjęcie ma kierunek, grupę wyznacza budynek, na który był skierowany aparat
+    # (★ zalecany, potem z listy i w kierunku, potem w kierunku). Zdjęcia z jednego miejsca
+    # w różne strony trafiają dzięki temu do różnych grup.
+    ranks = {parts: rank for parts, _text, rank in getattr(photo, "marks", ())}
+    if photo.shadow_address and ranks.get(photo.shadow_address, 2) <= 2:
+        return photo.shadow_address
+    candidates = [candidate for candidate in photo.alternatives if candidate[0][0] and candidate[0][2]]
+    aimed = [candidate for candidate in candidates if ranks.get(candidate[0], 3) <= 2]
+    if aimed:
+        return min(aimed, key=lambda candidate: (ranks[candidate[0]], candidate[1]))[0]
+    if photo.shadow_address:
+        return photo.shadow_address
+    return min(candidates, key=lambda candidate: candidate[1])[0] if candidates else None
+
+
+def read_scaled_image(path, side):
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)
+    dim = reader.size()
+    if dim.isValid():
+        reader.setScaledSize(dim.scaled(QSize(side, side), Qt.AspectRatioMode.KeepAspectRatio))
+    return reader.read()
+
+
+def read_thumbnail(path, outcome):
+    try:
+        outcome.put(read_scaled_image(path, 76))
+    except Exception:
+        outcome.put(None)
+
+
+
+STATE_COLORS = {"none": "#8c959f", "draft": "#bf8700", "ready": "#1a7f37", "done": "#1f6feb", "skip": "#c9cdd1"}
+_STATE_ICONS = {}
+
+
+def state_icon(kind):
+    """12.5: cienki symbol stanu grupy: ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione."""
+    if kind in _STATE_ICONS:
+        return _STATE_ICONS[kind]
+    from PySide6.QtGui import QPen
+    size = 32
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(STATE_COLORS[kind]), 2.6)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    if kind == "draft":  # ołówek
+        painter.drawLine(9, 23, 22, 10)
+        painter.drawLine(12, 26, 25, 13)
+        painter.drawLine(22, 10, 25, 13)
+        painter.drawLine(9, 23, 7, 28)
+        painter.drawLine(7, 28, 12, 26)
+    elif kind == "ready":  # ptaszek
+        painter.drawPolyline([QPoint(7, 17), QPoint(13, 23), QPoint(25, 9)])
+    elif kind == "done":  # pełna kropka
+        painter.setBrush(QColor(STATE_COLORS[kind]))
+        painter.drawEllipse(9, 9, 14, 14)
+    elif kind == "skip":
+        painter.drawLine(9, 16, 23, 16)
+    else:  # pusty krążek
+        painter.drawEllipse(9, 9, 14, 14)
+    painter.end()
+    _STATE_ICONS[kind] = QIcon(pix)
+    return _STATE_ICONS[kind]
+
+
+def session_icon(kind):
+    """12.3: proste ikonki rysowane w programie (bez logo firm): „sheet” — arkusz, „route” — trasa z pinezką."""
+    size = 44
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    from PySide6.QtGui import QPen
+    if kind == "sheet_open":
+        # 12.4: mniejszy arkusz i cienka strzałka „otwórz” w prawym górnym rogu
+        painter.setPen(QPen(QColor("#2e8b57"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(5, 13, 26, 26, 4, 4)
+        painter.setPen(QPen(QColor("#2e8b57"), 1.4))
+        for x in (14, 22):
+            painter.drawLine(x, 14, x, 38)
+        for y in (22, 30):
+            painter.drawLine(6, y, 30, y)
+        arrow = QPen(QColor("#2e8b57"), 2.2)
+        arrow.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(arrow)
+        painter.drawLine(24, 20, 38, 6)
+        painter.drawLine(38, 6, 30, 6)
+        painter.drawLine(38, 6, 38, 14)
+    elif kind == "sheet":
+        # lekki arkusz: cienki zielony kontur i cienka kratka
+        painter.setPen(QPen(QColor("#2e8b57"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(7, 7, 30, 30, 4, 4)
+        painter.setPen(QPen(QColor("#2e8b57"), 1.4))
+        for x in (17, 27):
+            painter.drawLine(x, 8, x, 36)
+        for y in (17, 27):
+            painter.drawLine(8, y, 36, y)
+    else:
+        pen = QPen(QColor("#1f6feb"), 2.2)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawPolyline([QPoint(6, 37), QPoint(15, 28), QPoint(24, 32), QPoint(31, 21)])
+        painter.setPen(QPen(QColor("#d1242f"), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(27, 5, 12, 12)
+        painter.drawLine(33, 17, 33, 22)
+    painter.end()
+    return QIcon(pix)
+
+
+class Workbench(QDialog):
+    # Both displays use the same OSM link and Geoportal response behavior.
+    open_map = Review.open_map
+    open_geoportal = Review.open_geoportal
+
+    def __init__(self, app, backend):
+        super().__init__(app.root)
+        self.app, self.backend = app, backend
+        self.photo_folder = backend.folder
+        self.window = self
+        self._closed = False
+        self.finished.connect(self.mark_closed)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle("GPS Renamer — Sprawdź i zmień nazwy")
+        self.setMinimumSize(1200, 690)
+        self.resize(1440, 740)
+        self.history = []
+        self.address_source = ""  # 12.4: skąd jest adres w polach (propozycja, mapa, ręcznie…)
+        self._note_targets = None
+        self.photo_notes = {}
+        self.drafts = {}
+        self.nearest_drafts = {}
+        self.skipped = set()
+        self.exceptions = set()
+        self.joined = {}
+        self.online_candidates = {}
+        self.included = set()
+        self.range_anchor = None
+        self.highlighted = set()
+        self.photo_rows = {}
+        self.pending_thumbnails = {}
+        self.thumbnail_job = None
+        self.thumbnail_timer = QTimer(self)
+        self.thumbnail_timer.setInterval(40)
+        self.thumbnail_timer.timeout.connect(self.load_visible_thumbnail)
+        self.groups = {}
+        self.group = None
+        self.look_at = None
+        self.network = QNetworkAccessManager(self)
+        self.setObjectName("workbench")
+        self.setStyleSheet("""
+            QDialog#workbench, QWidget#workDetails, QWidget#workPhotos { background: white; }
+            QWidget#workSidebar, QFrame#workHeader { background: #f2f5f9; }
+            QFrame#workHeader { border: 1px solid #d5dfe9; border-radius: 6px; }
+            QFrame#workHeader QLabel, QLabel#workBrand { background: transparent; }
+            QLabel#workBrand { font-weight: 600; }
+            QLabel#workTitle { font-size: 13.5pt; font-weight: 600; background: white; }
+            QLabel#workReason { background: #fff0cc; color: #2b3038; padding: 6px 9px; border-radius: 4px; }
+            QFrame#workCandidates { background: #f7f9fc; border: 1px solid #dce5ef; border-radius: 4px; }
+            QLabel#candidateCaption { font-weight: 600; background: transparent; }
+            QLabel#candidateHint { color: #40546b; background: transparent; }
+            QListWidget#workGroups { background: #f2f5f9; border: none; }
+            QListWidget#workGroups::item { background: white; border: 1px solid #d5dfe9;
+                border-radius: 5px; padding: 4px 7px; margin: 2px 2px 2px 0; color: #182738; }
+            QListWidget#workGroups::item:selected { background: #e2effd; border-color: #b6d2f3; }
+            QListWidget#workGroups::item:disabled { background: #f2f5f9; border-color: transparent; color: #405a74; }
+            QFrame#workOperations { background: white; border: 1px solid #d5dfe9; border-radius: 4px; }
+            QFrame#workPhotoRow[highlighted="true"],
+            QFrame#workPhotoRow[highlighted="true"] QLabel,
+            QFrame#workPhotoRow[highlighted="true"] QCheckBox,
+            QFrame#workPhotoRow[highlighted="true"] QPushButton#workFilename { background: #e2effd; }
+            QScrollArea#workScroll { background: white; border: none; }
+            QPushButton[bestCandidate="true"], QPushButton#primary[bestCandidate="true"] {
+                border: 2px solid #1a7f37; }
+            QFrame#workPhotoRow { background: white; border-top: 1px solid #d5dfe9; }
+            QFrame#workPhotoRow QLabel, QFrame#workPhotoRow QCheckBox { background: white; }
+            QPushButton#workFilename { background: white; border: none; text-align: left;
+                padding: 0px; font-weight: 600; }
+            QPushButton#workFilename:hover { color: #175597; }
+            QWidget#workSide { background: white; }
+            QWidget#workSideStrip { background: #f2f5f9; border-left: 1px solid #d5dfe9; }
+            QWidget#workSideStrip QToolButton { border: none; background: transparent; font-size: 13pt; color: #40546b;
+                padding: 3px; }
+            QWidget#workSideStrip QToolButton:hover { background: #e2effd; border-radius: 4px; }
+            QTabWidget#workSideTabs::pane { border: 1px solid #d5dfe9; border-top: none; }
+            QTabWidget#workSideTabs QTabBar::tab { padding: 5px 12px; color: #57606a; background: transparent;
+                border: none; border-bottom: 2px solid transparent; }
+            QTabWidget#workSideTabs QTabBar::tab:selected { color: #0b3d91; border-bottom: 2px solid #1f6feb;
+                font-weight: 600; }
+            QTabWidget#workSideTabs QTabBar::tab:hover { color: #0b3d91; }
+            QPushButton#infoHeader { border: none; border-bottom: 1px solid #e3e8ee; background: transparent;
+                font-weight: 600; text-align: left; padding: 5px 0px 3px 0px; color: #182738; border-radius: 0px; }
+            QPushButton#infoHeader:checked { background: transparent; }
+            QPushButton#infoHeader:hover { color: #0b3d91; }
+            QWidget#infoBody, QScrollArea#infoScroll { background: white; }
+            QLabel#workPreview { background: #eaf2fb; border: 1px solid #b9d3ee; border-radius: 4px;
+                padding: 4px 9px; color: #182738; }
+        """)
+        self._build()
+        self._refresh()
+
+    def mark_closed(self):
+        self._closed = True
+        self.thumbnail_timer.stop()
+
+    def _build(self):
+        main = QVBoxLayout(self)
+        topbar = QFrame()
+        topbar.setObjectName("workHeader")
+        navigation = QHBoxLayout(topbar)
+        brand = QLabel("GPS Renamer")
+        brand.setObjectName("workBrand")
+        navigation.addWidget(brand, 1)
+        button(navigation, "Analiza zdjęć", self.return_to_analysis)
+        current_view = button(navigation, "Sprawdź i zmień nazwy", lambda: None, primary=True)
+        current_view.setCheckable(True)
+        current_view.setChecked(True)
+        current_view.clicked.connect(lambda: current_view.setChecked(True))
+        main.addWidget(topbar)
+        split = QSplitter()
+        self.split = split
+        split.splitterMoved.connect(lambda *_: self.sync_bottom_bar())
+        main.addWidget(split, 1)
+        self.sidebar = QWidget()
+        self.sidebar.setObjectName("workSidebar")
+        left = QVBoxLayout(self.sidebar)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Szukaj ulicy lub pliku")
+        self.search.textChanged.connect(self.render_groups)
+        self.only_review = QCheckBox("Tylko wymagające decyzji")
+        self.only_review.toggled.connect(self.render_groups)
+        self.photo_list = QListWidget()
+        self.photo_list.setObjectName("workGroups")
+        self.photo_list.setIconSize(QSize(16, 16))
+        self.photo_list.setWordWrap(True)
+        self.photo_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.photo_list.currentItemChanged.connect(self.select_photo)
+        self.photo_list.itemSelectionChanged.connect(self.update_status)
+        # 12.0: sortowanie listy grup — według adresu albo czasu (kolejność chodzenia po terenie).
+        sort_row = QHBoxLayout()
+        sort_row.addWidget(QLabel("Sortuj:"))
+        self.sort_settings = QSettings("GPS Renamer", "Sprawdz")
+        self.sort_mode = "time" if self.sort_settings.value("sort_mode", "address") == "time" else "address"
+        self.sort_buttons = {}
+        for mode, text in (("address", "Adres"), ("time", "Czas")):
+            control = button(sort_row, text, lambda _checked=False, value=mode: self.set_sort_mode(value))
+            control.setCheckable(True)
+            # 12.3: przyciski rozciągnięte po równo na szerokość bloku (miejsce na kolejny, np. „Wydarzenia”).
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            sort_row.setStretch(sort_row.count() - 1, 1)
+            self.sort_buttons[mode] = control
+        # 12.3: przy sortowaniu „Czas” — wybór aparatu (każdy telefon ma swoją trasę).
+        self.camera_filter = str(self.sort_settings.value("camera_filter", "") or "")
+        self.camera_bar = QWidget()
+        self.camera_row = QHBoxLayout(self.camera_bar)
+        self.camera_row.setContentsMargins(0, 0, 0, 0)
+        self.camera_row.setSpacing(4)
+        self.camera_buttons = {}
+        self.camera_bar.hide()
+        self.refresh_sort_buttons()
+        left.addWidget(self.search)
+        left.addLayout(sort_row)
+        left.addWidget(self.camera_bar)
+        for widget in (self.only_review, self.photo_list):
+            left.addWidget(widget)
+        # 12.5: legenda symboli stanu pod listą grup
+        legend = QLabel("<span style='color:#8c959f'>○</span> bez adresu&nbsp;&nbsp; <span style='color:#bf8700'>✎</span> wybrany"
+                        "&nbsp;&nbsp; <span style='color:#1a7f37'>✔</span> zatwierdzony&nbsp;&nbsp; "
+                        "<span style='color:#1f6feb'>●</span> zmienione")
+        legend.setObjectName("muted")
+        legend.setTextFormat(Qt.TextFormat.RichText)
+        legend.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        legend.setStyleSheet("font-size: 7.5pt; background: transparent;")
+        left.addWidget(legend)
+        split.addWidget(self.sidebar)
+        details = QWidget()
+        details.setObjectName("workDetails")
+        right = QVBoxLayout(details)
+        top = QHBoxLayout()
+        self.title = QLabel()
+        self.title.setObjectName("workTitle")
+        top.addWidget(self.title, 1)
+        self.list_progress = QLabel()
+        self.list_progress.setObjectName("muted")
+        top.addWidget(self.list_progress)
+        self.show_folder = button(top, "📂 Pokaż w folderze", self.show_in_explorer)
+        self.show_folder.setToolTip("Otwiera Eksplorator i podświetla wybrane zdjęcia grupy\n"
+                                    "(podświetlone na niebiesko, a bez podświetlenia — zaznaczone; prawy przycisk "
+                                    "myszy na zdjęciu pokazuje jedno zdjęcie).")
+        self.expand_btn = button(top, "Rozwiń panel", self.toggle_panel)
+        right.addLayout(top)
+        self.reason = QLabel()
+        self.reason.setObjectName("workReason")
+        self.reason.setWordWrap(True)
+        right.addWidget(self.reason)
+        self.candidate_panel = QFrame()
+        self.candidate_panel.setObjectName("workCandidates")
+        candidate_layout = QVBoxLayout(self.candidate_panel)
+        candidate_layout.setContentsMargins(8, 5, 8, 5)
+        candidate_layout.setSpacing(4)
+        caption = QLabel("Propozycje adresów")
+        caption.setObjectName("candidateCaption")
+        candidate_layout.addWidget(caption)
+        self.options = QHBoxLayout()
+        self.options.setSpacing(5)
+        candidate_layout.addLayout(self.options)
+        # 12.0: drugi rząd propozycji, używany tylko gdy kandydatów jest więcej niż 3 (najwyżej 6).
+        self.options_more = QHBoxLayout()
+        self.options_more.setSpacing(5)
+        candidate_layout.addLayout(self.options_more)
+        self.candidate_panel.setMinimumHeight(80)
+        right.addWidget(self.candidate_panel)
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("workScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setMinimumHeight(125)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.verticalScrollBar().valueChanged.connect(self.queue_visible_thumbnails)
+        right.addWidget(self.scroll, 1)
+        self.map_group_key = None
+        # 12.4: jeden sposób zatwierdzania — przyciski obok pól adresu (adres z propozycji, z mapy czy wpisany).
+        fields = QHBoxLayout()
+        self.fields = []
+        for label in ("Miejscowość", "Ulica", "Numer"):
+            col = QVBoxLayout()
+            col.addWidget(QLabel(label))
+            edit = QLineEdit()
+            edit.setAccessibleName(label)
+            edit.textChanged.connect(self.update_status)
+            edit.textEdited.connect(self.remember_current)
+            edit.textEdited.connect(lambda _text: self.set_address_source("✎ wpisany ręcznie"))
+            col.addWidget(edit)
+            fields.addLayout(col, 1 if label == "Numer" else 2)
+            self.fields.append(edit)
+        self.confirm_btn = QPushButton("Zatwierdź adres")
+        self.confirm_btn.setObjectName("primary")
+        self.confirm_btn.clicked.connect(self.apply_current)
+        self.confirm_btn.setToolTip("Zatwierdza adres z pól dla zdjęć z ptaszkiem w tej grupie.\n"
+                                    "Kilka grup (Ctrl/Shift na liście) albo kilka podświetlonych zdjęć (Ctrl/Shift)\n"
+                                    "— zmienia adres wszystkich naraz, także już zatwierdzonych („Zmień adres”).")
+        self.area_btn = QPushButton("Użyj nazwy obszaru")
+        self.area_btn.clicked.connect(self.apply_area)
+        for control in (self.confirm_btn, self.area_btn):
+            fields.addWidget(control, 0, Qt.AlignmentFlag.AlignBottom)
+        right.addLayout(fields)
+        # 12.4: notatka dla zdjęć (grupy, kilku grup albo podświetlonych zdjęć) — w Excelu i opcjonalnie w nazwie.
+        note_row = QHBoxLayout()
+        note_caption = QLabel("Notatka")
+        note_caption.setObjectName("muted")
+        note_row.addWidget(note_caption)
+        self.note_edit = QLineEdit()
+        self.note_edit.setAccessibleName("Notatka")
+        self.note_edit.setPlaceholderText("np. Szafka Vectra uszkodzona — zapis po Enter albo po wyjściu z pola")
+        self.note_edit.textEdited.connect(self.note_edited)
+        self.note_edit.editingFinished.connect(self.save_note)
+        note_row.addWidget(self.note_edit, 1)
+        self.note_in_name = QCheckBox("dodaj do nazwy pliku")
+        self.note_in_name.setToolTip("Notatka trafi do nowej nazwy pliku, za adresem (długa notatka jest skracana).")
+        self.note_in_name.toggled.connect(self.note_toggled)
+        note_row.addWidget(self.note_in_name)
+        right.addLayout(note_row)
+        # 12.3: podpowiedzi ulic i numerów — najpierw lista obiektów (✔ i ID), potem PRG w okolicy zdjęcia.
+        self._lookup = None
+        self._completion_keys = {}
+        self.map_timer = QTimer(self)
+        self.map_timer.setInterval(400)
+        self.map_timer.timeout.connect(self.take_map_pick)
+        self.completers = []
+        for index, edit in enumerate(self.fields[1:], 1):
+            completer = QCompleter(QStandardItemModel(self), self)
+            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            completer.setFilterMode(Qt.MatchFlag.MatchContains if index == 1 else Qt.MatchFlag.MatchStartsWith)
+            completer.setCompletionRole(Qt.ItemDataRole.UserRole)
+            completer.setMaxVisibleItems(12)
+            edit.setCompleter(completer)
+            edit.textEdited.connect(lambda _text, i=index: self.refresh_completions(i))
+            edit.setProperty("completionField", index)
+            edit.installEventFilter(self)
+            self.completers.append(completer)
+        self.context_actions = QHBoxLayout()
+        right.addLayout(self.context_actions)
+        self.preview = QLabel()
+        self.preview.setObjectName("workPreview")
+        self.preview.setWordWrap(True)
+        self.preview.setTextFormat(Qt.TextFormat.RichText)
+        tools = QHBoxLayout()
+        tools.addWidget(self.preview, 1)
+        # 12.5: mapy są w prawym panelu (zakładka „Mapa”); tu zostaje tylko adres dla grupy i nowa nazwa.
+        # Bez Qt WebEngine przycisk „Wybierz na mapie” otwiera mapę w przeglądarce, jak w 12.4.
+        self.direction_map = QPushButton("Wybierz na mapie\nzobacz kierunki")
+        self.direction_map.clicked.connect(self.show_direction_map)
+        self.direction_map.setStyleSheet("QPushButton { font-size: 8pt; padding: 4px 18px; border: 1px solid #2da44e; border-radius: 4px; background: white; }"
+                                         "QPushButton:hover { background: #eafbee; }")
+        self.direction_map.setToolTip("Mapa wyboru adresu: miejsca i kierunki zdjęć z grupy, propozycje adresów\n"
+                                      "i budynki z listy. Kliknij na mapie, aby wpisać adres w pola powyżej.")
+        self.map_button = QPushButton("OSM")
+        self.map_button.clicked.connect(self.open_map)
+        self.map_button.setToolTip("Otwiera miejsce zdjęcia na openstreetmap.org w przeglądarce")
+        self.geoportal = QPushButton("Geoportal")
+        self.geoportal.clicked.connect(self.open_geoportal)
+        self.geoportal.setToolTip("Otwiera miejsce zdjęcia w Geoportalu w przeglądarce")
+        if QWebEngineView is None:
+            tools.addWidget(self.direction_map)
+            maps_height = self.direction_map.sizeHint().height()
+            for control in (self.map_button, self.geoportal):
+                tools.addWidget(control)
+                control.setFixedHeight(maps_height)
+        right.addLayout(tools)
+        split.addWidget(details)
+        self.build_side_panel(split)
+        split.setSizes([270, 560, 450])
+        split.setStretchFactor(1, 1)
+        split.setStretchFactor(2, 1)
+        split.setCollapsible(1, False)
+        details.setMinimumWidth(500)
+        self.sidebar.setMinimumWidth(280)
+
+        decision = section(main, "", horizontal=True)
+        decision.setSpacing(4)
+        self.decision_row = decision
+        # 12.4: pod listą grup — przygotowanie wszystkich grup; razem tak szerokie jak lista (kreska pod jej granicą).
+        self.prep_box = QWidget()
+        prep = QHBoxLayout(self.prep_box)
+        prep.setContentsMargins(0, 0, 0, 0)
+        prep.setSpacing(4)
+        self.nearest_btn = button(prep, "Wybierz najbliższe adresy", self.choose_nearest_addresses)
+        self.certain_btn = button(prep, "Zatwierdź pewne", self.confirm_certain)
+        decision.addWidget(self.prep_box)
+        self.prep_divider = QFrame()
+        self.prep_divider.setFixedWidth(1)
+        self.prep_divider.setStyleSheet("background: #c9cdd1; border: none;")
+        decision.addWidget(self.prep_divider)
+        decision.addStretch()
+        operations = QFrame()
+        operations.setObjectName("workOperations")
+        actions = QHBoxLayout(operations)
+        actions.setContentsMargins(5, 3, 5, 3)
+        actions.setSpacing(4)
+        decision.addWidget(operations)
+        # 12.5: jeden główny przycisk — zatwierdza wybrane adresy, zmienia nazwy i zapisuje Excela.
+        self.rename_btn = button(actions, "✔ Zatwierdź i zmień nazwy", self.commit_all, primary=True)
+        self.undo_btn = button(actions, "↶ Cofnij ostatnie", self.undo)
+        session_divider = QFrame()
+        session_divider.setFixedWidth(1)
+        session_divider.setStyleSheet("background: #c9cdd1; border: none;")
+        decision.addSpacing(4)
+        decision.addWidget(session_divider)
+        decision.addSpacing(4)
+        self.decision_buttons = (self.nearest_btn, self.certain_btn, self.confirm_btn,
+                                 self.area_btn, self.rename_btn, self.undo_btn)
+        button_size = QSize(140, 0)
+        for control in self.decision_buttons:
+            control.setStyleSheet("font-size: 8pt; padding-left: 9px; padding-right: 9px;")
+            control.ensurePolished()
+            label = control.text()
+            control.setText(f"{label}\n{quantity(888)}")
+            button_size = button_size.expandedTo(control.sizeHint())
+            control.setText(label)
+        for control in self.decision_buttons:
+            label = control.text()
+            control.setText(f"{label}\n{quantity(888)}")
+            control.setMinimumWidth(control.sizeHint().width())
+            control.setText(label)
+            control.setFixedHeight(button_size.height())
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            control.setMaximumWidth(button_size.width())
+        # 12.4: przyciski pod listą rozciągają się razem z nią (bez górnej granicy, z małym minimum).
+        for control in (self.nearest_btn, self.certain_btn):
+            control.setMinimumWidth(80)
+            control.setMaximumWidth(16777215)
+        self.prep_divider.setFixedHeight(button_size.height())
+        session_divider.setFixedHeight(button_size.height())
+        self.prep_natural = 2 * button_size.width() + 4
+        # 12.5: główny przycisk szerszy (druga linijka: liczba zdjęć · zapis do Excela), wyróżniony kolorem.
+        self.rename_btn.setText(f"✔ Zatwierdź i zmień nazwy\n{quantity(888)} · zapis do Excela")
+        wide = self.rename_btn.sizeHint().width() + 16
+        self.rename_btn.setText("✔ Zatwierdź i zmień nazwy")
+        self.rename_btn.setMinimumWidth(wide)
+        self.rename_btn.setMaximumWidth(wide)
+        self.rename_btn.setStyleSheet("QPushButton { font-size: 8pt; padding-left: 9px; padding-right: 9px;"
+                                      " font-weight: 600; color: #0b3d91; background: #e8f1fd; border: 1px solid #1f6feb;"
+                                      " border-radius: 3px; }"
+                                      "QPushButton:hover { background: #d8e8fc; }"
+                                      "QPushButton:disabled { color: #9aa4ae; background: #f4f4f4; border-color: #d1d4d7;"
+                                      " font-weight: normal; }")
+        operations.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        # 12.3: „Zapisz Excel” i „Mapa trasy” dotyczą całej sesji, nie jednej grupy — osobno, w prawym rogu dolnej
+        # belki; ikonka nad napisem (przyciski w tej belce są wysokie).
+        session_style = ("QToolButton { font-size: 8pt; background: white; border: 1px solid #d1d4d7; border-radius: 2px;"
+                         " padding: 0px 10px; }"
+                         "QToolButton:hover { background: #f3f6f9; }"
+                         "QToolButton:disabled { color: #9aa4ae; background: #f4f4f4; }"
+                         "QToolButton[pending=\"true\"] { border: 1px solid #bf8700; background: #fff8e1; font-weight: 600; }")
+        # 12.4: „Otwórz Excel” — zapisuje zakładkę i od razu otwiera plik listy.
+        self.excel_open_btn = QToolButton()
+        self.excel_open_btn.setText("Otwórz Excel")
+        self.excel_open_btn.setIcon(session_icon("sheet_open"))
+        self.excel_open_btn.setToolTip("Zapisuje zakładkę „Dokumentacja zdjęciowa” i otwiera plik listy w Excelu.")
+        self.excel_open_btn.clicked.connect(self.open_excel_now)
+        self.route_map = QToolButton()
+        self.route_map.setText("Mapa trasy")
+        self.route_map.setIcon(session_icon("route"))
+        self.route_map.clicked.connect(self.open_route_map)
+        session_width = 0
+        session_buttons = (self.excel_open_btn, self.route_map)
+        for control in session_buttons:
+            control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            control.setIconSize(QSize(24, 24))
+            control.setStyleSheet(session_style)
+            control.setFixedHeight(button_size.height())
+            session_width = max(session_width, control.sizeHint().width() + 8)
+        # 12.4: przyciski tej samej szerokości — według najdłuższego napisu.
+        for control in session_buttons:
+            control.setFixedWidth(session_width)
+            decision.addWidget(control)
+        self.route_map.setToolTip("Trasa każdego aparatu w kolejności czasu, trasa GPX (jeśli wczytana)\n"
+                                  "i budynki z listy obiektów przy trasie, które nie mają jeszcze zdjęcia.")
+        footer = QHBoxLayout()
+        # 12.5: Excel otwarty → zapis czeka; program sam ponawia zapis co kilka sekund.
+        self.excel_warning = QLabel("⚠ Plik listy jest otwarty w Excelu — zamknij go, program zapisze zmiany sam")
+        self.excel_warning.setObjectName("workReason")
+        self.excel_warning.hide()
+        footer.addWidget(self.excel_warning)
+        self.excel_retry = QTimer(self)
+        self.excel_retry.setInterval(4000)
+        self.excel_retry.timeout.connect(self.retry_excel)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        footer.addWidget(self.message, 1)
+        # 12.3: gdy plik listy był otwarty w Excelu — ręczne ponowienie zapisu zakładki.
+        self.selection_status = QLabel()
+        footer.addWidget(self.selection_status)
+        copyright_label = QLabel("Copyright © 2026 Rafał Kotyła · Licencja GNU GPL v3")
+        copyright_label.setObjectName("muted")
+        footer.addWidget(copyright_label)
+        main.addLayout(footer)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.confirm_shortcut)
+        # 12.0: obsługa z klawiatury (mysz działa jak dotąd). Pola tekstowe dostają swoje klawisze
+        # (cyfry, Ctrl + A) — skróty działają, gdy kursor nie stoi w polu.
+        QShortcut(QKeySequence("Ctrl+A"), self, activated=self.highlight_all)
+        for number in range(1, 6):
+            QShortcut(QKeySequence(str(number)), self, activated=lambda n=number: self.choose_option(n))
+        QShortcut(QKeySequence(Qt.Key.Key_Return), self, activated=self.enter_pressed)
+        QShortcut(QKeySequence(Qt.Key.Key_Enter), self, activated=self.enter_pressed)
+        QShortcut(QKeySequence(Qt.Key.Key_Down), self, activated=lambda: self.step_group(1))
+        QShortcut(QKeySequence(Qt.Key.Key_Up), self, activated=lambda: self.step_group(-1))
+
+    # --- 12.5: prawy panel Podgląd | Mapa | Informacje | Tabela ---------------------------------------------
+    PANEL_TABS = (("preview", "Podgląd", "▣"), ("map", "Mapa", "⌖"), ("info", "Informacje", "ⓘ"), ("table", "Tabela", "▦"))
+    AUTO_COLLAPSE_WIDTH = 1240  # okno węższe niż ok. 1280 punktów → panel zwija się do paska z symbolami
+
+    def build_side_panel(self, split):
+        self.side_manual = None  # True/False — wybór użytkownika; None — panel zwija się sam przy wąskim oknie
+        self.side_collapsed = False
+        self._side_state = {}
+        self.side = QWidget()
+        self.side.setObjectName("workSide")
+        outer = QHBoxLayout(self.side)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        # pasek widoczny, gdy panel jest zwinięty: cztery cienkie symbole zakładek i strzałka „rozwiń”
+        self.side_strip = QWidget()
+        self.side_strip.setObjectName("workSideStrip")
+        strip = QVBoxLayout(self.side_strip)
+        strip.setContentsMargins(3, 4, 3, 4)
+        strip.setSpacing(4)
+        expand = QToolButton()
+        expand.setText("⇤")
+        expand.setToolTip("Rozwiń panel")
+        expand.clicked.connect(lambda: self.set_side_collapsed(False, manual=True))
+        strip.addWidget(expand)
+        for index, (_key, name, symbol) in enumerate(self.PANEL_TABS):
+            control = QToolButton()
+            control.setText(symbol)
+            control.setToolTip(name)
+            control.clicked.connect(lambda _checked=False, i=index: (self.side_tabs.setCurrentIndex(i),
+                                                                      self.set_side_collapsed(False, manual=True)))
+            strip.addWidget(control)
+        strip.addStretch()
+        self.side_strip.setFixedWidth(34)
+        self.side_strip.hide()
+        outer.addWidget(self.side_strip)
+        self.side_tabs = QTabWidget()
+        self.side_tabs.setObjectName("workSideTabs")
+        self.side_tabs.setDocumentMode(True)
+        collapse = QToolButton()
+        collapse.setText("⇥")
+        collapse.setToolTip("Zwiń panel (więcej miejsca na zdjęcia)")
+        collapse.setAutoRaise(True)
+        collapse.clicked.connect(lambda: self.set_side_collapsed(True, manual=True))
+        self.side_tabs.setCornerWidget(collapse, Qt.Corner.TopRightCorner)
+        outer.addWidget(self.side_tabs, 1)
+
+        # Podgląd — duże zdjęcie bieżącego pliku (klik → powiększenie)
+        self.preview_image = QLabel("Wybierz zdjęcie")
+        self.preview_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_image.setObjectName("muted")
+        self.preview_image.setMinimumSize(200, 150)
+        self.preview_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.preview_image.mousePressEvent = lambda _event: self.open_lightbox(self.group.members.index(self.look_at)) \
+            if self.group and self.look_at in self.group.members else None
+        self.side_tabs.addTab(self.preview_image, "Podgląd")
+
+        # Mapa — mapa kierunków (ta sama co w przeglądarce) w oknie programu
+        map_page = QWidget()
+        map_layout = QVBoxLayout(map_page)
+        map_layout.setContentsMargins(0, 0, 0, 0)
+        map_layout.setSpacing(4)
+        self.map_view = None
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            settings = self.map_view.settings()
+            settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+            map_layout.addWidget(self.map_view, 1)
+        else:
+            missing = QLabel("Mapa w oknie wymaga składnika Qt WebEngine.\nMapa otworzy się w przeglądarce.")
+            missing.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            missing.setObjectName("muted")
+            map_layout.addWidget(missing, 1)
+        map_tools = QHBoxLayout()
+        map_tools.setContentsMargins(4, 0, 4, 4)
+        map_tools.setSpacing(4)
+        self.map_mode = "group"
+        self.map_mode_buttons = {}
+        for mode, text, tip in (("group", "Grupa", "Zdjęcia bieżącej grupy z kierunkami i propozycjami adresów"),
+                                ("route", "Trasa", "Cała trasa: każdy aparat, trasa GPX i budynki z listy")):
+            control = button(map_tools, text, lambda _checked=False, value=mode: self.set_map_mode(value))
+            control.setCheckable(True)
+            control.setToolTip(tip)
+            self.map_mode_buttons[mode] = control
+        map_tools.addStretch()
+        browser = button(map_tools, "Przeglądarka ↗", self.open_map_in_browser)
+        browser.setToolTip("Ta sama mapa w przeglądarce (większa)")
+        for control in (*self.map_mode_buttons.values(), browser, self.map_button, self.geoportal):
+            control.setMinimumWidth(0)
+            control.setStyleSheet("padding-left: 8px; padding-right: 8px;")
+        map_tools.addWidget(self.map_button)
+        map_tools.addWidget(self.geoportal)
+        map_layout.addLayout(map_tools)
+        self.side_tabs.addTab(map_page, "Mapa")
+
+        # Informacje — EXIF / IPTC / XMP w zwijanych sekcjach
+        info_page = QWidget()
+        info_layout = QVBoxLayout(info_page)
+        info_layout.setContentsMargins(0, 0, 0, 4)
+        self.info_scroll = QScrollArea()
+        self.info_scroll.setObjectName("infoScroll")
+        self.info_scroll.setWidgetResizable(True)
+        self.info_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        info_layout.addWidget(self.info_scroll, 1)
+        info_tools = QHBoxLayout()
+        info_tools.setContentsMargins(4, 0, 4, 0)
+        info_tools.addStretch()
+        button(info_tools, "Kopiuj wszystko", self.copy_info)
+        info_layout.addLayout(info_tools)
+        self.info_sections = []
+        self.info_open = {"Plik": True, "Aparat": True, "Parametry zdjęcia": True, "Lokalizacja": True,
+                          "Autor i opis": True, "Pozostałe EXIF": False}
+        self.side_tabs.addTab(info_page, "Informacje")
+
+        # Tabela — podgląd zakładki „Dokumentacja zdjęciowa” na żywo (bez otwierania Excela)
+        table_page = QWidget()
+        table_layout = QVBoxLayout(table_page)
+        table_layout.setContentsMargins(0, 4, 0, 4)
+        self.table_counts = QLabel()
+        self.table_counts.setObjectName("muted")
+        table_layout.addWidget(self.table_counts)
+        self.doc_table = QTableWidget()
+        self.doc_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.doc_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.doc_table.verticalHeader().setVisible(False)
+        self.doc_table.setWordWrap(False)
+        self.doc_table.setSortingEnabled(True)
+        table_layout.addWidget(self.doc_table, 1)
+        self.side_tabs.addTab(table_page, "Tabela")
+
+        self.side_tabs.currentChanged.connect(lambda _index: self.refresh_side_panel())
+        self.side_settings = QSettings("GPS Renamer", "Sprawdz")
+        self.side_tabs.setCurrentIndex(int(self.side_settings.value("side_tab", 1) or 1))
+        self.side.setMinimumWidth(320)
+        split.addWidget(self.side)
+
+    def set_side_collapsed(self, collapsed, manual=False):
+        if manual:
+            self.side_manual = collapsed
+        if collapsed == self.side_collapsed:
+            return
+        self.side_collapsed = collapsed
+        self.side_tabs.setVisible(not collapsed)
+        self.side_strip.setVisible(collapsed)
+        if collapsed:
+            self.side.setMinimumWidth(34)
+            self.side.setMaximumWidth(34)
+        else:
+            self.side.setMaximumWidth(16777215)
+            self.side.setMinimumWidth(320)
+            sizes = self.split.sizes()
+            if len(sizes) == 3 and sizes[2] < 320:
+                total = sum(sizes)
+                side = max(320, int(total * 0.36))
+                left = sizes[0] if self.sidebar.isVisible() else 0
+                self.split.setSizes([left, max(500, total - left - side), side])
+            self.refresh_side_panel()
+        QTimer.singleShot(0, self.sync_bottom_bar)
+
+    def auto_collapse_side(self):
+        """Panel zwija się sam, gdy okno jest węższe niż ok. 1280 punktów (np. laptop 1366×768 albo Full HD przy 150%)."""
+        if not hasattr(self, "side") or self.side_manual is not None:
+            return
+        self.set_side_collapsed(self.width() < self.AUTO_COLLAPSE_WIDTH)
+
+    def refresh_side_panel(self, force=False):
+        """Odświeża tylko widoczną zakładkę i tylko gdy zmieniło się zdjęcie, grupa albo dane."""
+        if not hasattr(self, "side_tabs") or self.side_collapsed or self._closed:
+            return
+        index = self.side_tabs.currentIndex()
+        if hasattr(self, "side_settings"):
+            self.side_settings.setValue("side_tab", index)
+        kind = self.PANEL_TABS[index][0]
+        photo = self.look_at
+        if kind == "preview":
+            key = (photo.name if photo else None, self.preview_image.width() // 40, self.preview_image.height() // 40)
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_preview_image()
+        elif kind == "info":
+            key = photo.name if photo else None
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_info()
+        elif kind == "map":
+            members = tuple(sorted(p.name for p in self.group.members)) if self.group else ()
+            key = (self.map_mode, self.group.key if self.group and self.map_mode == "group" else None, members
+                   if self.map_mode == "group" else len(self.photos))
+            if force or self._side_state.get(kind) != key:
+                self._side_state[kind] = key
+                self.show_embedded_map()
+        elif kind == "table":
+            self.refresh_table()
+
+    def show_preview_image(self):
+        photo = self.look_at
+        if photo is None or self.photo_path(photo) is None:
+            self.preview_image.setPixmap(QPixmap())
+            self.preview_image.setText("Wybierz zdjęcie")
+            return
+        size = self.preview_image.size()
+        pixmap = self.load_pixmap(photo, QSize(max(200, size.width() - 8), max(150, size.height() - 8)))
+        if pixmap.isNull():
+            self.preview_image.setText("Nie można wczytać podglądu")
+        else:
+            self.preview_image.setPixmap(pixmap)
+        self.preview_image.setToolTip(photo.name + " · kliknij, aby powiększyć")
+
+    def show_info(self):
+        photo = self.look_at
+        body = QWidget()
+        body.setObjectName("infoBody")
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(2)
+        self.info_sections = []
+        path = self.photo_path(photo) if photo else None
+        if path is None or not path.exists():
+            empty = QLabel("Wybierz zdjęcie, aby zobaczyć informacje o pliku.")
+            empty.setObjectName("muted")
+            layout.addWidget(empty)
+        else:
+            try:
+                self.info_sections = read_info(path)
+            except Exception as exc:  # uszkodzony plik nie może zatrzymać okna
+                self.info_sections = [("Błąd", [("Odczyt", str(exc))])]
+            for title, rows in self.info_sections:
+                if not rows:
+                    continue
+                header = QPushButton()
+                header.setObjectName("infoHeader")
+                header.setFlat(True)
+                header.setCheckable(True)
+                header.setChecked(self.info_open.get(title, True))
+                header.setCursor(Qt.CursorShape.PointingHandCursor)
+                header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                grid_box = QWidget()
+                grid = QGridLayout(grid_box)
+                grid.setContentsMargins(14, 0, 0, 6)
+                grid.setHorizontalSpacing(10)
+                grid.setVerticalSpacing(2)
+                grid.setColumnStretch(1, 1)
+                for row_index, (name, value) in enumerate(rows):
+                    label = QLabel(name)
+                    label.setObjectName("muted")
+                    label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+                    shown = QLabel(value)
+                    shown.setWordWrap(True)
+                    shown.setTextFormat(Qt.TextFormat.PlainText)
+                    shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    grid.addWidget(label, row_index, 0)
+                    grid.addWidget(shown, row_index, 1)
+
+                def toggle(checked, box=grid_box, control=header, name=title, count=len(rows)):
+                    box.setVisible(checked)
+                    control.setText(f"{'▾' if checked else '▸'}  {name} ({count})")
+                    self.info_open[name] = checked
+                header.toggled.connect(toggle)
+                toggle(header.isChecked())
+                layout.addWidget(header)
+                layout.addWidget(grid_box)
+        layout.addStretch()
+        self.info_scroll.setWidget(body)
+
+    def copy_info(self):
+        if self.info_sections:
+            QApplication.clipboard().setText(info_as_text(self.info_sections))
+            self.message.setText("Skopiowano informacje o pliku do schowka.")
+
+    def refresh_table(self):
+        if not hasattr(self, "doc_table") or self.side_collapsed or self.side_tabs.currentIndex() != 3:
+            return
+        reader = getattr(self.backend, "documentation_rows", None)
+        try:
+            data = reader() if reader else None
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self.table_counts.setText(f"Nie można odczytać listy obiektów: {exc}")
+            return
+        if data is None:
+            self.doc_table.clear()
+            self.doc_table.setRowCount(0)
+            self.doc_table.setColumnCount(0)
+            self.table_counts.setText("Wczytaj listę budynków (okno „Analiza zdjęć”), aby zobaczyć tabelę.")
+            return
+        headers, lines, counts = data
+        from object_list import DONE, MISSING, PENDING
+        self.table_counts.setText(f"Dokumentacja zdjęciowa · ✔ {counts[DONE]} · ◐ {counts[PENDING]} · "
+                                  f"✖ {counts[MISSING]} · tak jak w Excelu po zapisie")
+        fills = {DONE: "#c6efce", PENDING: "#ffeb9c", MISSING: "#ffc7ce"}
+        fonts = {DONE: "#006100", PENDING: "#9c5700", MISSING: "#9c0006"}
+        self.doc_table.setSortingEnabled(False)
+        self.doc_table.clear()
+        self.doc_table.setColumnCount(len(headers))
+        self.doc_table.setRowCount(len(lines))
+        self.doc_table.setHorizontalHeaderLabels(headers)
+        state_column = headers.index("Stan") if "Stan" in headers else -1
+        for row, (state, values) in enumerate(lines):
+            for column, value in enumerate(values):
+                item = QTableWidgetItem()
+                item.setData(Qt.ItemDataRole.DisplayRole, value if isinstance(value, (int, float)) else str(value or ""))
+                if column == state_column:
+                    item.setBackground(QColor(fills[state]))
+                    item.setForeground(QColor(fonts[state]))
+                self.doc_table.setItem(row, column, item)
+        header = self.doc_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        self.doc_table.setSortingEnabled(True)
+
+    def set_map_mode(self, mode):
+        self.map_mode = mode
+        for value, control in self.map_mode_buttons.items():
+            control.setChecked(value == mode)
+        self.refresh_side_panel(force=True)
+
+    def show_direction_map(self):
+        """„Wybierz na mapie”: w oknie programu (zakładka Mapa) albo — bez Qt WebEngine — w przeglądarce."""
+        if self.map_view is None:
+            self.open_direction_map()
+            return
+        self.set_side_collapsed(False, manual=self.side_collapsed or self.side_manual)
+        self.side_tabs.setCurrentIndex(1)
+        self.set_map_mode("group")
+
+    def open_map_in_browser(self):
+        if self.map_mode == "route":
+            self.open_route_map()
+        else:
+            self.open_direction_map()
+
+    def show_embedded_map(self):
+        for value, control in self.map_mode_buttons.items():
+            control.setChecked(value == self.map_mode)
+        if self.map_view is None:
+            return
+        if self.map_mode == "route":
+            path = self.open_route_map(external=False)
+            if path is not None:
+                self.map_view.setUrl(QUrl.fromLocalFile(str(path)))
+            else:
+                self.map_view.setHtml("<p style='font:13px sans-serif;color:#666;padding:20px'>"
+                                      "Brak zdjęć z GPS do pokazania na mapie trasy.</p>")
+            return
+        url = self.open_direction_map(external=False)
+        if url:
+            self.map_view.setUrl(QUrl(url))
+        else:
+            self.map_view.setHtml("<p style='font:13px sans-serif;color:#666;padding:20px'>"
+                                  "Ta grupa nie ma zdjęć z pozycją GPS.</p>")
+
+    def return_to_analysis(self):
+        self.hide()
+        self.app.root.raise_()
+        self.app.root.activateWindow()
+
+    def toggle_panel(self):
+        visible = self.sidebar.isVisible()
+        self.sidebar.setVisible(not visible)
+        self.expand_btn.setText("Pokaż grupy" if visible else "Rozwiń panel")
+        QTimer.singleShot(0, self.sync_bottom_bar)
+
+    def sync_bottom_bar(self):
+        """12.4: kreska w dolnej belce stoi pod granicą listy grup i przesuwa się razem z nią;
+        dwa przyciski przed kreską wypełniają szerokość listy."""
+        if not hasattr(self, "prep_box"):
+            return
+        if self.sidebar.isVisible():
+            handle = self.split.handle(1)
+            center = handle.mapTo(self, QPoint(handle.width() // 2, 0)).x()
+            left = self.prep_box.mapTo(self, QPoint(0, 0)).x()
+            width = center - left - self.decision_row.spacing()
+        else:
+            width = self.prep_natural
+        self.prep_box.setFixedWidth(max(2 * 80 + 4, width))
+
+    def enter_pressed(self):
+        """12.0: Enter w polu tekstowym przechodzi do następnego pola; poza polami zatwierdza wybór."""
+        focus = self.focusWidget()
+        if focus is self.note_edit:
+            self.save_note()
+            return
+        if isinstance(focus, QLineEdit):
+            if focus in self.fields:
+                index = self.fields.index(focus)
+                if index + 1 < len(self.fields):
+                    self.fields[index + 1].setFocus()
+                    self.fields[index + 1].selectAll()
+                else:
+                    self.photo_list.setFocus()
+            return
+        self.confirm_shortcut()
+
+    def confirm_shortcut(self):
+        if self.confirm_btn.isEnabled():
+            self.apply_current()
+
+    def _refresh(self):
+        if self._closed:
+            return
+        current = self.group.key if self.group else None
+        self.rows, self.photos = self.backend.read()
+        self._lookup, self._completion_keys = None, {}  # 12.3: lista obiektów mogła się zmienić
+        notes = getattr(self.backend, "notes", None)
+        self.photo_notes = notes() if notes else {}
+        grouped = {}
+        for photo in self.photos:
+            row = self.rows[photo.name]
+            proposed = lead(photo)
+            if photo.name in self.skipped:
+                phase = "skip"
+            elif photo.confirmed and row["_safe"] and row["_target"] != row["_original"]:
+                phase = "ready"
+            elif not photo.confirmed and photo.shadow_address:
+                phase = "certain"
+            else:
+                phase = "review"
+            if photo.confirmed:
+                value = (row["Miasto"], row["Ulica"], row["Numer budynku"])
+                key, title = (phase, address_key(value)), format_address(value)
+            elif photo.name in self.joined:
+                key, title = self.joined[photo.name]
+            elif photo.name in self.exceptions:
+                key, title = (phase, photo.name), f"{photo.name} · wyjątek"
+            elif not photo.gps:
+                key, title = (phase, photo.name), "Bez GPS"
+            elif proposed and str(row.get("Powód oceny") or row.get("_reason") or "").startswith("Pozycja GPS zamrożona"):
+                # 12.0: grupa z zamrożonym GPS — adres z podpowiedzi, ze znakiem zapytania.
+                key, title = (phase, address_key(proposed), "zamrożony"), f"{format_address(proposed)}? · zamrożony GPS"
+            elif proposed:
+                key, title = (phase, address_key(proposed)), format_address(proposed)
+            else:
+                lat, lon = photo.gps
+                prefix = photo.locality or "GPS"
+                key, title = (phase, photo.gps), f"{prefix} · {lat:.5f}, {lon:.5f}"
+            group = grouped.setdefault(key, Group(key, phase, title or photo.name, []))
+            group.members.append(photo)
+        # 12.4: zdjęcia z już zmienioną nazwą zostają widoczne (sekcja „Zmienione nazwy”, pod nową nazwą).
+        renamed = getattr(self.backend, "renamed", None)
+        for name, (row, photo, parts) in (renamed() if renamed else {}).items():
+            if name in self.rows:
+                continue
+            self.rows[name] = row
+            key = ("done", address_key(parts))
+            group = grouped.setdefault(key, Group(key, "done", format_address(parts) or name, []))
+            group.members.append(photo)
+        for group in grouped.values():
+            group.members.sort(key=lambda p: (p.capture_time == "Brak czasu EXIF", p.capture_time, p.name.casefold()))
+        self.groups = grouped
+        self.compute_frozen_series()
+        self.render_groups(current if current in grouped else None)
+        self.update_status()
+        self.refresh_list_progress()
+        self.refresh_table()
+
+    def refresh_list_progress(self):
+        """12.0: licznik postępu listy obiektów („27/698 udokumentowanych”)."""
+        project = getattr(self.app, "project", None)
+        if project is None:
+            self.list_progress.hide()
+            return
+        objects = project.objects
+        self.list_progress.setText(f"Lista: {len(project.documented())}/{len(objects.entries)}")
+        self.list_progress.setToolTip(f"{objects.name}\nUdokumentowano {len(project.documented())} z "
+                                      f"{len(objects.entries)} obiektów — odświeża się po każdym zatwierdzeniu.")
+        self.list_progress.show()
+
+    def camera_labels(self):
+        """12.3: {ID aparatu: (marka, model, kolor trasy)} — kolory jak na mapie trasy (alfabetycznie po modelu)."""
+        found = {}
+        for row in self.rows.values():
+            camera_id = str(row.get("ID aparatu", "")).strip()
+            if camera_id and camera_id not in found:
+                found[camera_id] = (str(row.get("Producent aparatu", "")).strip(),
+                                    str(row.get("Model aparatu", "")).strip() or "Nieznany aparat")
+        models = sorted({model for _brand, model in found.values()})
+        out = {}
+        for camera_id, (brand, model) in found.items():
+            short = model[len(brand):].strip() if brand and model.casefold().startswith(brand.casefold()) else model
+            out[camera_id] = (brand.title() if brand.islower() else brand, short or model,
+                              ROUTE_COLORS[models.index(model) % len(ROUTE_COLORS)])
+        return out
+
+    def refresh_camera_bar(self):
+        cameras = self.camera_labels() if self.sort_mode == "time" else {}
+        if self.camera_filter and self.camera_filter not in cameras:
+            self.camera_filter = ""
+        if len(cameras) < 2:
+            self.camera_bar.hide()
+            self.camera_filter = ""
+            return
+        if set(self.camera_buttons) != {""} | set(cameras):
+            while self.camera_row.count():
+                item = self.camera_row.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self.camera_buttons = {}
+            for camera_id, text, color in [("", "Wszystkie\naparaty", None)] + [
+                    (key, f"{brand}\n{model}" if brand else model, color)
+                    for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]:
+                # 12.3: napis w osobnej etykiecie wyśrodkowanej w przycisku (kropka koloru trasy nie
+                # przesuwa tekstu w bok); przycisk sam w sobie nie ma tekstu.
+                control = QPushButton()
+                control.setCheckable(True)
+                control.setStyleSheet("padding: 2px 4px;")
+                control.setFixedHeight(40)
+                control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                lines = [html.escape(line) for line in text.split("\n")]
+                if color:
+                    lines[0] = f'<span style="color:{color};">●</span>&nbsp;' + lines[0]
+                    control.setToolTip("Tylko zdjęcia z tego aparatu · kolor trasy na mapie trasy")
+                caption = QLabel("<br>".join(lines), control)
+                caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                caption.setTextFormat(Qt.TextFormat.RichText)
+                caption.setStyleSheet("font-size: 8pt; background: transparent; border: none;")
+                caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                inner = QVBoxLayout(control)
+                inner.setContentsMargins(4, 2, 4, 2)
+                inner.addWidget(caption)
+                control.setMinimumWidth(caption.sizeHint().width() + 12)
+                control.clicked.connect(lambda _checked=False, value=camera_id: self.set_camera_filter(value))
+                self.camera_row.addWidget(control, 1)
+                self.camera_buttons[camera_id] = control
+        for camera_id, control in self.camera_buttons.items():
+            control.setChecked(camera_id == self.camera_filter)
+            set_button(control, primary=camera_id == self.camera_filter)
+        self.camera_bar.show()
+
+    def set_camera_filter(self, camera_id):
+        self.camera_filter = camera_id
+        self.sort_settings.setValue("camera_filter", camera_id)
+        self.render_groups()
+
+    def camera_matches(self, group):
+        if not self.camera_filter or self.sort_mode != "time":
+            return True
+        return any(str(self.rows.get(p.name, {}).get("ID aparatu", "")).strip() == self.camera_filter
+                   for p in group.members)
+
+    def set_sort_mode(self, mode):
+        self.sort_mode = mode
+        self.sort_settings.setValue("sort_mode", mode)
+        self.refresh_sort_buttons()
+        self.render_groups()
+
+    def refresh_sort_buttons(self):
+        for mode, control in self.sort_buttons.items():
+            control.setChecked(mode == self.sort_mode)
+            set_button(control, primary=mode == self.sort_mode)
+
+    @staticmethod
+    def group_start(group):
+        times = [p.capture_time for p in group.members if p.capture_time[:4].isdigit()]
+        return min(times) if times else "9999"
+
+    def many_cameras(self):
+        return len({row.get("ID aparatu", "") for row in self.rows.values()} - {""}) > 1
+
+    def compute_frozen_series(self):
+        """12.0: przedziały czasu zamrożonych serii GPS (dla każdego aparatu) i grupy w ich trakcie."""
+        self.frozen_series, self.in_series = [], {}
+        for group in self.groups.values():
+            if len(group.key) < 3 or group.key[2] != "zamrożony":
+                continue
+            times = [(p.capture_time, self.rows.get(p.name, {}).get("ID aparatu", "")) for p in group.members
+                     if p.capture_time[:4].isdigit()]
+            for camera in {c for _, c in times}:
+                own = sorted(t for t, c in times if c == camera)
+                self.frozen_series.append({"camera": camera, "start": own[0], "end": own[-1], "group": group})
+        for group in self.groups.values():
+            if len(group.key) >= 3 and group.key[2] == "zamrożony":
+                continue
+            for series in self.frozen_series:
+                if any(series["start"] <= p.capture_time <= series["end"]
+                       and self.rows.get(p.name, {}).get("ID aparatu", "") == series["camera"] for p in group.members):
+                    self.in_series[group.key] = series
+                    break
+
+    def render_groups(self, preferred=None):
+        current = preferred if isinstance(preferred, tuple) else (self.group.key if self.group else None)
+        term = self.search.text().strip().casefold()
+        self.refresh_camera_bar()
+        self.photo_list.blockSignals(True)
+        self.photo_list.clear()
+        items = {}
+        for phase, label in PHASES.items():
+            if self.only_review.isChecked() and phase != "review":
+                continue
+            candidates = [g for g in self.groups.values() if g.phase == phase and self.camera_matches(g)
+                          and term in (g.title + " " + " ".join(p.name for p in g.members)).casefold()]
+            if self.sort_mode == "time":
+                candidates.sort(key=lambda g: (self.group_start(g), g.title.casefold()))
+            elif self.app._active_naming_order == "date_place":
+                candidates.sort(key=lambda g: (self.rows[g.members[0].name].get("Data", ""),
+                                               self.rows[g.members[0].name].get("Godzina", ""), g.title.casefold()))
+            else:
+                candidates.sort(key=lambda g: (not any(p.gps for p in g.members), g.title.casefold()))
+            heading = QListWidgetItem(f"{label} · {quantity(sum(len(g.members) for g in candidates))}")
+            heading.setFlags(Qt.ItemFlag.NoItemFlags)
+            font = QFont(self.photo_list.font())
+            font.setBold(True)
+            heading.setFont(font)
+            heading.setForeground(QColor("#405a74"))
+            heading.setSizeHint(QSize(0, 27))
+            self.photo_list.addItem(heading)
+            last_day = None
+            for g in candidates:
+                day = self.group_start(g)[:10] if self.sort_mode == "time" else None
+                if day and day != last_day and day[:4].isdigit():
+                    # 12.0: nagłówek dnia przy sortowaniu według czasu.
+                    day_item = QListWidgetItem(day)
+                    day_item.setFlags(Qt.ItemFlag.NoItemFlags)
+                    day_item.setForeground(QColor("#6a7a8a"))
+                    day_item.setSizeHint(QSize(0, 22))
+                    self.photo_list.addItem(day_item)
+                last_day = day or last_day
+                item = QListWidgetItem()
+                self.decorate_item(item, g)
+                item.setData(ROLE, g.key)
+                self.photo_list.addItem(item)
+                items[g.key] = item
+        item = items.get(current) or next((i for k,i in items.items() if self.groups[k].phase == "review"), None)
+        self.photo_list.setCurrentItem(item or next(iter(items.values()), None))
+        self.photo_list.blockSignals(False)
+        self.select_photo(self.photo_list.currentItem())
+        if current is None:
+            self.photo_list.scrollToTop()
+
+    def decorate_item(self, item, group):
+        title = f"{group.title} · {quantity(len(group.members))}"
+        if getattr(self, "sort_mode", "address") == "time":
+            start = self.group_start(group)
+            prefix = start[11:16] if start[:4].isdigit() else "--:--"
+            if self.many_cameras():
+                model = self.rows.get(group.members[0].name, {}).get("Model aparatu", "")
+                prefix += f" · {model}" if model else ""
+            title = f"{prefix} · {title}"
+        series = getattr(self, "in_series", {}).get(group.key)
+        if series:
+            title += f"\n⚠ w trakcie serii „{series['group'].title.split(' · ')[0]}”"
+        if group.phase in {"ready", "done"}:
+            first, last = (self.rows[p.name]["_target"] for p in (group.members[0], group.members[-1]))
+            title += "\n" + first + (f" … {last.rsplit(' - ',1)[-1]}" if first != last else "")
+        draft = self.drafts.get(group.key) if group.phase in {"review", "certain"} else None
+        if draft and draft.ready:
+            title += f"\nWybrano {format_address(draft.address)} · {quantity(len(draft.included))}"
+        elif draft:
+            title += "\nWybór do uzupełnienia"
+        elif any(p.name in self.nearest_drafts for p in group.members):
+            count = sum(p.name in self.nearest_drafts for p in group.members)
+            title += f"\nWybrano najbliższe adresy · {quantity(count)}"
+        # 12.5: symbol stanu grupy — ○ bez adresu, ✎ wybrany, ✔ zatwierdzony, ● nazwy zmienione.
+        if group.phase == "done":
+            state = "done"
+        elif group.phase == "ready":
+            state = "ready"
+        elif group.phase == "skip":
+            state = "skip"
+        elif (draft and draft.ready) or any(p.name in self.nearest_drafts for p in group.members):
+            state = "draft"
+        else:
+            state = "none"
+        item.setIcon(state_icon(state))
+        item.setText(title)
+        item.setToolTip(title)
+        item.setSizeHint(QSize(0, 66 if "\n" in title else 36))
+
+    def current_photo(self):
+        return self.look_at
+
+    def camera_app(self, photo):
+        """12.5: nazwa aplikacji aparatu (EXIF „Software” / XMP „CreatorTool”), zapamiętana dla pliku."""
+        cache = self.__dict__.setdefault("_camera_apps", {})
+        if photo.name not in cache:
+            path = self.photo_path(photo)
+            value = photo_software(path) if path is not None and path.exists() else ""
+            cache[photo.name] = value[:40]
+        return cache[photo.name]
+
+    def show_in_explorer(self, names=None):
+        """12.0: Eksplorator z podświetlonymi plikami: wskazane → podświetlone → zaznaczone → kliknięte → grupa."""
+        members = list(self.group.members) if self.group else []
+        chosen = [p for p in members if names and p.name in names]
+        if not chosen and len(self.highlighted) > 1:
+            chosen = [p for p in members if p.name in self.highlighted]
+        if not chosen:
+            chosen = [p for p in members if p.name in self.included]
+        if not chosen and self.current_photo():
+            chosen = [self.current_photo()]
+        if not chosen:
+            chosen = members
+        paths = [self.photo_path(p) for p in chosen]
+        if not show_in_folder(paths) and self.photo_folder is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.photo_folder)))
+
+    def open_route_map(self, external=True):
+        """12.1: mapa trasy wszystkich zdjęć z analizy + „co pominąłem” z listy obiektów.
+        12.5: external=False — tylko zapis pliku mapy (dla mapy w oknie programu); zwraca ścieżkę albo None."""
+        import tempfile
+        cameras = {}
+        for photo in self.photos:
+            row = self.rows.get(photo.name, {})
+            if not photo.gps or not photo.capture_time[:4].isdigit():
+                continue
+            camera = " ".join(part for part in (row.get("Model aparatu", ""),) if part) or "Nieznany aparat"
+            frozen = str(row.get("Powód oceny") or row.get("_reason") or "").startswith("Pozycja GPS zamrożona")
+            cameras.setdefault(camera, []).append((photo.capture_time, photo.gps[0], photo.gps[1], photo.name, frozen))
+        track = getattr(self.app, "track", None)
+        track_points = track.thinned() if track is not None else []
+        if not cameras and not track_points:
+            if external:
+                self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
+            return None
+        # 12.3: wszystkie budynki z listy z kolorem stanu (✔ / ◐ / ✖); „przy trasie” = do 30 m od trasy.
+        buildings = []
+        project = getattr(self.app, "project", None)
+        if project is not None:
+            states = project.states(getattr(project, "session", None))
+            points = [(lat, lon) for items in cameras.values() for _, lat, lon, _, frozen in items if not frozen]
+            points += [(lat, lon) for _, lat, lon in track_points]
+            near = set()
+            for lat, lon in points:
+                near.update(entry["id"] for _meters, entry in project.objects.near(lat, lon, 30))
+            for entry in project.objects.entries:
+                if entry["lat"] is None:
+                    continue
+                info = states.get(entry["id"], {"state": "missing", "photos": 0, "dates": []})
+                buildings.append({"lat": entry["lat"], "lon": entry["lon"], "label": project.objects.label(entry),
+                                  "id": entry["id"], "state": info["state"], "near": entry["id"] in near,
+                                  "photos": info["photos"], "dates": info["dates"]})
+        path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings)
+        if not external:
+            return path
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        missed = sum(1 for b in buildings if b["near"] and b["state"] == "missing")
+        if missed:
+            self.message.setText(f"Mapa trasy: {missed} budynków z listy przy trasie nie ma jeszcze zdjęcia.")
+
+    def open_direction_map(self, external=True):
+        """12.0: mapa w przeglądarce z klinem pola widzenia dla zdjęć wybranej grupy.
+        12.5: external=False — mapa dla zakładki „Mapa” w oknie programu; zwraca jej adres (albo "")."""
+        import tempfile
+        members = list(self.group.members) if self.group else []
+        self.map_group_key = self.group.key if self.group else None
+        if not members and self.current_photo():
+            members = [self.current_photo()]
+        chosen = [p for p in members if p.name in self.highlighted] if len(self.highlighted) > 1 else []
+        if not chosen:
+            chosen = [p for p in members if p.name in self.included]
+        if chosen:  # 12.0: podświetlone (≥ 2) → zaznaczone ✔ → cała grupa
+            members = chosen
+        rows = [self.rows[p.name] for p in members if p.name in self.rows and p.gps]
+        if not rows:
+            return ""
+        # 12.3: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
+        everyone = list(self.group.members) if self.group else members
+        colors = {p.name: photo_color(i) for i, p in enumerate(everyone)}
+        # 12.3: budynki z listy w okolicy (kolory stanu) i wybór adresu kliknięciem na mapie.
+        bridge_factory = getattr(self.backend, "map_bridge", None)
+        bridge = bridge_factory() if bridge_factory else None
+        url = ""
+        if bridge is not None:
+            try:
+                url = bridge.start()
+            except OSError as exc:
+                self.message.setText(f"Wybór adresu z mapy niedostępny: {exc}")
+            else:
+                self.map_timer.start()
+        buildings = []
+        project = getattr(self.app, "project", None)
+        gps_points = [p.gps for p in members if p.gps]
+        if project is not None and gps_points:
+            states = project.states(getattr(project, "session", None))
+            seen = set()
+            for lat, lon in gps_points:
+                for _meters, entry in project.objects.near(lat, lon, 300):
+                    if entry["id"] not in seen:
+                        seen.add(entry["id"])
+                        buildings.append({"lat": entry["lat"], "lon": entry["lon"], "id": entry["id"],
+                                          "label": project.objects.label(entry),
+                                          "state": states.get(entry["id"], {}).get("state", "missing")})
+        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings, compact=not external)
+        if not external:
+            return bridge.serve_page(path.read_text(encoding="utf-8")) if url else QUrl.fromLocalFile(str(path)).toString()
+        if url:
+            # 12.3: mapę podaje sam program — kliknięcie na mapie trafia do niego bez blokady przeglądarki.
+            QDesktopServices.openUrl(QUrl(bridge.serve_page(path.read_text(encoding="utf-8"))))
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def select_photo(self, item, *_):
+        key = item.data(ROLE) if item else None
+        group = self.groups.get(key)
+        changed = group is not self.group
+        self.group = group
+        if changed:
+            self.range_anchor = None
+            self.highlighted.clear()
+            self.look_at = group.members[0] if group else None
+            self.included = {photo.name for photo in group.members} if group else set()
+            draft = self.drafts.get(group.key) if group else None
+            if draft:
+                self.included.intersection_update(draft.included)
+            self._note_targets = None
+            self.address_source = ("✔ zatwierdzony" if group and group.phase == "ready"
+                                   else "✔ nazwy zmienione" if group and group.phase == "done"
+                                   else "zapisany wybór" if draft else "")
+        self.render_detail(reset=changed)
+        if changed:
+            self.fill_note()
+
+    @staticmethod
+    def clear(layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def render_options(self, group, photo):
+        """Przyciski propozycji adresów (12.0: liczone dla zaznaczonych zdjęć grupy)."""
+        self.clear(self.options)
+        self.clear(self.options_more)
+        options = {}
+        clear_winner = True
+        strong = []
+        if photo:
+            # 12.0: propozycje z całej grupy (zaznaczonych zdjęć) — każde zdjęcie „głosuje”
+            # na swój najlepszy adres; kolejność: liczba głosów, oznaczenia, odległość.
+            voters = [p for p in group.members if p.name in self.included] if group else []
+            if not voters:
+                voters = list(group.members) if group and group.members else [photo]
+            stats = {}
+            counted = 0
+            for member in voters:
+                member_marks = {parts: (rank, text) for parts, text, rank in getattr(member, "marks", ())}
+                alternatives = [value for value in (*member.alternatives, *self.online_candidates.get(member.name, ()))
+                                if isfinite(value[1])]
+                if not alternatives:
+                    continue
+                for parts, meters, provider in alternatives:
+                    entry = stats.setdefault(parts, {"meters": meters, "provider": provider,
+                                                     "rank": 9, "text": "", "votes": 0})
+                    if meters < entry["meters"]:
+                        entry.update(meters=meters, provider=provider)
+                    rank, text = member_marks.get(parts, (9, ""))
+                    if rank < entry["rank"]:
+                        entry.update(rank=rank, text=text)
+                best = min(alternatives, key=lambda value: (member_marks.get(value[0], (9, ""))[0], value[1]))[0]
+                stats[best]["votes"] += 1
+                counted += 1
+            ordered = sorted(stats.items(), key=lambda item: (-item[1]["votes"], item[1]["rank"], item[1]["meters"]))
+            if counted > 1 and len(ordered) > 1 and ordered[0][1]["votes"] == ordered[1][1]["votes"]:
+                clear_winner = False  # remis w głosowaniu — bez zielonej obwódki
+            # 12.0: najmocniejsze wskazówki (sąsiednie zdjęcia, ★ zalecany, z listy i w kadrze) — górny rząd.
+            strong = [parts for parts, entry in ordered if entry["rank"] <= 1][:2]
+            for parts, entry in ordered:
+                if entry["provider"].upper() in ("SĄSIEDNIE", "GPX"):
+                    # 12.0: odległość od zamrożonej pozycji nic nie mówi — tylko opis podpowiedzi.
+                    options.setdefault(parts, entry["text"] or "podpowiedź z sąsiedniego zdjęcia")
+                    continue
+                hint = f"{entry['provider'].upper()} · {entry['meters']:.0f} m"
+                if counted > 1 and entry["votes"]:
+                    hint += f" · {entry['votes']}/{counted} zdj."
+                if entry["text"]:
+                    hint += "  " + entry["text"]
+                options.setdefault(parts, hint)
+            if photo.shadow_address and photo.shadow_address not in options:
+                options[photo.shadow_address] = "Propozycja silnika"
+        if options:
+            # 12.0: najwyżej 5 propozycji — u góry do 2 szerokich (najmocniejsze wskazówki),
+            # u dołu 3 według GPS zdjęcia; bez powtórzeń. Bez wskazówek: jeden rząd z 3 adresami.
+            top = [parts for parts in strong if parts in options]
+            # 12.0: adresy grup zrobionych w trakcie tej zamrożonej serii — pierwsze w dolnym rzędzie.
+            during = []
+            for other_key, series in getattr(self, "in_series", {}).items():
+                other = self.groups.get(other_key)
+                if group and other and series["group"] is group:
+                    parts = lead(other.members[0])
+                    if parts and parts not in top and parts not in during:
+                        options[parts] = f"◷ w trakcie serii · {quantity(len(other.members))}"
+                        during.append(parts)
+            rest = during + [parts for parts in options if parts not in top and parts not in during]
+            bottom = rest[:3] if top else rest[:3]
+            best = None
+            if top:
+                on_list = [parts for parts in top if "✔ lista" in options[parts]]
+                if len(top) == 1:
+                    best = top[0]
+                elif len(on_list) == 1:
+                    best = on_list[0]
+                    top = [best, *[parts for parts in top if parts != best]]
+            elif bottom and clear_winner:
+                best = bottom[0]
+            if best is not None and "za aparatem" in options[best]:
+                best = None
+            rows = ((self.options, top), (self.options_more, bottom)) if top else ((self.options, bottom),)
+            for row_layout, chosen in rows:
+                for parts in chosen:
+                    hint = options[parts]
+                    # 12.0: dwa wiersze — adres bez miejscowości (jest w tytule grupy) i krótkie oznaczenia.
+                    short = " ".join(part for part in (parts[1], parts[2]) if part) or format_address(parts)
+                    text = f"{short}\n{hint}"
+                    control = button(row_layout, text, lambda _checked=False, value=parts: self.choose_candidate(value))
+                    control.setToolTip(f"{format_address(parts)} · {hint}\n"
+                                       "◎ w kadrze – aparat był skierowany na ten budynek · ✖ za aparatem · – obok kadru\n"
+                                       "✔ lista / ✖ spoza listy – adres z wczytanej listy obiektów · ★ zalecany wybór\n"
+                                       "4/6 zdj. – dla tylu zaznaczonych zdjęć grupy to najlepszy adres\n"
+                                       "⇠ zdjęcie z … / zdjęcie z … ⇢ – adres zdjęcia zrobionego tuż przed / tuż po")
+                    control.setProperty("addressCandidate", list(parts))
+                    if parts == best:
+                        # 12.0: zielona obwódka — adres, który algorytm uznał za najlepszy.
+                        control.setProperty("bestCandidate", True)
+                        control.setToolTip("Najlepsza propozycja programu\n" + control.toolTip())
+                    control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+                    row_layout.setStretch(row_layout.count() - 1, 1)
+            # Dolny rząd zawsze w 3 kolumnach (szerokie przyciski tylko u góry).
+            if top and 0 < self.options_more.count() < 3:
+                for _ in range(3 - self.options_more.count()):
+                    self.options_more.addWidget(QWidget(), 1)
+        else:
+            if photo and photo.confirmed:
+                hint = "Adres jest już zatwierdzony."
+            elif photo and photo.gps:
+                hint = "Brak propozycji w promieniu wyszukiwania. Możesz sprawdzić w Geoportalu."
+            elif photo:
+                hint = "Brak GPS. Wpisz adres lub użyj podpowiedzi z sąsiedniego zdjęcia."
+            else:
+                hint = "Wybierz grupę, aby zobaczyć propozycje."
+            label = QLabel(hint)
+            label.setObjectName("candidateHint")
+            label.setWordWrap(True)
+            self.options.addWidget(label, 1)
+        return options
+
+    def render_detail(self, reset=False):
+        group, photo = self.group, self.look_at
+        self.clear(self.context_actions)
+        shelf = QWidget()
+        shelf.setObjectName("workPhotos")
+        layout = QVBoxLayout(shelf)
+        layout.setContentsMargins(0, 0, 2, 0)
+        layout.setSpacing(0)
+        self.photo_rows.clear()
+        self.pending_thumbnails.clear()
+        self.scroll.setWidget(shelf)
+        self.title.setText(f"{group.title} · {quantity(len(group.members))}" if group else "Brak zdjęć w kolejce")
+        row = self.rows.get(photo.name, {}) if photo else {}
+        reason = row.get("Powód oceny") or row.get("_reason", "")
+        if group and group.phase == "ready":
+            reason = "Adres potwierdzony · gotowe do zmiany nazwy"
+        elif group and group.phase == "done":
+            reason = "Nazwy plików zmienione · aby je przywrócić, użyj „Cofnij ostatnie”"
+        elif photo and photo.confirmed and group.phase == "review":
+            reason = row["_reason"] or "Plik ma już proponowaną nazwę."
+            if reason.startswith("Kolizja:"):
+                reason = "Adres zatwierdzony · nazwa pliku zajęta. " + reason
+        if row.get("Źródło adresu pierwotnego") == "Tylko PRG — OSM niedostępne" and not photo.confirmed:
+            reason = "Tylko PRG — OSM niedostępne"
+        series = getattr(self, "in_series", {}).get(group.key) if group else None
+        if series:
+            reason = (f"Zdjęcia zrobione w trakcie zamrożonej serii {series['start'][11:16]}–{series['end'][11:16]} "
+                      f"(grupa „{series['group'].title.split(' · ')[0]}”) — możliwe, że to ten sam budynek"
+                      + (" · " + reason if reason else ""))
+        if group and group.members and not any(
+                str(self.rows.get(p.name, {}).get("Kierunek zdjęcia (°)", "")).strip() for p in group.members):
+            # 12.0: bez kierunku (np. Samsung, zdjęcia z wnętrz) ocena opiera się tylko na odległości.
+            reason = (reason + " · " if reason else "") + "brak kierunku w zdjęciach — ocena tylko po odległości"
+        self.reason.setText(reason or "Wybierz zdjęcia i sprawdź adres.")
+        options = self.render_options(group, photo)
+        if group:
+            for index, member in enumerate(group.members):
+                frame = QFrame()
+                frame.setObjectName("workPhotoRow")
+                line = QHBoxLayout(frame)
+                line.setContentsMargins(0, 4, 5, 4)
+                # 12.3: kolorowy pasek — ten sam kolor co wiązka i kropka zdjęcia na mapie wyboru adresu.
+                bar = QFrame()
+                bar.setObjectName("photoColorBar")
+                bar.setFixedWidth(5)
+                bar.setStyleSheet(f"QFrame#photoColorBar {{ background: {photo_color(index)}; border: none; }}")
+                bar.setToolTip("Kolor zdjęcia na mapie wyboru adresu")
+                line.addWidget(bar)
+                check = QCheckBox()
+                check.setAccessibleName("Uwzględnij " + member.name)
+                check.setChecked(member.name in self.included)
+                # 12.4: także w zatwierdzonej grupie — odznaczone zdjęcie wraca do sprawdzenia.
+                check.setEnabled(group.phase in {"review", "certain", "ready"})
+                check.toggled.connect(lambda checked, name=member.name: self.include(name, checked))
+                line.addWidget(check)
+                thumb = QPushButton()
+                thumb.setFixedSize(80, 60)
+                thumb.setAccessibleName("Powiększ " + member.name)
+                thumb.setText("Podgląd")
+                path = self.photo_path(member)
+                if path is not None:
+                    self.pending_thumbnails[thumb] = path
+                thumb.clicked.connect(lambda _checked=False, i=index: self.open_lightbox(i))
+                line.addWidget(thumb)
+                # 12.4: zatwierdzone zdjęcie pokazuje od razu nową nazwę (stara — drobnym drukiem pod spodem).
+                member_row = self.rows.get(member.name, {})
+                target = str(member_row.get("_target") or "")
+                original = str(member_row.get("_original") or member.name)
+                renamed_view = group.phase in {"ready", "done"} and target and target != original
+                title = QPushButton(target if renamed_view else member.name)
+                title.setFlat(True)
+                title.setObjectName("workFilename")
+                for control in (frame, title, thumb):
+                    control.setProperty("photoRow", member.name)
+                    control.installEventFilter(self)
+                    control.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                    control.customContextMenuRequested.connect(
+                        lambda point, name=member.name, widget=control: self.photo_menu(name, widget.mapToGlobal(point)))
+                title.clicked.connect(lambda _checked=False, name=member.name: self.highlight_range(name, False))
+                caption = QVBoxLayout()
+                caption.setSpacing(1)
+                caption.addWidget(title, alignment=Qt.AlignmentFlag.AlignLeft)
+                if renamed_view:
+                    old_name = QLabel(("było: " if group.phase == "done" else "obecnie: ") + original)
+                    old_name.setObjectName("muted")
+                    old_name.setTextFormat(Qt.TextFormat.PlainText)
+                    old_name.setStyleSheet("font-size: 8pt; color: #7a8794;")
+                    caption.addWidget(old_name)
+                # 12.5: pod datą — aplikacja aparatu, jeśli telefon ją zapisał (EXIF „Software”).
+                app_name = self.camera_app(member)
+                time = QLabel(member.capture_time + (f" · {app_name}" if app_name else ""))
+                if app_name:
+                    time.setToolTip(f"Aplikacja aparatu: {app_name}")
+                time.setObjectName("muted")
+                time.setProperty("photoRow", member.name)
+                time.installEventFilter(self)
+                caption.addWidget(time)
+                suggested = self.nearest_drafts.get(member.name) if group.key not in self.drafts else None
+                note = self.photo_notes.get(member.name)
+                if note:
+                    note_label = QLabel(f"📝 {note['text']}")
+                    note_label.setObjectName("muted")
+                    note_label.setTextFormat(Qt.TextFormat.PlainText)
+                    caption.addWidget(note_label)
+                if suggested and not member.confirmed:
+                    address_label = QLabel(f"Wybrano: {format_address(suggested)}")
+                    address_label.setObjectName("nearestAddress")
+                    address_label.setTextFormat(Qt.TextFormat.PlainText)
+                    caption.addWidget(address_label)
+                line.addLayout(caption, 1)
+                self.photo_rows[member.name] = (frame, check)
+                layout.addWidget(frame)
+            self.refresh_highlights()
+            if photo and not photo.gps and group.phase != "done":
+                self.no_gps_actions(photo)
+            if group.phase == "skip":
+                button(self.context_actions, "Przywróć do sprawdzenia", self.restore_skipped)
+        layout.addStretch()
+        self.queue_visible_thumbnails()
+        self.refresh_side_panel()
+        if reset:
+            draft = self.drafts.get(group.key) if group else None
+            if draft:
+                self.fill_fields(draft.address)
+            elif photo and photo.name in self.nearest_drafts:
+                self.fill_fields(self.nearest_drafts[photo.name])
+            elif photo and photo.confirmed:
+                self.fill_fields((row.get("Miasto", ""), row.get("Ulica", ""), row.get("Numer budynku", "")))
+            else:
+                cities = {a[0] for a in options if a[0]}
+                streets = {a[1] for a in options if a[1]}
+                city = (photo.locality or next(iter(cities), "")) if photo and len(cities) <= 1 else ""
+                street = next(iter(streets)) if len(streets) == 1 and len(cities) <= 1 else ""
+                self.fill_fields((city, street, ""))
+        self.update_status()
+
+    def no_gps_actions(self, photo):
+        chronological = [p for p in self.photos if p.capture_time != "Brak czasu EXIF"]
+        chronological.sort(key=lambda p: (p.capture_time, p.name))
+        if photo in chronological:
+            i = chronological.index(photo)
+            for label, sequence in (("Poprzednie", list(reversed(chronological[:i]))), ("Następne", chronological[i+1:])):
+                for candidate in sequence:
+                    parts = candidate.address or lead(candidate)
+                    if candidate.gps and parts and parts[0] and parts[2]:
+                        button(self.context_actions, f"{label} · {candidate.capture_time[11:16]} · {format_address(parts)}",
+                               lambda _checked=False, value=parts: self.choose_candidate(value))
+                        break
+        picker = QComboBox()
+        picker.addItem("Przenieś do grupy…")
+        for group in self.groups.values():
+            if group is not self.group and group.phase in {"review", "certain"} and any(p.gps for p in group.members):
+                picker.addItem(group.title, group.key)
+        picker.activated.connect(lambda index: self.move_without_gps(picker.itemData(index)))
+        self.context_actions.addWidget(picker)
+
+    def eventFilter(self, obj, event):
+        completion_field = obj.property("completionField")
+        if completion_field and event.type() == QEvent.Type.FocusIn:
+            self.refresh_completions(int(completion_field))  # 12.3: podpowiedzi gotowe przed pierwszą literą
+        name = obj.property("photoRow")
+        mouse_events = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
+        if name and event.type() in mouse_events and event.button() == Qt.MouseButton.LeftButton:
+            extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            toggle = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+            if toggle:
+                # 12.0: Ctrl + kliknięcie dodaje / usuwa pojedyncze zdjęcie z podświetlenia.
+                if event.type() == QEvent.Type.MouseButtonRelease:
+                    self.highlight_toggle(name)
+                return True
+            if extend or not isinstance(obj, QPushButton):
+                if event.type() == QEvent.Type.MouseButtonRelease:
+                    self.highlight_range(name, extend)
+                return True
+        return super().eventFilter(obj, event)
+
+    def highlight_range(self, name, extend):
+        names = list(self.photo_rows)
+        if name not in names:
+            return
+        if not extend or self.range_anchor not in names:
+            self.range_anchor = name
+        start, end = sorted((names.index(self.range_anchor), names.index(name)))
+        self.highlighted = set(names[start:end + 1])
+        if not extend:
+            photo = next(p for p in self.group.members if p.name == name)
+            if photo is not self.look_at:
+                scroll_position = self.scroll.verticalScrollBar().value()
+                self.look_at = photo
+                self.render_detail(reset=False)
+                if self.group.key not in self.drafts and photo.name in self.nearest_drafts:
+                    self.fill_fields(self.nearest_drafts[photo.name])
+                self.scroll.verticalScrollBar().setValue(scroll_position)
+                return
+        self.refresh_highlights()
+
+    def highlight_toggle(self, name):
+        if name not in self.photo_rows:
+            return
+        if name in self.highlighted:
+            self.highlighted.discard(name)
+        else:
+            if not self.highlighted and self.look_at and self.look_at.name in self.photo_rows:
+                self.highlighted.add(self.look_at.name)
+            self.highlighted.add(name)
+        self.range_anchor = name
+        self.refresh_highlights()
+
+    def highlight_all(self):
+        """12.0: Ctrl + A — podświetla wszystkie zdjęcia grupy (w polach tekstowych zaznacza tekst)."""
+        if self.photo_rows:
+            self.highlighted = set(self.photo_rows)
+            self.refresh_highlights()
+
+    def photo_menu(self, name, position):
+        menu = QMenu(self)
+        menu.addAction("📂 Pokaż w folderze", lambda: self.show_in_explorer({name}))
+        if len(self.highlighted) > 1 and name in self.highlighted:
+            menu.addAction(f"📂 Pokaż w folderze podświetlone ({len(self.highlighted)})",
+                           lambda: self.show_in_explorer(set(self.highlighted)))
+        menu.exec(position)
+
+    def choose_option(self, number):
+        """12.0: klawisze 1–5 wybierają propozycję adresu (jak kliknięcie przycisku)."""
+        controls = [self.options.itemAt(i).widget() for i in range(self.options.count())]
+        controls += [self.options_more.itemAt(i).widget() for i in range(self.options_more.count())]
+        controls = [c for c in controls if isinstance(c, QPushButton) and c.property("addressCandidate")]
+        if 0 < number <= len(controls):
+            controls[number - 1].click()
+
+    def step_group(self, delta):
+        """12.0: strzałki góra / dół przełączają grupy na liście."""
+        count = self.photo_list.count()
+        row = self.photo_list.currentRow()
+        for _ in range(count):
+            row += delta
+            if not 0 <= row < count:
+                return
+            item = self.photo_list.item(row)
+            if item.data(ROLE) in self.groups:
+                self.photo_list.setCurrentItem(item, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                self.photo_list.scrollToItem(item)
+                return
+
+    def refresh_highlights(self):
+        for name, (frame, _) in self.photo_rows.items():
+            highlighted = name in self.highlighted
+            if bool(frame.property("highlighted")) == highlighted:
+                continue
+            frame.setProperty("highlighted", highlighted)
+            for control in (frame, *frame.findChildren(QWidget)):
+                control.style().unpolish(control)
+                control.style().polish(control)
+                control.update()
+
+    def include(self, name, checked):
+        names = self.highlighted if name in self.highlighted else {name}
+        confirmed = {p.name for p in (self.group.members if self.group else []) if p.confirmed}
+        released = [target for target in names if not checked and target in confirmed
+                    and self.photo_rows[target][1].isEnabled()]
+        if released and self.backend.editable():
+            # 12.4: odznaczenie zatwierdzonego zdjęcia — traci adres i wraca do sprawdzenia (można cofnąć).
+            previous = self.snapshot()
+            try:
+                self.backend.unconfirm(set(released))
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.message.setText(str(exc))
+                return
+            self.history.append((previous, len(released)))
+            self._refresh()
+            self.message.setText(f"Wróciło do sprawdzenia · {quantity(len(released))}")
+            return
+        for target in names:
+            frame, control = self.photo_rows[target]
+            if control.isEnabled():
+                with QSignalBlocker(control):
+                    control.setChecked(checked)
+                if checked:
+                    self.included.add(target)
+                else:
+                    self.included.discard(target)
+                    self.nearest_drafts.pop(target, None)
+                    label = frame.findChild(QLabel, "nearestAddress")
+                    if label is not None:
+                        label.hide()
+        if self.group and self.photo_list.currentItem() is not None:
+            self.decorate_item(self.photo_list.currentItem(), self.group)
+        if self.group and self.group.key in self.drafts:
+            self.remember_current()
+        else:
+            self.update_status()
+        self.render_options(self.group, self.look_at)  # 12.0: głosowanie zależy od zaznaczeń
+
+    def choose_candidate(self, parts):
+        self.fill_fields(parts)
+        self.address_source = "propozycja"
+        self.remember_current()
+
+    def remember_current(self, *_):
+        group = self.group
+        if not group or group.phase not in {"review", "certain"} or not self.backend.editable():
+            return
+        names = frozenset(p.name for p in group.members if p.name in self.included and not p.confirmed)
+        for photo in group.members:
+            self.nearest_drafts.pop(photo.name, None)
+            if photo.name in self.photo_rows:
+                label = self.photo_rows[photo.name][0].findChild(QLabel, "nearestAddress")
+                if label is not None:
+                    label.hide()
+        self.drafts[group.key] = Draft(self.parts(), names)
+        item = self.photo_list.currentItem()
+        if item and item.data(ROLE) == group.key:
+            self.decorate_item(item, group)
+        if self.drafts[group.key].ready:
+            self.message.setText(f"Wybór zapamiętany · {quantity(len(names))}.")
+        self.update_status()
+
+    def draft_choices(self):
+        choices = {}
+        for key, group in self.groups.items():
+            if group.phase not in {"review", "certain"}:
+                continue
+            draft = self.drafts.get(key)
+            if draft is None:
+                choices.update({p.name: self.nearest_drafts[p.name] for p in group.members
+                                if not p.confirmed and p.name in self.nearest_drafts})
+            elif draft.ready:
+                choices.update({p.name: draft.address for p in group.members
+                                if p.name in draft.included and not p.confirmed})
+        return choices
+
+    def choose_nearest_addresses(self):
+        if not self.backend.editable():
+            return
+        prepared = {}
+        remaining = 0
+        for group in self.groups.values():
+            if group.phase not in {"review", "certain"} or group.key in self.drafts:
+                continue
+            for photo in group.members:
+                if photo.confirmed or photo.name in self.nearest_drafts:
+                    continue
+                if group is self.group and photo.name not in self.included:
+                    continue
+                ranked = {}
+                if photo.gps:
+                    for parts, meters, _ in (*photo.alternatives, *self.online_candidates.get(photo.name, ())):
+                        if parts[0] and parts[2] and isfinite(meters) and meters >= 0:
+                            key = address_key(parts)
+                            if key not in ranked or meters < ranked[key][0]:
+                                ranked[key] = (meters, parts)
+                candidates = sorted(ranked.values())
+                if candidates and (len(candidates) == 1 or candidates[1][0] - candidates[0][0] >= 8):
+                    prepared[photo.name] = candidates[0][1]
+                else:
+                    remaining += 1
+        if prepared:
+            self.history.append((self.snapshot(), len(prepared)))
+            self.nearest_drafts.update(prepared)
+            self.render_groups()
+            if self.look_at and self.look_at.name in prepared:
+                self.fill_fields(prepared[self.look_at.name])
+        self.message.setText(
+            f"Wybrano najbliższe adresy · {quantity(len(prepared))}. "
+            f"Bez automatycznego wyboru · {quantity(remaining)}."
+        )
+
+    def take_map_pick(self):
+        """12.3: adres wybrany kliknięciem na mapie wyboru adresu trafia do pól Miejscowość / Ulica / Numer."""
+        bridge_factory = getattr(self.backend, "map_bridge", None)
+        bridge = bridge_factory() if bridge_factory else None
+        pick = bridge.take() if bridge is not None else None
+        if pick is None:
+            return
+        lat, lon, object_id = pick
+        lookup = self.lookup()
+        project = getattr(self.app, "project", None)
+        entry = next((e for e in project.objects.entries if e["id"] == object_id), None) if project and object_id else None
+        if entry is not None:
+            found = (entry["city"], entry["street"], entry["number"], 0, entry["id"])
+        else:
+            found = lookup.at_point(lat, lon) if lookup is not None else None
+        if not found:
+            text = "Z mapy: w tym miejscu nie znaleziono adresu (lista obiektów i PRG)."
+            self.message.setText(text)
+            bridge.report(bridge.last_seq, "✖ " + text[len("Z mapy: "):].capitalize() + " Kliknij bliżej budynku.")
+            return
+        city, street, number, meters, list_id = found
+        # 12.3: adres trafia do grupy, dla której otwarto mapę — także gdy w międzyczasie wybrano inną grupę.
+        if self.map_group_key and (self.group is None or self.group.key != self.map_group_key):
+            for row in range(self.photo_list.count()):
+                item = self.photo_list.item(row)
+                if item.data(ROLE) == self.map_group_key:
+                    self.photo_list.setCurrentItem(item)
+                    self.photo_list.scrollToItem(item)
+                    break
+        if self.group is None or self.group.phase not in {"review", "certain", "ready"} or not self.backend.editable():
+            bridge.report(bridge.last_seq, "✖ Program nie może teraz wpisać adresu — wybierz grupę zdjęć w oknie "
+                                           "„Sprawdź i zmień nazwy”.")
+            return
+        self.fill_fields((city, street, number))
+        self.remember_current()
+        self.flash_fields()
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        QApplication.alert(self, 3000)
+        where = f"{street} {number}".strip() or city
+        text = (f"{city}, {where}" + (f" · ✔ lista ({list_id})" if list_id else "")
+                + (f" · {meters:.0f} m od kliknięcia" if meters else ""))
+        self.message.setText(f"Z mapy: {text} — sprawdź i zatwierdź.")
+        photos = len(self.edit_targets())
+        self.set_address_source(f"📍 z mapy · {text}")
+        bridge.report(bridge.last_seq, f"✔ Wpisano w programie: {text} · {photos} zdj. — sprawdź i zatwierdź.")
+
+    def flash_fields(self):
+        """12.3: pola wypełnione z mapy podświetlają się na chwilę na żółto."""
+        for field in self.fields:
+            field.setStyleSheet("background: #fff3b0;")
+        QTimer.singleShot(2500, lambda: [field.setStyleSheet("") for field in self.fields if isValid(field)])
+
+    def lookup(self):
+        if self._lookup is None:
+            factory = getattr(self.backend, "address_lookup", None)
+            self._lookup = factory() if factory else None
+        return self._lookup
+
+    def refresh_completions(self, index):
+        """12.3: przebudowuje podpowiedzi pola Ulica (index 1) albo Numer (index 2)."""
+        lookup = self.lookup()
+        if lookup is None:
+            return
+        photo = self.look_at or self.current_photo()
+        gps = photo.gps if photo is not None and photo.gps else None
+        city, street, _number = self.parts()
+        key = (city.casefold(), street.casefold() if index == 2 else "", gps)
+        if self._completion_keys.get(index) == key:
+            return
+        self._completion_keys[index] = key
+        model = self.completers[index - 1].model()
+        model.clear()
+        try:
+            if index == 1:
+                for name, on_list in lookup.streets(city, gps):
+                    item = QStandardItem(f"{name}  ✔ lista" if on_list else name)
+                    item.setData(name, Qt.ItemDataRole.UserRole)
+                    model.appendRow(item)
+            else:
+                for number, meters, object_id in lookup.numbers(city, street, gps):
+                    text = number + (f" · {meters:.0f} m" if meters is not None else "")
+                    text += f" · ✔ {object_id}" if object_id else ""
+                    item = QStandardItem(text)
+                    item.setData(number, Qt.ItemDataRole.UserRole)
+                    model.appendRow(item)
+        except Exception as exc:  # noqa: BLE001 — podpowiedzi nigdy nie mogą przerwać pracy
+            self.message.setText(f"Podpowiedzi adresów niedostępne: {exc}")
+
+    def fill_fields(self, parts):
+        for field, part in zip(self.fields, parts):
+            field.setText(part)
+
+    def selected_groups(self):
+        keys = [item.data(ROLE) for item in self.photo_list.selectedItems()]
+        return [self.groups[key] for key in keys
+                if key in self.groups and self.groups[key].phase in {"review", "certain", "ready"}]
+
+    def edit_targets(self):
+        """12.4: zdjęcia, których dotyczy „Zatwierdź / Zmień adres”, „Użyj nazwy obszaru” i notatka.
+        Kilka grup zaznaczonych na liście (Ctrl/Shift, nie muszą leżeć obok siebie) — ich wszystkie zdjęcia
+        (w grupie na ekranie: z ptaszkiem). Jedna grupa — podświetlone zdjęcia (Ctrl/Shift, gdy więcej niż jedno),
+        inaczej zdjęcia z ptaszkiem."""
+        group = self.group
+        if not group or group.phase not in {"review", "certain", "ready"}:
+            return []
+        groups = self.selected_groups()
+        if group not in groups:
+            groups = [group, *groups]
+        if len(groups) > 1:
+            return [p for g in groups for p in g.members if g is not group or p.name in self.included]
+        names = self.highlighted if len(self.highlighted) > 1 else self.included
+        return [p for p in group.members if p.name in names and p.name in self.included]
+
+    def set_address_source(self, text):
+        self.address_source = text
+        self.update_status()
+
+    def note_text(self):
+        return self.note_edit.text().strip()
+
+    def fill_note(self):
+        """12.4: pole notatki pokazuje wspólną notatkę zdjęć grupy (różne notatki — puste pole)."""
+        names = [p.name for p in self.edit_targets()]
+        notes = {(self.photo_notes.get(n) or {}).get("text", "") for n in names}
+        flags = {bool((self.photo_notes.get(n) or {}).get("name")) for n in names}
+        common = notes.pop() if len(notes) == 1 else ""
+        self.note_edit.setText(common)
+        with QSignalBlocker(self.note_in_name):
+            self.note_in_name.setChecked(bool(common) and flags == {True})
+        self.note_edit.setEnabled(bool(names and self.backend.editable()))
+        self.note_in_name.setEnabled(self.note_edit.isEnabled())
+
+    def note_edited(self, *_):
+        if self._note_targets is None:
+            self._note_targets = {p.name for p in self.edit_targets()}
+        self.update_status()
+
+    def note_toggled(self, _checked):
+        if self._note_targets is None:
+            self._note_targets = {p.name for p in self.edit_targets()}
+        self.save_note()
+
+    def save_note(self):
+        names, self._note_targets = self._note_targets, None
+        if not names or not self.backend.editable():
+            return
+        text = self.note_text()
+        stored = {(self.photo_notes.get(n) or {}).get("text", "") for n in names}
+        flags = {bool((self.photo_notes.get(n) or {}).get("name")) for n in names}
+        if stored == {text} and (not text or flags == {self.note_in_name.isChecked()}):
+            return
+        try:
+            self.backend.set_notes(names, text, self.note_in_name.isChecked())
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.message.setText(str(exc))
+            return
+        self._refresh()
+        self.message.setText((f"Zapisano notatkę · {quantity(len(names))}" if text
+                              else f"Usunięto notatkę · {quantity(len(names))}"))
+
+    def targets(self, groups):
+        return [p for g in groups for p in g.members if not p.confirmed
+                and (g is not self.group or p.name in self.included)]
+
+    def parts(self):
+        return tuple(field.text().strip() for field in self.fields)
+
+    def update_status(self, *_):
+        pending = getattr(self.backend, "excel_pending", None)
+        has_list = getattr(self.app, "project", None) is not None
+        waiting = bool(has_list and pending and pending())
+        self.excel_open_btn.setEnabled(has_list)
+        self.excel_warning.setVisible(waiting)
+        if waiting and not self.excel_retry.isActive():
+            self.excel_retry.start()
+        elif not waiting:
+            self.excel_retry.stop()
+        groups = self.selected_groups()
+        targets = self.edit_targets()
+        city, street, number = self.parts()
+        current = self.look_at
+        live = self.backend.editable()
+        self.nearest_btn.setEnabled(bool(live and any(
+            p.gps and not p.confirmed and p.name not in self.nearest_drafts
+            for g in self.groups.values() if g.phase in {"review", "certain"} and g.key not in self.drafts
+            for p in g.members
+        )))
+        ready = sum(len(g.members) for g in self.groups.values() if g.phase == "ready")
+        certain = sum(len(g.members) for g in self.groups.values() if g.phase == "certain" and g.key not in self.drafts)
+        draft_count = len(self.draft_choices())
+        replacing = any(p.confirmed for p in targets)
+        self.confirm_btn.setText(f"{'Zmień adres' if replacing else 'Zatwierdź adres'}\n{quantity(len(targets))}")
+        self.confirm_btn.setEnabled(bool(live and targets and city and (street or number)))
+        total = ready + draft_count
+        has_list = getattr(self.app, "project", None) is not None
+        self.rename_btn.setText(f"✔ Zatwierdź i zmień nazwy\n{quantity(total)}" + (" · zapis do Excela" if has_list else ""))
+        self.rename_btn.setEnabled(bool(not self.app.running and total and (live or not draft_count)))
+        self.rename_btn.setToolTip("Zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy zatwierdzonych "
+                                   "zdjęć (✔)\ni od razu zapisuje zakładkę „Dokumentacja zdjęciowa” w Excelu listy.")
+        self.certain_btn.setText(f"Zatwierdź pewne\n{quantity(certain)}")
+        self.certain_btn.setEnabled(bool(live and certain))
+        area = self.area_name()
+        self.area_btn.setText(f"Użyj nazwy obszaru\n{quantity(len(targets) if area else 0)}")
+        self.area_btn.setEnabled(bool(live and targets and area))
+        self.area_btn.setToolTip(f"Do nazwy pliku: {area}" if area else "Uzupełnij nazwę obszaru w polu Miejscowość.")
+        decision_to_undo = self.history[-1] if self.history else None
+        undo_count = decision_to_undo[1] if decision_to_undo else self.backend.undo_count()
+        self.undo_btn.setEnabled(bool(not self.app.running and undo_count))
+        self.undo_btn.setText(f"↶ Cofnij ostatnie\n{quantity(undo_count)}")
+        self.undo_btn.setToolTip("Cofnij decyzję adresową" if decision_to_undo else "Przywróć poprzednie nazwy plików")
+        self.map_button.setEnabled(bool(current and (current.gps or city or street)))
+        self.geoportal.setEnabled(bool(current and current.gps))
+        self.selection_status.setText(quantity(len(groups), ("grupa", "grupy", "grup")) if len(groups)>1 else "")
+        note = self.note_text() if self.note_in_name.isChecked() else ""
+        try:
+            preview = self.backend.preview(current.name, self.parts(), note) if current else ""
+        except TypeError:  # zaplecze bez notatek (testy)
+            preview = self.backend.preview(current.name, self.parts()) if current else ""
+        # 12.4: adres dla grupy i skąd pochodzi, pod spodem nowa nazwa pliku.
+        address = format_address(self.parts())
+        source = f" <span style='color:#6b7580'>· {html.escape(self.address_source)}</span>" if self.address_source else ""
+        first = (f"Adres dla grupy: <b>{html.escape(address)}</b>{source}" if address
+                 else "Uzupełnij miejscowość oraz ulicę lub numer.")
+        second = (f"<br><span style='color:#40546b'>Nowa nazwa: {html.escape(preview)}</span>" if preview else "")
+        if self.group and self.group.phase == "done" and current:
+            second = f"<br><span style='color:#40546b'>Nazwa pliku: {html.escape(current.name)}</span>"
+        self.preview.setText(first + second)
+        controls = [layout.itemAt(index).widget() for layout in (self.options, self.options_more)
+                    for index in range(layout.count())]
+        for control in controls:
+            if isinstance(control, QPushButton):
+                set_button(control, primary=tuple(control.property("addressCandidate") or ()) == (city, street, number))
+
+    def snapshot(self):
+        return (set(self.skipped), set(self.exceptions), dict(self.joined), dict(self.drafts),
+                dict(self.nearest_drafts), self.backend.decisions())
+
+    def area_name(self):
+        return self.parts()[0] or (self.look_at.locality if self.look_at else "")
+
+    def apply_area(self):
+        area = self.area_name()
+        if area:
+            self.apply_current((area, "", ""))
+
+    def apply_current(self, address=None):
+        targets = self.edit_targets()
+        if not targets or not self.backend.editable():
+            return
+        parts = address if isinstance(address, tuple) else self.parts()
+        if not parts[0] or (not isinstance(address, tuple) and not (parts[1] or parts[2])):
+            return
+        if self._note_targets:
+            self.save_note()  # 12.4: notatka wpisana tuż przed zatwierdzeniem
+        previous = self.snapshot()
+        position = max(0, self.photo_list.currentRow())
+        replacing = any(p.confirmed for p in targets)
+        names = {p.name for p in targets}
+        try:
+            self.backend.save({p.name: parts for p in targets}, replace=True)
+            for photo in targets:
+                self.nearest_drafts.pop(photo.name, None)
+            for group in [*self.selected_groups(), self.group]:  # 12.5: lista (Group nie jest haszowalna)
+                if group is not None:
+                    self.drafts.pop(group.key, None)
+            self.history.append((previous, len(targets)))
+            self._refresh()
+            if replacing:
+                # 12.4: po zmianie adresu zostajemy przy poprawionych zdjęciach.
+                key = next((g.key for g in self.groups.values() if any(p.name in names for p in g.members)), None)
+                if key is not None:
+                    self.render_groups(key)
+            else:
+                self.advance(position)
+            self.message.setText(f"{'Zmieniono adres' if replacing else 'Zapisano wybór'} · {quantity(len(targets))}")
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.message.setText(str(exc))
+
+    def advance(self, start=0):
+        # 12.0: szukamy od miejsca, w którym była zatwierdzona grupa (potem od początku listy).
+        count = self.photo_list.count()
+        for index in [*range(min(start, count), count), *range(0, min(start, count))]:
+            item = self.photo_list.item(index)
+            if item.data(ROLE) in self.groups and self.groups[item.data(ROLE)].phase == "review":
+                self.photo_list.setCurrentItem(item, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                break
+
+    def restore_skipped(self):
+        previous = self.snapshot()
+        members = {p.name for p in self.group.members}
+        restored = len(self.skipped & members)
+        self.skipped.difference_update(members)
+        if restored:
+            self.history.append((previous, restored))
+        self._refresh()
+
+    def move_without_gps(self, key):
+        if key not in self.groups or not self.backend.editable():
+            return
+        selected = [photo.name for photo in self.group.members if not photo.gps and photo.name in self.included]
+        if not selected:
+            return
+        self.history.append((self.snapshot(), len(selected)))
+        target = self.groups[key]
+        for name in selected:
+            self.joined[name] = (target.key, target.title)
+        self._refresh()
+        self.render_groups(target.key)
+
+    def ask(self, title, text):
+        return QMessageBox.question(self, title, text, QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+    def confirm_certain(self):
+        decisions = {p.name:p.shadow_address for g in self.groups.values()
+                     if g.phase == "certain" and g.key not in self.drafts for p in g.members}
+        if not decisions or not self.backend.editable() or not self.ask("Zatwierdź pewne propozycje", self.confirmation_details(decisions)):
+            return
+        previous = self.snapshot()
+        try:
+            self.backend.save(decisions)
+            self.history.append((previous, len(decisions)))
+            self._refresh()
+            self.message.setText(f"Zapisano pewne propozycje · {quantity(len(decisions))}")
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.message.setText(str(exc))
+
+    @staticmethod
+    def confirmation_details(choices):
+        counts = {}
+        for address in choices.values():
+            counts[address] = counts.get(address, 0) + 1
+        detail = "\n".join(f"{format_address(address)} · {quantity(count)}"
+                           for address, count in list(counts.items())[:8])
+        if len(counts) > 8:
+            detail += f"\n… i {len(counts) - 8} pozostałych adresów"
+        return f"{quantity(len(choices))} przejdzie do kolejki zmiany nazw.\n\n{detail}"
+
+    def commit_all(self):
+        """12.5: jeden krok — zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy wszystkich
+        zatwierdzonych zdjęć (✔) i zapisuje Excela (zapis robi samo zaplecze po zmianie nazw)."""
+        if self.app.running:
+            return
+        choices = self.draft_choices()
+        if choices and not self.backend.editable():
+            self.message.setText("Uruchom analizę zdjęć, aby zatwierdzić wybrane adresy.")
+            return
+        ready_now = sum(len(g.members) for g in self.groups.values() if g.phase == "ready")
+        if not choices and not ready_now:
+            return
+        text = f"Zmienię nazwy plików · {quantity(ready_now + len(choices))}."
+        if choices:
+            text += "\n\nNajpierw zatwierdzę wybrane adresy:\n" + self.confirmation_details(choices).split("\n\n", 1)[-1]
+        if getattr(self.app, "project", None) is not None:
+            text += "\n\nPotem zapiszę zakładkę „Dokumentacja zdjęciowa” w Excelu listy."
+        if not self.ask("Zatwierdź i zmień nazwy", text):
+            return
+        if choices:
+            previous = self.snapshot()
+            try:
+                self.backend.save(choices)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.message.setText(str(exc))
+                return
+            for name in choices:
+                self.nearest_drafts.pop(name, None)
+            for key in list(self.drafts):
+                group = self.groups.get(key)
+                if group and any(p.name in choices for p in group.members):
+                    self.drafts.pop(key)
+            self.history.append((previous, len(choices)))
+            self._refresh()
+        ready = [self.rows[p.name] for g in self.groups.values() if g.phase == "ready" for p in g.members]
+        if not ready:
+            self.message.setText(f"Zatwierdzono adresy · {quantity(len(choices))} · brak nazw do zmiany "
+                                 "(sprawdź kolizje nazw).")
+            return
+        try:
+            self.backend.rename(ready)
+            self.history.append(None)
+            excel = getattr(self.backend, "excel_text", "")
+            self.message.setText(f"Zmieniono nazwy · {quantity(len(ready))}" + (f" · {excel}" if excel else ""))
+        except (OSError, RuntimeError, ValueError) as exc:
+            if self.backend.can_undo():
+                self.history.append(None)
+            self.message.setText(str(exc))
+        self._refresh()
+
+    def retry_excel(self):
+        """12.5: gdy plik listy był otwarty w Excelu — ponowny zapis, gdy tylko zostanie zamknięty."""
+        busy = getattr(self.backend, "excel_busy", None)
+        if busy is not None and busy():
+            return
+        save = getattr(self.backend, "save_excel", None)
+        text = save() if save else ""
+        if text:
+            self.message.setText(text)
+        self.update_status()
+        self.refresh_table()
+
+    def undo(self):
+        if not self.history or self.history[-1] is None:
+            if not self.ask("Cofnij zmianę nazw", "Przywrócić poprzednie nazwy ostatniej transakcji?"):
+                return
+            try:
+                self.backend.undo_names()
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.message.setText(str(exc))
+                return
+        else:
+            skipped, exceptions, joined, drafts, nearest_drafts, decisions = self.history[-1][0]
+            try:
+                self.backend.restore(decisions)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.message.setText(str(exc))
+                return
+            self.skipped, self.exceptions, self.joined, self.drafts = skipped, exceptions, joined, drafts
+            self.nearest_drafts = nearest_drafts
+        if self.history:
+            self.history.pop()
+        self._refresh()
+        excel = getattr(self.backend, "excel_text", "")
+        self.message.setText("Cofnięto ostatnią operację." + (f" · {excel}" if excel else ""))
+        self.backend.excel_text = ""
+
+    def open_excel_now(self):
+        """12.4: zapis zakładki i otwarcie pliku listy (gdy plik jest już otwarty — tylko otwarcie)."""
+        save = getattr(self.backend, "save_excel", None)
+        text = save() if save else ""
+        opener = getattr(self.app, "open_object_list_file", None)
+        if opener is not None and getattr(self.app, "project", None) is not None:
+            opener()
+        self.message.setText(text or "Brak wczytanej listy obiektów.")
+        self.update_status()
+
+    def load_pixmap(self, photo, size):
+        path = self.photo_path(photo)
+        if path is None:
+            return QPixmap()
+        image = read_scaled_image(path, max(size.width(), size.height()))
+        return QPixmap.fromImage(image).scaled(size, Qt.AspectRatioMode.KeepAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation)
+
+    def photo_path(self, photo):
+        if self.photo_folder is None or any(mark in photo.name for mark in ("/", "\\", ":")):
+            return None
+        return self.photo_folder / photo.name
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_sized", False):
+            # 12.5: lista grup ok. 21%, środek ok. 44%, panel ok. 35% szerokości okna
+            self._sized = True
+            total = sum(self.split.sizes())
+            side = max(320, int(total * 0.33))
+            left = min(340, max(300, int(total * 0.22)))
+            self.split.setSizes([left, max(500, total - left - side), side])
+        self.auto_collapse_side()
+        self.queue_visible_thumbnails()
+        QTimer.singleShot(0, self.sync_bottom_bar)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.auto_collapse_side()
+        if hasattr(self, "side_tabs") and self.side_tabs.currentIndex() == 0:
+            QTimer.singleShot(0, self.refresh_side_panel)
+        self.queue_visible_thumbnails()
+        QTimer.singleShot(0, self.sync_bottom_bar)
+
+    def queue_visible_thumbnails(self):
+        if self.pending_thumbnails and not self.thumbnail_timer.isActive():
+            self.thumbnail_timer.start()
+
+    def load_visible_thumbnail(self):
+        if self.thumbnail_job is not None:
+            thumb, outcome = self.thumbnail_job
+            try:
+                image = outcome.get_nowait()
+            except Empty:
+                return
+            self.thumbnail_job = None
+            if isValid(thumb) and image is not None and not image.isNull():
+                thumb.setText("")
+                thumb.setIcon(QIcon(QPixmap.fromImage(image)))
+                thumb.setIconSize(QSize(76, 56))
+        if not self.pending_thumbnails:
+            self.thumbnail_timer.stop()
+            return
+        if not self.isVisible():
+            self.thumbnail_timer.stop()
+            return
+        viewport = self.scroll.viewport()
+        for thumb, path in self.pending_thumbnails.items():
+            if thumb.rect().translated(thumb.mapTo(viewport, QPoint())).intersects(viewport.rect()):
+                self.pending_thumbnails.pop(thumb)
+                outcome = Queue(maxsize=1)
+                try:
+                    Thread(target=read_thumbnail, args=(path, outcome), daemon=True).start()
+                except RuntimeError:
+                    return
+                self.thumbnail_job = (thumb, outcome)
+                return
+        self.thumbnail_timer.stop()
+
+    def open_lightbox(self, index):
+        photos = self.group.members
+        viewer = QDialog(self)
+        screen = self.screen().availableGeometry().size()
+        viewer.resize(int(screen.width()*.6), int(screen.height()*.8))
+        body = QVBoxLayout(viewer)
+        image = QLabel()
+        image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(image)
+        body.addWidget(scroll,1)
+        controls = QHBoxLayout()
+        body.addLayout(controls)
+        pos, zoom = index, False
+
+        def show(delta=0):
+            nonlocal pos
+            pos = (pos+delta)%len(photos)
+            viewer.setWindowTitle(photos[pos].name)
+            size = QSize(int(screen.width()*.86),int(screen.height()*.81))
+            pixmap = self.load_pixmap(photos[pos],size*2 if zoom else size)
+            image.setPixmap(pixmap)
+            image.setMinimumSize(pixmap.size() if not pixmap.isNull() else QSize())
+            if not zoom and not pixmap.isNull() and not viewer.isMaximized():
+                # 12.0: okno tylko tak duże jak zdjęcie (plus przyciski) — nie zasłania pulpitu.
+                frame = 2 * scroll.frameWidth() + body.contentsMargins().left() + body.contentsMargins().right()
+                extra = (controls.sizeHint().height() + body.spacing() + body.contentsMargins().top()
+                         + body.contentsMargins().bottom() + 2 * scroll.frameWidth())
+                width = max(controls.sizeHint().width() + 24, pixmap.width() + frame + 4)
+                viewer.resize(min(width, int(screen.width() * .96)), min(pixmap.height() + extra + 4,
+                                                                         int(screen.height() * .94)))
+
+        def set_zoom(value):
+            nonlocal zoom
+            zoom = value
+            show()
+
+        class WheelZoom(QWidget):
+            def eventFilter(self, obj, event):
+                if event.type() == QEvent.Type.Wheel:
+                    set_zoom(event.angleDelta().y() > 0)
+                    return True
+                return False
+        zoom_filter = WheelZoom(viewer)
+        scroll.viewport().installEventFilter(zoom_filter)
+        image.installEventFilter(zoom_filter)
+
+        button(controls,"← Poprzednie",lambda:show(-1))
+        button(controls,"Następne →",lambda:show(1))
+        button(controls,"Powiększ / dopasuj",lambda:set_zoom(not zoom))
+        button(controls,"Zamknij",viewer.reject)
+        QShortcut(QKeySequence(Qt.Key.Key_Left),viewer,activated=lambda:show(-1))
+        QShortcut(QKeySequence(Qt.Key.Key_Right),viewer,activated=lambda:show(1))
+        image.mousePressEvent = lambda event: viewer.reject() if not image.pixmap().isNull() and (
+            abs(event.position().x()-image.width()/2) > image.pixmap().width()/2 or
+            abs(event.position().y()-image.height()/2) > image.pixmap().height()/2) else None
+        show()
+        viewer.exec()
