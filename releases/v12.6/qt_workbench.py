@@ -638,7 +638,7 @@ class Workbench(QDialog):
         self.route_map = QToolButton()
         self.route_map.setText("Mapa trasy")
         self.route_map.setIcon(session_icon("route"))
-        self.route_map.clicked.connect(self.open_route_map)
+        self.route_map.clicked.connect(lambda: self.open_route_map())  # clicked(bool) dawał external=False — mapa się nie otwierała (12.5–12.6)
         session_width = 0
         session_buttons = (self.excel_open_btn, self.route_map)
         for control in session_buttons:
