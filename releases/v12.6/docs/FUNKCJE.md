@@ -130,7 +130,6 @@ Copyright © 2026 Rafał Kotyła
 
 ## Wersja 12.6
 
-- **„Zatwierdź adres”** znów od razu przenosi grupę do „Gotowe do zmiany nazwy” z nową nazwą.
 - **Okno sprawdzania**: dwuklik w belkę = pełny ekran / przywrócenie; pola adresu równe z przyciskami; ramka z głównymi przyciskami na całą szerokość belki.
 - **Kolorowe znaczki stanu** grup (pierścień, ołówek, ptaszek, kropka) z legendą.
 - **Model aparatu** pod datą zdjęcia.

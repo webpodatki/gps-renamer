@@ -171,7 +171,7 @@ Okno „Sprawdź i zmień nazwy” (uwagi Rafała z 2026-12-10):
 
 Uwagi Rafała z 2026-12-10/11 (test w terenie, zdjęcia z Norwegii, Szwecji i Litwy):
 
-1. **Naprawa „Zatwierdź adres”** (`Workbench.apply_current`): zbiór grup `{…}` zamieniony na listę — `Group` (dataclass) nie jest haszowalna, więc po zapisie wyboru leciał `TypeError` i okno się nie odświeżało.
+1. Poprawka „Zatwierdź adres” z 12.5 (`Workbench.apply_current`, lista zamiast zbioru grup) — w źródłach od początku.
 2. **Okno sprawdzania** (`qt_workbench.py`): flagi `WindowMinMaxButtonsHint` — dwuklik w belkę tytułu maksymalizuje/przywraca; pola adresu wysokości przycisków „Zatwierdź adres”/„Użyj nazwy obszaru” (licują górą i dołem); ramka z „✔ Zatwierdź i zmień nazwy” i „Cofnij ostatnie” rozciągnięta między kreskami dolnej belki, przyciski po równo; podpisy pól bez szarego tła.
 3. **Znaczki stanu** (`state_icon`): kolorowe kółka z białym symbolem (✎ ołówek, ✔ ptaszek, ● kropka), szary pierścień dla „bez adresu”; ikony 18 px; legenda z tymi samymi znaczkami.
 4. **Model aparatu** pod datą zdjęcia (`Workbench.camera_name`, z kolumn „Producent aparatu”/„Model aparatu”); „Software” złożone z samych cyfr i kropek (wersja iOS) pomijane.

@@ -6,7 +6,6 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 
 ## Najważniejsze w wersji 12.6
 
-- **Naprawione „Zatwierdź adres”** — zatwierdzona grupa znów od razu przechodzi do „Gotowe do zmiany nazwy” i pokazuje nową nazwę (w 12.5 okno się nie odświeżało).
 - **Równe, czytelne okno sprawdzania** — pola Miejscowość/Ulica/Numer tej samej wysokości co przyciski obok; ramka „✔ Zatwierdź i zmień nazwy” + „Cofnij ostatnie” na całą szerokość dolnej belki, przyciski obok siebie, po równo.
 - **Wyraźne, kolorowe znaczki stanu** przy grupach i w legendzie: szary pierścień (bez adresu), bursztynowy ołówek (wybrany), zielony ptaszek (zatwierdzony), niebieska kropka (nazwy zmienione).
 - **Dwuklik w górną belkę** okna „Sprawdź i zmień nazwy” powiększa je na cały ekran i przywraca (są też przyciski minimalizacji i maksymalizacji).
