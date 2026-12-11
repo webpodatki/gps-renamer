@@ -1930,7 +1930,6 @@ class Workbench(QDialog):
                     skip.setToolTip("Pomija to zdjęcie (albo wszystkie podświetlone) — trafi do „Pominięte”.\n"
                                     "Skrót: Delete. Cofnięcie: „Cofnij ostatnie” albo „Przywróć do sprawdzenia”.")
                     skip.clicked.connect(lambda _checked=False, name=member.name: self.skip_photos(name))
-                    skip.setMinimumWidth(skip.sizeHint().width())  # 12.7: napis „Pomiń” nigdy nie jest ucinany
                     line.addWidget(skip, 0, Qt.AlignmentFlag.AlignTop)
                 self.photo_rows[member.name] = (frame, None)
                 layout.addWidget(frame)

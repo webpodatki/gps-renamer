@@ -14,9 +14,6 @@ from pathlib import Path
 
 CONE_HALF_ANGLE = 35.0   # ta sama tolerancja co w photo_direction.view_tolerance dla dalszych budynków
 CONE_LENGTH_M = 45.0
-# 12.7: przybliżenie mapy do podświetlonych zdjęć — promień widoku i zasięg uwzględnianych propozycji (Rafał: ok. 40 m)
-FOCUS_RADIUS_M = 40
-FOCUS_NEAR_M = 60
 # 12.3: wspólna paleta zdjęć — ta sama na mapie wyboru adresu i na kolorowym pasku przy zdjęciu w programie.
 PHOTO_PALETTE = ['#1f6feb', '#d1242f', '#1a7f37', '#bf8700', '#8250df', '#e16f24', '#0a8fa8', '#cf3f9c',
                  '#5a6b00', '#6e4c2f']
@@ -88,8 +85,7 @@ html,body,#map{{height:100%;margin:0;font:13px "Segoe UI",sans-serif}}
 </style></head><body><div id="map"></div>
 <script>
 const photos = {data};
-// 12.7: w oknie programu przybliżenie co pół stopnia — widok podświetlonych zdjęć nie jest dwa razy za szeroki
-const map = L.map('map', {{zoomSnap: {0.5 if compact else 1}}});
+const map = L.map('map');
 // Podkłady bez klucza API. Serwery OSM blokują mapy otwierane z pliku (file://), a CARTO wymaga klucza.
 // 12.5: mapa w oknie programu jest podawana z http://127.0.0.1 — wtedy działa też podkład OpenStreetMap.
 const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{{z}}/{{y}}/{{x}}',
@@ -145,14 +141,12 @@ window.gpsFocus = function(names, zoom) {{
   if (!zoom) return;
   const sel = photos.filter(p => chosen.has(p.name));
   const pts = [];
-  // 12.7: zdjęcia i tylko bliskie propozycje (do FOCUS_NEAR_M od zdjęcia) — dalekie rozciągały widok na kilka przecznic
-  (sel.length ? sel : photos).forEach(p => {{ pts.push([p.lat, p.lon]);
-    p.candidates.forEach(c => {{ if (map.distance([p.lat, p.lon], [c.lat, c.lon]) <= {FOCUS_NEAR_M}) pts.push([c.lat, c.lon]); }}); }});
+  (sel.length ? sel : photos).forEach(p => {{ pts.push([p.lat, p.lon]); p.candidates.forEach(c => pts.push([c.lat, c.lon])); }});
   if (!pts.length) return;
-  // co najmniej FOCUS_RADIUS_M od środka — widać budynek i najbliższe sąsiedztwo, nie sam klin
+  // co najmniej 100 m od środka — widać budynek i sąsiednie ulice, nie sam klin
   const box = L.latLngBounds(pts);
-  box.extend(box.getCenter().toBounds({2 * FOCUS_RADIUS_M}));
-  map.fitBounds(box, {{padding: [20, 20], maxZoom: 20}});
+  box.extend(box.getCenter().toBounds(200));
+  map.fitBounds(box, {{padding: [25, 25], maxZoom: 19}});
 }};
 photos.forEach((p, i) => {{
   const color = p.color || palette[i % palette.length];
