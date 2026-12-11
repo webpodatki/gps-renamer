@@ -128,6 +128,15 @@ Copyright © 2026 Rafał Kotyła
 - **GPX a adresy**: samoczynne wyrównanie zegarów zegarka i telefonu; rozbieżność telefon–zegarek > 30 m albo pozycja telefonu starsza niż 15 s → podpowiedź z trasy GPX i grupa do sprawdzenia.
 - **Statystyki aparatów**: krótkie dwuwierszowe nagłówki, pełna nazwa w podpowiedzi.
 
+## Wersja 12.7
+
+- **Podświetlanie zamiast ptaszków**; bez podświetlenia — cała grupa; napis „dla całej grupy / dla podświetlonych: x z y”.
+- **Przypisywanie adresu (✎) od razu po kliknięciu propozycji**, z kolorowym paskiem adresu i nową nazwą pod zdjęciem; kilka adresów w jednej grupie.
+- **„Zatwierdź grupę”** (zdjęcia z adresem → „Gotowe”, przejście do następnej grupy) i **„Pomiń”** przy zdjęciu.
+- **Mapa w panelu do dołu okna**: klik w klin = podświetlenie zdjęcia, „Wybierz ten budynek” = adres dla podświetlonych, samoczynne przybliżenie (min. 100 m), pogrubione kliny podświetlonych.
+- **Zwijana legenda trasy** z zapamiętanym stanem; „Otwórz w nowym oknie ↗”; „Otwórz Excel” obok „Cofnij”; bez „Mapy trasy” w dolnej belce.
+- **Skróty klawiszowe**, **licznik postępu**, **zapis błędów** (bledy.log).
+
 ## Wersja 12.6
 
 - **Okno sprawdzania**: dwuklik w belkę = pełny ekran / przywrócenie; pola adresu równe z przyciskami; ramka z głównymi przyciskami na całą szerokość belki.

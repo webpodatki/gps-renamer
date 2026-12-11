@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 12.6 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 12.7 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -194,7 +194,7 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-APP_VERSION = "12.6"
+APP_VERSION = "12.7"
 # 12.5: porównanie GPS telefonu z trasą GPX z zegarka.
 GPX_CONFLICT_M = 30      # różnica telefon–zegarek, od której zdjęcie idzie do sprawdzenia
 GPX_STALE_S = 15         # pozycja w telefonie starsza niż tyle sekund — pierwszeństwo ma trasa z zegarka
@@ -3607,6 +3607,44 @@ class GPSRenamerApp:
                 self.add_log(f"Nie można odświeżyć otwartego podglądu: {exc}")
 
 
+ERROR_LOG_FILE = USER_CONFIG_DIR / "bledy.log"
+
+
+def install_error_catcher(controller):
+    """12.7: nieprzewidziany błąd nie znika po cichu (program z .exe nie ma konsoli) — trafia do pliku
+    bledy.log w folderze ustawień i do krótkiego komunikatu w oknie (pasek okna „Sprawdź” albo dziennik)."""
+    import traceback
+    previous = sys.excepthook
+    shown = {"at": 0.0}
+
+    def catcher(kind, value, trace):
+        if issubclass(kind, KeyboardInterrupt):
+            previous(kind, value, trace)
+            return
+        text = "".join(traceback.format_exception(kind, value, trace))
+        try:
+            USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            with ERROR_LOG_FILE.open("a", encoding="utf-8") as stream:
+                stream.write(f"\n=== {datetime.now():%Y-%m-%d %H:%M:%S} · GPS Renamer {APP_VERSION} ===\n{text}")
+        except OSError:
+            pass
+        short = f"⚠ Błąd programu: {kind.__name__}: {value}"[:220]
+        try:
+            review = controller._active_rename_review()
+            if review is not None and review.isVisible():
+                review.message.setText(f"{short} — szczegóły: {ERROR_LOG_FILE}")
+                review.message.setStyleSheet("color: #a40e26;")
+                QTimer.singleShot(15000, lambda: isValid(review.message) and review.message.setStyleSheet(""))
+            controller.add_log(f"{short} · zapisano w {ERROR_LOG_FILE}")
+            if time.monotonic() - shown["at"] > 60:
+                shown["at"] = time.monotonic()
+                controller.status_var.set(short)
+        except Exception:  # noqa: BLE001 — łapacz błędów sam nie może się wywrócić
+            pass
+
+    sys.excepthook = catcher
+
+
 def main():
     if len(sys.argv) in (4, 5) and sys.argv[1] == "--qt-review":
         try:
@@ -3619,6 +3657,7 @@ def main():
     configure_application(application)
     root = QWidget()
     controller = GPSRenamerApp(root)
+    install_error_catcher(controller)
     root.show()
     return application.exec()
 

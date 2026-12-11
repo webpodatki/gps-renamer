@@ -10,7 +10,7 @@ using Microsoft.Win32;
 internal static class Setup
 {
     // 12.1: jeden folder i jeden wpis „GPS Renamer” bez numeru wersji — kolejne wersje aktualizują instalację.
-    private const string Version = "12.6";
+    private const string Version = "12.7";
     private const string AppFolder = "GPS Renamer";
     private const string AppExe = "GPS_Renamer.exe";
     private const string UninstallExe = "Odinstaluj.exe";

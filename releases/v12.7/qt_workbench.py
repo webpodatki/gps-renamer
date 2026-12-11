@@ -2044,6 +2044,11 @@ class Workbench(QDialog):
                            lambda: self.skip_photos(name))
             if name in self.nearest_drafts:
                 menu.addAction("Usuń przypisany adres (✎)", lambda: self.unassign(name))
+        if self.group and self.group.phase == "ready" and self.backend.editable():
+            # 12.7: dawne „zdjęcie ptaszka” w zatwierdzonej grupie — zdjęcie wraca do sprawdzenia.
+            many = len(self.highlighted) > 1 and name in self.highlighted
+            menu.addAction(f"Wróć do sprawdzenia ({len(self.highlighted)})" if many else "Wróć do sprawdzenia",
+                           lambda: self.release_confirmed(set(self.highlighted) if many else {name}))
         if len(self.highlighted) > 1 and name in self.highlighted:
             menu.addAction(f"📂 Pokaż w folderze podświetlone ({len(self.highlighted)})",
                            lambda: self.show_in_explorer(set(self.highlighted)))
@@ -2212,6 +2217,18 @@ class Workbench(QDialog):
             self.render_detail(reset=False)
             if self.photo_list.currentItem() is not None and self.group:
                 self.decorate_item(self.photo_list.currentItem(), self.group)
+
+    def release_confirmed(self, names):
+        """Zatwierdzone zdjęcie traci adres i wraca do sprawdzenia (Cofnij ostatnie to odwraca)."""
+        previous = self.snapshot()
+        try:
+            self.backend.unconfirm(set(names))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.message.setText(str(exc))
+            return
+        self.history.append((previous, len(names)))
+        self._refresh()
+        self.message.setText(f"Wróciło do sprawdzenia · {quantity(len(names))}")
 
     def clear_highlight(self):
         """12.7: Esc — bez podświetlenia; propozycja trafi wtedy do całej grupy."""

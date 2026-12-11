@@ -180,3 +180,18 @@ Uwagi Rafała z 2026-12-10/11 (test w terenie, zdjęcia z Norwegii, Szwecji i Li
 7. **Folder z trasami** (`gpx_track.folder_tracks`, `first_time`; `choose_track_folder`, `_tracks_from_folder`): ustawienie `gpx_folder`; przy analizie pliki GPX z folderu (i jednego poziomu podfolderów), których pierwszy punkt trasy wypada w dniu zdjęć (± 1 dzień), dołączane do wczytanych tras. „Odłącz” bez wczytanych plików odłącza folder.
 8. Numer wersji 12.6 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_12_6.py` (68 testów razem, przechodzą).
 
+## Wersja 12.7
+
+Uwagi Rafała z 2026-12-11 (lista 12.7, wątek „Przygotuj wersję 12.7”):
+
+1. **Układ okna** (`Workbench._build`): zewnętrzny podział `outer_split` = [lista grup + blok zdjęć + dolna belka] | [prawy panel]; panel z mapą sięga do belki z copyright. W ramce przycisków: „✔ Zatwierdź i zmień nazwy”, „↶ Cofnij ostatnie”, „Otwórz Excel”. Usunięty przycisk „Mapa trasy” z dolnej belki (a z nim błąd 12.5–12.6, gdy nic nie robił). „Przeglądarka ↗” → „Otwórz w nowym oknie ↗” (wyróżniony; otwiera bieżący widok: grupę albo trasę).
+2. **Bez ptaszków** (`render_detail`): zdjęcia wybiera się podświetleniem; `edit_targets` — podświetlone (choćby jedno), bez podświetlenia cała grupa; napis `target_info` nad propozycjami.
+3. **Przypisywanie ✎** (`assign`, `choose_candidate`, `assign_fields`, `apply_area`): adres trafia do `nearest_drafts` (adres na zdjęcie); pod zdjęciem etykieta z kolorowym paskiem (`ADDRESS_COLORS`, kolor na adres w grupie) i nową nazwą z `backend.preview`. Zatwierdzone zdjęcia dostają nowy adres od razu (jak „Zmień adres”). Prawy przycisk: „Usuń przypisany adres”, „Wróć do sprawdzenia” (zatwierdzone).
+4. **„Zatwierdź grupę”** (`confirm_group`): zapis ✎ tej grupy (`backend.save`), zdjęcia bez adresu zostają; `advance` szuka następnej grupy od miejsca zatwierdzonej (także „pewne”) i przewija do niej listę.
+5. **„Pomiń”** (`skip_photos`): przycisk przy zdjęciu, menu, klawisz Delete; z podświetlonymi — wszystkie podświetlone.
+6. **Mapa** (`view_map.build_html`, `Workbench.map_title`, `focus_map`): na mapie zawsze cała grupa; w oknie programu klik w klin ustawia tytuł strony `gps-pick|ctrl|n|plik` → podświetlenie na liście (Ctrl dokłada); `gpsFocus(names, zoom)` pogrubia kliny i dopasowuje widok (zdjęcia + propozycje, min. kwadrat 200 m = 100 m od środka); przybliżenie tylko przy zmianie podświetlenia z listy. „Wybierz ten budynek” (`take_map_pick`) przypisuje adres podświetlonym (✎).
+7. **Legenda trasy** (`build_route_html`): zwijane sekcje „Trasa” i „Budynki z listy”; stan w `QSettings` `route_legend`, przekazywany w adresie `#legend=1,0`, zgłaszany tytułem `gps-legend|…`.
+8. **Klawisze**: Enter (poza polami) — Zatwierdź grupę, Enter w polu Numer — przypisz adres, Delete — Pomiń, Esc — bez podświetlenia, ← → — zdjęcia, ↑ ↓ — grupy, 1–5 — propozycje. **Licznik postępu** nad listą (`refresh_progress`).
+9. **Łapacz błędów** (`GPS_Renamer.install_error_catcher`): `sys.excepthook` zapisuje pełny ślad do `bledy.log` w folderze ustawień i pokazuje krótki komunikat w oknie sprawdzania i w dzienniku.
+10. Numer wersji 12.7 w oknie, instalatorze, deinstalatorze, `build.ps1` i User-Agent. Testy: `tests/test_12_7.py`.
+

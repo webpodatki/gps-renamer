@@ -14,14 +14,17 @@ Od wersji 12.4 przyciski są ułożone według tego, czego dotyczą.
 
 Od wersji 12.6 dwuklik w górną belkę okna powiększa je na cały ekran, a kolejny dwuklik przywraca poprzedni rozmiar. Znaczki przy grupach: szary pierścień — bez adresu, bursztynowy ołówek — adres wybrany, zielony ptaszek — zatwierdzony, niebieska kropka — nazwy zmienione. Pod datą każdego zdjęcia widać model aparatu.
 
-**Przy polach adresu (zdjęcia na ekranie):**
+**Praca z grupą (od wersji 12.7 — bez ptaszków):**
 
-1. **Zatwierdź adres** przypisuje adres z pól zdjęciom z ptaszkiem w bieżącej grupie — tak samo, czy adres pochodzi z propozycji, z mapy, czy został wpisany ręcznie. Gdy wśród zdjęć są już zatwierdzone, przycisk nazywa się **Zmień adres** i poprawia ich adres.
-   - Kilka grup: zaznacz je na liście z Ctrl (pojedynczo, nie muszą leżeć obok siebie) albo z Shift (zakres) — adres zmieni się we wszystkich naraz.
-   - Kilka zdjęć w grupie: podświetl je kliknięciem z Ctrl albo Shift — adres dostaną tylko one.
-2. **Użyj nazwy obszaru** przypisuje tym samym zdjęciom samą nazwę miejscowości lub obszaru, bez ulicy i numeru. Używa wartości z pola **Miejscowość** albo podpowiedzi miejscowości bieżącego zdjęcia.
-3. Pod polami: **Notatka** (patrz niżej) i pasek **Adres dla grupy** — adres z pól, skąd pochodzi (propozycja, z mapy, wpisany ręcznie, zatwierdzony) i nowa nazwa pliku.
-4. Ptaszek przy zdjęciu można zdjąć także w zatwierdzonej grupie: zdjęcie traci zatwierdzenie i wraca do sprawdzenia (**Cofnij ostatnie** to odwraca).
+1. **Podświetl** zdjęcia, których dotyczy wybór: kliknięcie (jedno zdjęcie), Ctrl + kliknięcie (dokłada), Shift + kliknięcie (zakres), Ctrl + A (wszystkie). Gdy nic nie jest podświetlone, wybór dotyczy **całej grupy**. Nad propozycjami zawsze widać, kogo dotyczy klik: „dla całej grupy” albo „dla podświetlonych: 2 z 4 · Esc = cała grupa”.
+2. **Kliknij propozycję adresu** — adres od razu trafia do podświetlonych zdjęć (✎). Pod nazwą zdjęcia pojawia się adres z kolorowym paskiem i nowa nazwa pliku (bursztynowym drukiem). Grupę można podzielić na kilka adresów: podświetl część zdjęć, kliknij jeden adres, potem inne zdjęcia i drugi adres — każdy adres ma inny kolor paska. Wybór można zmieniać do woli; nic nie jest jeszcze zapisane. Adres wpisany ręcznie przypisuje **Enter w polu Numer**.
+3. **Zatwierdź grupę** przenosi zdjęcia z adresem do „Gotowe do zmiany nazwy” (każdy adres osobno). Zdjęcia bez adresu zostają w grupie, a lista przechodzi do **następnej** grupy (nie wraca na górę). Gdy nic nie przypisano, przycisk zatwierdza adres z pól dla podświetlonych zdjęć albo całej grupy. W grupie już zatwierdzonej przycisk nazywa się **Zmień adres** i poprawia adres (także kilku grup zaznaczonych na liście z Ctrl/Shift).
+4. **Pomiń** (przycisk przy zdjęciu, prawy przycisk myszy albo klawisz Delete) przenosi zdjęcie — albo wszystkie podświetlone — do „Pominięte”. **Cofnij ostatnie** albo **Przywróć do sprawdzenia** to odwraca.
+5. **Użyj nazwy obszaru** przypisuje podświetlonym zdjęciom (albo całej grupie) samą nazwę miejscowości lub obszaru, bez ulicy i numeru (✎, jak propozycja).
+6. Pod polami: **Notatka** (patrz niżej) i pasek **Adres dla grupy** — adres z pól, skąd pochodzi i nowa nazwa pliku.
+7. Zatwierdzone zdjęcie wraca do sprawdzenia przez prawy przycisk myszy → **Wróć do sprawdzenia**; prawy przycisk na zdjęciu z ✎ → **Usuń przypisany adres**.
+8. **Klawisze:** Enter — Zatwierdź grupę (poza polami tekstowymi), 1–5 — propozycja adresu, Delete — Pomiń, Esc — bez podświetlenia (cała grupa), ← → — poprzednie / następne zdjęcie, ↑ ↓ — poprzednia / następna grupa.
+9. Nad listą grup licznik postępu, np. „Grupa 5 z 23 · gotowe 40 zdjęć”.
 
 **Dolna belka — pod listą grup (wszystkie grupy):**
 
@@ -30,19 +33,19 @@ Od wersji 12.6 dwuklik w górną belkę okna powiększa je na cały ekran, a kol
 
 Oba przyciski są tak szerokie jak lista grup; pionowa kreska stoi pod granicą listy i przesuwa się razem z nią.
 
-**Pliki na dysku (w ramce z prawej):**
+**Pliki na dysku (w ramce pod blokiem zdjęć):**
 
 7. **✔ Zatwierdź i zmień nazwy** (od 12.5; dawniej dwa przyciski: „Zatwierdź zapisane wybory” i „Zmień nazwy plików”) zatwierdza adresy wybrane (✎) we wszystkich grupach, zmienia nazwy wszystkich zatwierdzonych zdjęć i zapisuje zakładkę w Excelu listy — po jednym potwierdzeniu.
 8. Pod przyciskiem widać liczbę zdjęć i „zapis do Excela”, gdy lista budynków jest wczytana.
 9. **Cofnij ostatnie** (dawniej „Cofnij zmianę”) cofa ostatnią decyzję adresową w bieżącym oknie albo przywraca poprzednie nazwy z ostatniej transakcji po potwierdzeniu. Do przywrócenia nazw zachowaj dziennik zmian w folderze zdjęć.
 
-W samym rogu, za kreską: **Otwórz Excel** (zapisuje i od razu otwiera plik listy) i **Mapa trasy** (cała sesja). Od wersji 12.5 nie ma osobnego „Zapisz Excel” — zapis dzieje się sam.
+Obok, w tej samej ramce (od 12.7): **Otwórz Excel** (zapisuje i od razu otwiera plik listy). Od wersji 12.5 nie ma osobnego „Zapisz Excel” — zapis dzieje się sam. Od 12.7 nie ma też osobnego przycisku „Mapa trasy”: całą trasę pokazuje przycisk **Trasa** pod mapą, a na cały ekran — **Otwórz w nowym oknie ↗**. Mapa w prawym panelu sięga do samego dołu okna.
 
 **Nazwy na liście (od wersji 12.4):** zatwierdzone zdjęcia („Gotowe do zmiany nazwy”) pokazują od razu nową nazwę, a pod nią drobnym drukiem obecną („obecnie: IMG…”). Po zmianie nazw zdjęcia nie znikają — przechodzą do sekcji **Zmienione nazwy** (z nową nazwą i „było: IMG…”). Tam adresu już się nie zmienia; aby przywrócić nazwy, użyj **Cofnij ostatnie**.
 
 ### Notatka (od wersji 12.4)
 
-1. Wpisz tekst w polu **Notatka** (np. „Szafka Vectra uszkodzona”) i naciśnij Enter albo przejdź do innego pola — notatka zapisze się dla tych samych zdjęć, których dotyczy **Zatwierdź adres** (grupa, kilka grup albo podświetlone zdjęcia).
+1. Wpisz tekst w polu **Notatka** (np. „Szafka Vectra uszkodzona”) i naciśnij Enter albo przejdź do innego pola — notatka zapisze się dla podświetlonych zdjęć (bez podświetlenia — dla całej grupy; przy kilku grupach zaznaczonych na liście — dla nich wszystkich).
 2. Notatka jest widoczna pod nazwą zdjęcia (📝) i trafia do kolumny **Notatka** w zakładce „Dokumentacja zdjęciowa” w Excelu listy.
 3. Zaznacz **dodaj do nazwy pliku**, aby notatka trafiła do nowej nazwy, za adresem (długie notatki są skracane do 40 znaków). Domyślnie wyłączone.
 4. Notatka zostaje po zmianie nazwy pliku. Aby ją usunąć, wyczyść pole i naciśnij Enter.
@@ -79,7 +82,7 @@ Próg 8 m dotyczy różnicy odległości, a promień wyszukiwania określa, jak 
 
 1. Po prawej stronie okna „Sprawdź i zmień nazwy” są cztery zakładki: **Podgląd** (duże zdjęcie, kliknięcie powiększa), **Mapa**, **Informacje** i **Tabela**.
 2. Strzałka **⇥** w rogu zwija panel do wąskiego paska z symbolami (▣ ⌖ ⓘ ▦). Kliknięcie symbolu albo **⇤** rozwija panel. Gdy okno jest węższe niż ok. 1280 punktów, panel zwija się sam.
-3. **Mapa** pokazuje zdjęcia bieżącej grupy: kropka to miejsce zdjęcia, klin to kierunek (z kątem). Kliknij mapę i wybierz „Użyj adresu w tym miejscu”, a adres trafi do pól Miejscowość / Ulica / Numer. Przycisk **Trasa** pokazuje całą trasę i budynki z listy. Podkład zmienisz ikoną warstw w prawym górnym rogu mapy (domyślnie mapa ulic Esri; są też OpenStreetMap, ortofotomapa, mapa topograficzna i działki). Za granicą warstwy Geoportalu są wyłączone. **Przeglądarka ↗**, **OSM** i **Geoportal** otwierają mapę w przeglądarce.
+3. **Mapa** pokazuje zdjęcia bieżącej grupy: kropka to miejsce zdjęcia, klin to kierunek (z kątem). Kliknij mapę i wybierz „Użyj adresu w tym miejscu”, a adres trafi do pól Miejscowość / Ulica / Numer. Od 12.7: **kliknięcie klina** (stożka) zdjęcia podświetla to zdjęcie na liście (Ctrl + klik dokłada kolejne), a klin się pogrubia; potem kliknij kulkę budynku → **Wybierz ten budynek** i adres dostaną podświetlone zdjęcia (✎). Po podświetleniu zdjęć na liście mapa sama się do nich przybliża — z zapasem co najmniej 100 m dookoła i z budynkami z propozycji; gdy sam przesuniesz mapę, nie przeskakuje, dopóki nie zmienisz podświetlenia. Przycisk **Trasa** pokazuje całą trasę i budynki z listy; legenda trasy ma zwijane sekcje **Trasa** i **Budynki z listy** (program pamięta, które są rozwinięte). Podkład zmienisz ikoną warstw w prawym górnym rogu mapy (domyślnie mapa ulic Esri; są też OpenStreetMap, ortofotomapa, mapa topograficzna i działki). Za granicą warstwy Geoportalu są wyłączone. **Otwórz w nowym oknie ↗** (dawniej „Przeglądarka ↗”) otwiera tę samą mapę — grupę albo trasę — w przeglądarce, na cały ekran; **OSM** i **Geoportal** otwierają miejsce zdjęcia w tych serwisach.
 4. **Informacje**: dane zapisane w zdjęciu (EXIF, IPTC, XMP) w zwijanych sekcjach. **Kopiuj wszystko** kopiuje je do schowka.
 5. **Tabela**: zakładka „Dokumentacja zdjęciowa” tak, jak będzie w Excelu (stan, daty, liczba zdjęć, notatki), bez otwierania pliku.
 
@@ -180,7 +183,7 @@ Propozycji jest najwyżej 5: u góry do 2 szerokich (najmocniejsze wskazówki), 
 
 ## Trasa, GPX i statystyki aparatów (od wersji 12.1)
 
-- **Mapa trasy** (okno sprawdzania, osobny przycisk w prawym rogu dolnej belki, za „Cofnij ostatnie”) pokazuje trasę każdego telefonu w kolejności czasu, w osobnym kolorze, z godzinami i długością. Zdjęcia z zamrożonym GPS są pustymi kółkami poza linią trasy.
+- **Mapa trasy** (okno sprawdzania, przycisk **Trasa** pod mapą; na cały ekran — **Otwórz w nowym oknie ↗**) pokazuje trasę każdego telefonu w kolejności czasu, w osobnym kolorze, z godzinami i długością. Zdjęcia z zamrożonym GPS są pustymi kółkami poza linią trasy.
 - **Co pominąłem:** przy wczytanej liście obiektów czerwone znaczniki pokazują budynki z listy do 30 m od trasy, które nie mają jeszcze zdjęcia — przydatne przed kolejnym wyjazdem.
 - **Trasa z zegarka lub telefonu (GPX)** (pierwszy ekran, osobny blok obok listy budynków): **Wczytaj…** dodaje plik GPX z zapisem trasy (np. OsmAnd, Geo Tracker, zegarek) — można zaznaczyć kilka plików naraz albo dodawać je po kolei. Z rozwijanej listy wybierz **Wszystkie trasy** albo jeden plik. **Odłącz** odłącza wybraną trasę (przy „Wszystkie trasy” — wszystkie). Pod blokiem widać np. „Trasy: 2 pliki · 14,2 km · 08:05–13:40”. Po zmianie trasy uruchom analizę ponownie.
 - **Trasa z zegarka przez Stravę:** na zegarku uruchom trening (np. „Spacer na zewnątrz”) na początku obchodu i zakończ po nim — zwykłe liczenie kroków nie zapisuje trasy. Potem na stronie strava.com otwórz aktywność i z menu „…” wybierz **Export GPX** (eksport działa tylko na stronie, nie w aplikacji). Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź „⌖ trasa GPX” — adres najbliższy pozycji na trasie w chwili zdjęcia (do 40 m). Przycisk **Odłącz** odłącza trasę.
@@ -229,3 +232,7 @@ Przycisk „Kraj” w bloku „Kolejność w nazwie pliku”:
 Copyright © 2026 Rafał Kotyła. Program jest udostępniony na licencji GNU General Public License w wersji 3 lub (według wyboru) dowolnej późniejszej — tekst licencji w pliku LICENSE.
 
 Autorzy: Rafał Kotyła — kierownik projektu; programiści AI — ChatGPT (pierwsze wersje, kompilacja dla Windows) i Claude (rozwój od wersji 12).
+
+## Błędy programu (od wersji 12.7)
+
+Gdy w programie wystąpi nieprzewidziany błąd, nie znika on już po cichu: krótki komunikat pojawia się na czerwono w pasku okna „Sprawdź i zmień nazwy” (i w dzienniku okna głównego), a szczegóły trafiają do pliku **bledy.log** w folderze ustawień programu (ścieżka jest w komunikacie). Ten plik warto dołączyć do zgłoszenia błędu.
