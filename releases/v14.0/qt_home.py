@@ -1,0 +1,367 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright © 2026 Rafał Kotyła
+"""14.0: elementy nowego ekranu głównego — cienkie ikony, kafelki Zdjęcia | Trasy | Lista budynków
+i okno „Ustawienia nazwy i wyszukiwania” z zakładkami Nazwa | Wyszukiwanie | Trasy."""
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPushButton, QRadioButton, QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+)
+
+from app_core import NameModel, STATE_COLORS
+
+ACCENT = "#1f4f82"
+
+HOME_STYLE = """
+QWidget#home { background: #f4f5f6; }
+QFrame#homeHeader, QFrame#tile, QFrame#runPanel, QFrame#detailsBar {
+    background: white; border: 1px solid #dde1e5; border-radius: 6px; }
+QFrame#homeHeader QLabel, QFrame#tile QLabel, QFrame#runPanel QLabel, QFrame#detailsBar QLabel {
+    background: transparent; border: none; }
+QLabel#brand { font-size: 13pt; font-weight: 600; color: #1d2733; }
+QLabel#brandVersion { font-size: 11pt; color: #57606a; }
+QLabel#brandSub { color: #8a939c; padding-left: 10px; }
+QLabel#tileTitle { font-size: 11pt; font-weight: 600; color: #1d2733; }
+QLabel#tileInfo { color: #3a4450; }
+QLabel#example { color: #1d2733; }
+QLabel#paramBar { color: #6a737c; }
+QLabel#hint { color: #6a737c; }
+QLabel#bigNumber { font-size: 15pt; font-weight: 600; color: #1d2733; }
+QLabel#bigCaption { color: #6a737c; font-size: 8pt; }
+QLabel#stage { color: #1d2733; font-weight: 600; }
+QPushButton#runButton { font-size: 12pt; font-weight: 600; padding: 9px 30px; color: white;
+    background: #2f6db5; border: 1px solid #2a62a3; border-radius: 4px; }
+QPushButton#runButton:hover { background: #2a62a3; }
+QPushButton#runButton:disabled { background: #c9d3dd; border-color: #c9d3dd; color: #f4f6f8; }
+QPushButton#reviewButton { font-size: 10.5pt; font-weight: 600; padding: 7px 26px; color: #0b3d91;
+    background: #e8f1fd; border: 1px solid #1f6feb; border-radius: 4px; }
+QPushButton#reviewButton:hover { background: #d8e8fc; }
+QToolButton#detach { border: none; color: #8a939c; font-size: 12pt; padding: 0 4px; background: transparent; }
+QToolButton#detach:hover { color: #a12028; }
+QPushButton#linkButton { border: none; background: transparent; color: #1f5fa8; padding: 0 2px; }
+QPushButton#linkButton:hover { text-decoration: underline; }
+QPushButton#detailsToggle { border: none; background: transparent; text-align: left; font-weight: 600;
+    color: #1d2733; padding: 2px 0; }
+QPushButton#footerLink { border: none; background: transparent; color: #3a4450; padding: 2px 6px; }
+QPushButton#footerLink:hover { color: #0b3d91; text-decoration: underline; }
+QPushButton#footerDanger { border: none; background: transparent; color: #a12028; padding: 2px 6px; }
+QPushButton#footerDanger:hover { text-decoration: underline; }
+QPushButton#footerLink:disabled, QPushButton#footerDanger:disabled { color: #b5bcc3; }
+"""
+
+
+def line_icon(kind, color=ACCENT, size=40):
+    """Cienkie ikony rysowane w programie (bez plików graficznych i logo firm)."""
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), size / 16)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    s = size / 40
+    if kind == "photo":
+        p.drawRoundedRect(QRectF(6 * s, 12 * s, 28 * s, 20 * s), 3 * s, 3 * s)
+        p.drawEllipse(QPointF(20 * s, 22 * s), 5.5 * s, 5.5 * s)
+        p.drawLine(QPointF(14 * s, 12 * s), QPointF(16 * s, 8 * s))
+        p.drawLine(QPointF(16 * s, 8 * s), QPointF(24 * s, 8 * s))
+        p.drawLine(QPointF(24 * s, 8 * s), QPointF(26 * s, 12 * s))
+    elif kind == "route":
+        path = QPainterPath(QPointF(7 * s, 33 * s))
+        path.cubicTo(QPointF(14 * s, 30 * s), QPointF(12 * s, 18 * s), QPointF(20 * s, 20 * s))
+        path.cubicTo(QPointF(27 * s, 22 * s), QPointF(26 * s, 11 * s), QPointF(33 * s, 8 * s))
+        p.drawPath(path)
+        p.drawEllipse(QPointF(7 * s, 33 * s), 2 * s, 2 * s)
+        p.drawEllipse(QPointF(33 * s, 8 * s), 2 * s, 2 * s)
+    elif kind == "building":
+        p.drawPolyline([QPointF(6 * s, 18 * s), QPointF(20 * s, 7 * s), QPointF(34 * s, 18 * s)])
+        p.drawLine(QPointF(10 * s, 15 * s), QPointF(10 * s, 33 * s))
+        p.drawLine(QPointF(30 * s, 15 * s), QPointF(30 * s, 33 * s))
+        p.drawLine(QPointF(7 * s, 33 * s), QPointF(33 * s, 33 * s))
+        p.drawRect(QRectF(17 * s, 23 * s, 6 * s, 10 * s))
+    elif kind == "gear":
+        p.drawEllipse(QPointF(20 * s, 20 * s), 5 * s, 5 * s)
+        import math
+        for i in range(8):
+            a = i * math.pi / 4
+            p.drawLine(QPointF(20 * s + 9 * s * math.cos(a), 20 * s + 9 * s * math.sin(a)),
+                       QPointF(20 * s + 13 * s * math.cos(a), 20 * s + 13 * s * math.sin(a)))
+        p.drawEllipse(QPointF(20 * s, 20 * s), 9 * s, 9 * s)
+    elif kind == "play":
+        p.setBrush(QColor(color))
+        p.drawPolygon([QPointF(14 * s, 10 * s), QPointF(30 * s, 20 * s), QPointF(14 * s, 30 * s)])
+    p.end()
+    return QIcon(pix)
+
+
+class Tile(QFrame):
+    """Kafelek ekranu głównego: ikona i tytuł, dwa wiersze opisu, opcjonalna lista wyboru,
+    dwa równe przyciski na dole i × (odłącz) w rogu."""
+
+    def __init__(self, icon, title, parent=None):
+        super().__init__(parent)
+        self.setObjectName("tile")
+        column = QVBoxLayout(self)
+        column.setContentsMargins(16, 12, 16, 14)
+        column.setSpacing(6)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        mark = QLabel()
+        mark.setPixmap(line_icon(icon).pixmap(22, 22))
+        head.addWidget(mark)
+        self.title = QLabel(title)
+        self.title.setObjectName("tileTitle")
+        head.addWidget(self.title, 1)
+        self.detach = QToolButton()
+        self.detach.setObjectName("detach")
+        self.detach.setText("×")
+        self.detach.hide()
+        head.addWidget(self.detach)
+        column.addLayout(head)
+        self.info = QLabel()
+        self.info.setObjectName("tileInfo")
+        self.info.setWordWrap(True)
+        self.info.setTextFormat(Qt.TextFormat.RichText)
+        self.info.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.info.setMinimumHeight(self.info.fontMetrics().lineSpacing() * 3)
+        column.addWidget(self.info)
+        self.combo = QComboBox()
+        self.combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo.setMinimumContentsLength(10)
+        self.combo.hide()
+        column.addWidget(self.combo)
+        column.addStretch(1)
+        self.buttons = QHBoxLayout()
+        self.buttons.setSpacing(8)
+        column.addLayout(self.buttons)
+
+    def add_button(self, text, callback):
+        control = QPushButton(text)
+        control.clicked.connect(callback)
+        control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.buttons.addWidget(control, 1)
+        return control
+
+    def set_info(self, main, sub=""):
+        text = f"<span>{main}</span>"
+        if sub:
+            text += f"<br><span style='color:#6a737c'>{sub}</span>"
+        self.info.setText(text)
+
+
+def _hint(text):
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setStyleSheet("color: #6a737c;")
+    return label
+
+
+class SettingsDialog(QDialog):
+    """Okno „Ustawienia nazwy i wyszukiwania”. Zmiany obowiązują od następnej analizy."""
+    online_requested = Signal()
+
+    def __init__(self, parent, model, radius, radius_options, online, track_folder, country_name="Polska"):
+        super().__init__(parent)
+        self.setWindowTitle("Ustawienia nazwy i wyszukiwania")
+        self.setMinimumWidth(620)
+        self.model = NameModel(**{k: getattr(model, k) for k in ("order", "country", "camera", "fid", "note",
+                                                                 "auto_review")})
+        self.radius = radius
+        self.online = online
+        self.track_folder = track_folder
+        self.country_name = country_name
+        outer = QVBoxLayout(self)
+        tabs = QTabWidget()
+        outer.addWidget(tabs)
+
+        # --- Nazwa
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.setSpacing(8)
+        col.addWidget(QLabel("<b>Kolejność</b>"))
+        order_row = QHBoxLayout()
+        self.place_first = QRadioButton("Od miejsca  (Gdańsk - Ogarna - 128 - … - data)")
+        self.date_first = QRadioButton("Od daty  (data - godzina - Gdańsk - …)")
+        group = QButtonGroup(self)
+        for control in (self.place_first, self.date_first):
+            group.addButton(control)
+            order_row.addWidget(control)
+            control.toggled.connect(self._changed)
+        order_row.addStretch()
+        col.addLayout(order_row)
+        col.addWidget(QLabel("<b>Dodatkowe pola w nazwie</b>"))
+        fields_row = QHBoxLayout()
+        self.country = QCheckBox("Kraj")
+        self.camera = QCheckBox("Aparat")
+        self.fid = QCheckBox("fid budynku")
+        self.note = QCheckBox("Notatka")
+        for control in (self.country, self.camera, self.fid, self.note):
+            fields_row.addWidget(control)
+            control.toggled.connect(self._changed)
+        fields_row.addStretch()
+        col.addLayout(fields_row)
+        col.addWidget(_hint("Kraj: wyłączony — kraj pojawia się tylko przy zdjęciach spoza Polski. "
+                            "fid dopisywany tylko, gdy adres pochodzi z listy budynków. "
+                            "Notatka: włączona — każda notatka trafia do nazwy (skracana do 40 znaków); "
+                            "wyłączona — tylko notatki z zaznaczonym „do nazwy pliku”."))
+        col.addWidget(QLabel("<b>Podgląd</b>"))
+        self.preview = QLabel()
+        self.preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.preview.setStyleSheet("background: #eaf2fb; border: 1px solid #b9d3ee; border-radius: 4px; padding: 6px 9px;")
+        self.preview.setWordWrap(True)
+        col.addWidget(self.preview)
+        self.auto_review = QCheckBox("Po analizie sam otwórz „Sprawdź i zmień nazwy”")
+        col.addWidget(self.auto_review)
+        col.addStretch()
+        defaults = QPushButton("Przywróć domyślne")
+        defaults.clicked.connect(self._defaults)
+        row = QHBoxLayout()
+        row.addWidget(defaults)
+        row.addStretch()
+        col.addLayout(row)
+        tabs.addTab(page, "Nazwa")
+
+        # --- Wyszukiwanie
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.addWidget(QLabel("<b>Promień szukania adresu wokół zdjęcia</b>"))
+        radius_row = QHBoxLayout()
+        radius_row.setSpacing(4)
+        self.radius_buttons = {}
+        for value in radius_options:
+            control = QPushButton(f"{value} m")
+            control.setCheckable(True)
+            control.clicked.connect(lambda _c=False, v=value: self._set_radius(v))
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            radius_row.addWidget(control, 1)
+            self.radius_buttons[value] = control
+        radius_row.addSpacing(16)
+        self.online_box = QCheckBox("Geokodowanie online")
+        radius_row.addWidget(self.online_box)
+        col.addLayout(radius_row)
+        col.addWidget(_hint("Najpierw lista budynków (z fid), potem lokalna baza PRG — bez internetu. "
+                            "Geokodowanie online (Nominatim, Overpass) wysyła tylko współrzędne, nie zdjęcia."))
+        col.addStretch()
+        tabs.addTab(page, "Wyszukiwanie")
+
+        # --- Trasy
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.addWidget(QLabel("<b>Folder z trasami</b>"))
+        folder_row = QHBoxLayout()
+        self.folder_label = QLabel()
+        self.folder_label.setWordWrap(True)
+        folder_row.addWidget(self.folder_label, 1)
+        choose = QPushButton("Wybierz folder…")
+        choose.clicked.connect(self._choose_folder)
+        folder_row.addWidget(choose)
+        self.clear_folder = QPushButton("Odłącz")
+        self.clear_folder.clicked.connect(self._clear_folder)
+        folder_row.addWidget(self.clear_folder)
+        col.addLayout(folder_row)
+        col.addWidget(_hint("Program sam weźmie z folderu pliki GPX i FIT z dni, w których zrobiono zdjęcia "
+                            "(np. eksport ze Stravy, Garmin Connect, zegarka)."))
+        col.addSpacing(10)
+        col.addWidget(QLabel("<b>Strava</b>"))
+        col.addWidget(_hint("Bezpośrednie pobieranie tras ze Stravy pojawi się w wersji 14.1 (wymaga własnej "
+                            "aplikacji API w Stravie, a to — płatnej subskrypcji). Dziś: na stronie Stravy "
+                            "otwórz trening › ⋯ › „Eksportuj GPX” i zapisz plik w folderze z trasami."))
+        col.addStretch()
+        tabs.addTab(page, "Trasy")
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = QPushButton("Anuluj")
+        cancel.clicked.connect(self.reject)
+        save = QPushButton("Zapisz")
+        save.setObjectName("primary")
+        save.setDefault(True)
+        save.clicked.connect(self.accept)
+        for control in (cancel, save):
+            control.setMinimumWidth(110)
+            buttons.addWidget(control)
+        outer.addLayout(buttons)
+        self._load()
+
+    def _load(self):
+        m = self.model
+        (self.date_first if m.order == "date_place" else self.place_first).setChecked(True)
+        for name in ("country", "camera", "fid", "note"):
+            getattr(self, name).setChecked(getattr(m, name))
+        self.auto_review.setChecked(m.auto_review)
+        self.online_box.setChecked(self.online)
+        self._set_radius(self.radius)
+        self._show_folder()
+        self._changed()
+
+    def _defaults(self):
+        auto = self.auto_review.isChecked()
+        self.model = NameModel(auto_review=auto)
+        self._load()
+
+    def _changed(self, *_):
+        m = self.model
+        m.order = "date_place" if self.date_first.isChecked() else "place_date"
+        for name in ("country", "camera", "fid", "note"):
+            setattr(m, name, getattr(self, name).isChecked())
+        self.preview.setText(m.example())
+
+    def _set_radius(self, value):
+        self.radius = value
+        for radius, control in self.radius_buttons.items():
+            control.setChecked(radius == value)
+            control.setObjectName("primary" if radius == value else "")
+            control.style().unpolish(control)
+            control.style().polish(control)
+
+    def _show_folder(self):
+        self.folder_label.setText(self.track_folder or "nie wybrano")
+        self.clear_folder.setEnabled(bool(self.track_folder))
+
+    def _choose_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Wybierz folder z trasami GPX / FIT", self.track_folder or "")
+        if folder:
+            self.track_folder = folder
+            self._show_folder()
+
+    def _clear_folder(self):
+        self.track_folder = ""
+        self._show_folder()
+
+    def values(self):
+        self._changed()
+        self.model.auto_review = self.auto_review.isChecked()
+        return {"model": self.model, "radius": self.radius, "online": self.online_box.isChecked(),
+                "track_folder": self.track_folder}
+
+
+def state_dot(kind, size=10):
+    """Mała kropka stanu (do legend) w kolorach wspólnej palety."""
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color = QColor(STATE_COLORS[kind])
+    if kind == "none":
+        p.setPen(QPen(color, 1.4))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+    else:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+    p.drawEllipse(QRectF(1, 1, size - 2, size - 2))
+    p.end()
+    return pix
+
+
+def ask_online(parent):
+    """Świadoma zgoda na wysyłanie współrzędnych do usług zewnętrznych."""
+    return QMessageBox.question(
+        parent, "Geokodowanie online — przekazywanie lokalizacji",
+        "Po włączeniu tej opcji program będzie wysyłał współrzędne GPS zdjęć do usług Nominatim i Overpass "
+        "w celu ustalenia adresów. Usługi te są zewnętrzne i podlegają własnym zasadom prywatności. "
+        "Pliki zdjęć nie są wysyłane. Czy włączyć geokodowanie online?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+    ) == QMessageBox.StandardButton.Yes
