@@ -455,9 +455,10 @@ class Workbench(QDialog):
             control.setObjectName("chip")
             control.setCheckable(True)
             control.setToolTip(tip)
-            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            # 14.0: cztery równe przyciski (szerokość tylko z podziału, nie z długości napisu).
+            control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             control.clicked.connect(lambda _checked=False, value=key: self.set_phase_filter(value))
-            chips.addWidget(control, len(text) + 3)  # szerokość według napisu — „Pominięte” dostaje więcej miejsca
+            chips.addWidget(control, 1)
             self.chips[key] = control
         self.photo_list = QListWidget()
         self.photo_list.setObjectName("workGroups")
@@ -482,10 +483,13 @@ class Workbench(QDialog):
         # 12.3: przy sortowaniu „Czas” — wybór aparatu (każdy telefon ma swoją trasę).
         self.camera_filter = str(self.sort_settings.value("camera_filter", "") or "")
         self.camera_bar = QWidget()
-        self.camera_row = QHBoxLayout(self.camera_bar)
+        # 14.0: siatka równych przycisków, najwyżej 4 w rzędzie (więcej aparatów → kolejny rząd).
+        self.camera_row = QGridLayout(self.camera_bar)
         self.camera_row.setContentsMargins(0, 0, 0, 0)
         self.camera_row.setSpacing(4)
         self.camera_buttons = {}
+        self.camera_bar.resizeEvent = lambda event: (QWidget.resizeEvent(self.camera_bar, event),
+                                                     self.layout_camera_grid())
         self.camera_bar.hide()
         self.refresh_sort_buttons()
         left.addWidget(self.search)
@@ -856,17 +860,26 @@ class Workbench(QDialog):
         self.preview_scroll.setWidget(self.preview_image)
         preview_layout.addWidget(self.preview_scroll, 1)
         zoom_row = QHBoxLayout()
-        zoom_row.setContentsMargins(4, 0, 4, 0)
-        zoom_row.addStretch()
+        zoom_row.setContentsMargins(4, 0, 4, 4)
+        zoom_row.setSpacing(4)
         self.preview_mode = "fit"
         self.preview_mode_buttons = {}
         for mode, text in (("fit", "Dopasuj"), ("full", "100%")):
             control = button(zoom_row, text, lambda _checked=False, value=mode: self.set_preview_mode(value))
             control.setCheckable(True)
             control.setChecked(mode == "fit")
-            control.setMinimumWidth(90)
             self.preview_mode_buttons[mode] = control
-        zoom_row.addStretch()
+        # 14.0: te same skróty do map co pod mapą — widoczne też przy podglądzie zdjęcia.
+        self.preview_osm = button(zoom_row, "OSM ↗", self.open_map)
+        self.preview_osm.setToolTip(self.map_button.toolTip())
+        self.preview_geo = button(zoom_row, "Geoportal ↗", self.open_geoportal)
+        self.preview_geo.setToolTip(self.geoportal.toolTip())
+        for index in range(zoom_row.count()):
+            widget = zoom_row.itemAt(index).widget()
+            widget.setMinimumWidth(0)
+            widget.setStyleSheet("padding-left: 4px; padding-right: 4px;")
+            widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            zoom_row.setStretch(index, 1)
         preview_layout.addLayout(zoom_row)
         self.side_tabs.addTab(preview_page, "Podgląd")
 
@@ -1384,16 +1397,17 @@ class Workbench(QDialog):
                 if item.widget():
                     item.widget().deleteLater()
             self.camera_buttons = {}
-            for camera_id, text, color in [("", "Wszystkie\naparaty", None)] + [
+            entries = [("", "Wszystkie\naparaty", None)] + [
                     (key, f"{brand}\n{model}" if brand else model, color)
-                    for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]:
+                    for key, (brand, model, color) in sorted(cameras.items(), key=lambda kv: kv[1][1])]
+            for index, (camera_id, text, color) in enumerate(entries):
                 # 12.3: napis w osobnej etykiecie wyśrodkowanej w przycisku (kropka koloru trasy nie
                 # przesuwa tekstu w bok); przycisk sam w sobie nie ma tekstu.
                 control = QPushButton()
                 control.setCheckable(True)
                 control.setStyleSheet("padding: 2px 4px;")
                 control.setFixedHeight(40)
-                control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
                 lines = [html.escape(line) for line in text.split("\n")]
                 if color:
                     lines[0] = f'<span style="color:{color};">●</span>&nbsp;' + lines[0]
@@ -1406,10 +1420,12 @@ class Workbench(QDialog):
                 inner = QVBoxLayout(control)
                 inner.setContentsMargins(4, 2, 4, 2)
                 inner.addWidget(caption)
-                control.setMinimumWidth(caption.sizeHint().width() + 12)
+                caption.setWordWrap(True)
                 control.clicked.connect(lambda _checked=False, value=camera_id: self.set_camera_filter(value))
-                self.camera_row.addWidget(control, 1)
+                self.camera_row.addWidget(control, 0, index)
                 self.camera_buttons[camera_id] = control
+            self._camera_per_row = None
+            self.layout_camera_grid()
         for camera_id, control in self.camera_buttons.items():
             control.setChecked(camera_id == self.camera_filter)
             set_button(control, primary=camera_id == self.camera_filter)
@@ -1431,6 +1447,44 @@ class Workbench(QDialog):
         self.sort_settings.setValue("sort_mode", mode)
         self.refresh_sort_buttons()
         self.render_groups()
+
+    @staticmethod
+    def wrap_hint(hint, limit=24):
+        """14.0: opis propozycji łamany na wiersze po „ · ”, żeby nic nie ucinało się w równych kolumnach."""
+        lines, line = [], ""
+        for part in str(hint).split(" · "):
+            candidate = f"{line} · {part}" if line else part
+            if line and len(candidate) > limit:
+                lines.append(line)
+                line = part
+            else:
+                line = candidate
+        if line:
+            lines.append(line)
+        return "\n".join(lines[:3])
+
+    CAMERA_BUTTON_MIN = 70
+
+    def layout_camera_grid(self, *_args):
+        """14.0: równe przyciski aparatów; gdy kolumna jest wąska — dwa (albo więcej) rzędy zamiast ucinania."""
+        controls = list(self.camera_buttons.values())
+        if not controls:
+            return
+        count = len(controls)
+        fit = max(1, (self.camera_bar.width() + 4) // (self.CAMERA_BUTTON_MIN + 4))
+        per_row = min(count, fit)
+        if per_row < count:
+            rows = -(-count // per_row)
+            per_row = -(-count // rows)  # rzędy możliwie równe (4 aparaty → 2 + 2, nie 3 + 1)
+        if per_row == getattr(self, "_camera_per_row", None):
+            return
+        self._camera_per_row = per_row
+        for control in controls:
+            self.camera_row.removeWidget(control)
+        for column in range(max(count, 8)):
+            self.camera_row.setColumnStretch(column, 1 if column < per_row else 0)
+        for index, control in enumerate(controls):
+            self.camera_row.addWidget(control, index // per_row, index % per_row)
 
     def refresh_sort_buttons(self):
         for mode, control in self.sort_buttons.items():
@@ -1951,7 +2005,9 @@ class Workbench(QDialog):
                 best = bottom[0]
             if best is not None and "za aparatem" in options[best]:
                 best = None
-            rows = ((self.options, top), (self.options_more, bottom)) if top else ((self.options, bottom),)
+            # 14.0: wszystkie propozycje w równych kolumnach po 3 (najlepsza pierwsza, z niebieską obwódką).
+            flat = list(top) + [parts for parts in bottom if parts not in top]
+            rows = ((self.options, flat[:3]), (self.options_more, flat[3:6]))
             for row_layout, chosen in rows:
                 for parts in chosen:
                     hint = options[parts]
@@ -1960,7 +2016,7 @@ class Workbench(QDialog):
                     fid = self.fid_for(parts)
                     if fid:
                         short += f" · {fid_text(fid)}"
-                    text = f"{short}\n{hint}"
+                    text = f"{short}\n{self.wrap_hint(hint)}"
                     control = button(row_layout, text, lambda _checked=False, value=parts: self.choose_candidate(value))
                     control.setToolTip(f"{format_address(parts)} · {hint}\n"
                                        "◎ w kadrze – aparat był skierowany na ten budynek · ✖ za aparatem · – obok kadru\n"
@@ -1973,12 +2029,18 @@ class Workbench(QDialog):
                         control.setProperty("bestCandidate", True)
                         control.setToolTip("Najlepsza propozycja programu\n" + control.toolTip())
                     control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-                    control.setMinimumHeight(control.fontMetrics().lineSpacing() * 2 + 14)
+                    control.setMinimumHeight(control.fontMetrics().lineSpacing() * (text.count("\n") + 1) + 14)
                     row_layout.setStretch(row_layout.count() - 1, 1)
-            # Dolny rząd zawsze w 3 kolumnach (szerokie przyciski tylko u góry).
-            if top and 0 < self.options_more.count() < 3:
-                for _ in range(3 - self.options_more.count()):
-                    self.options_more.addWidget(QWidget(), 1)
+            # Oba rzędy zawsze w 3 równych kolumnach i równej wysokości.
+            for row_layout in (self.options, self.options_more):
+                buttons = [row_layout.itemAt(i).widget() for i in range(row_layout.count())]
+                tallest = max([b.minimumHeight() for b in buttons if b is not None] or [0])
+                for b in buttons:
+                    if b is not None:
+                        b.setMinimumHeight(tallest)
+                if 0 < row_layout.count() < 3:
+                    for _ in range(3 - row_layout.count()):
+                        row_layout.addWidget(QWidget(), 1)
         else:
             if photo and photo.confirmed:
                 hint = "Adres jest już zatwierdzony."
@@ -2769,6 +2831,10 @@ class Workbench(QDialog):
         # 12.6: za granicą Geoportal i licznik listy obiektów (polskie budynki) nic nie mówią — chowamy je.
         abroad = self.group_abroad()
         self.geoportal.setVisible(not abroad)
+        if hasattr(self, "preview_osm"):
+            self.preview_osm.setEnabled(self.map_button.isEnabled())
+            self.preview_geo.setEnabled(self.geoportal.isEnabled())
+            self.preview_geo.setVisible(not abroad)
         self.list_progress.setVisible(getattr(self.app, "project", None) is not None and not abroad)
         self.selection_status.setText(quantity(len(groups), ("grupa", "grupy", "grup")) if len(groups)>1 else "")
         note = self.note_text() if self.note_in_name.isChecked() else ""
@@ -3098,7 +3164,7 @@ class Workbench(QDialog):
         self.queue_visible_thumbnails()
         QTimer.singleShot(0, self.sync_bottom_bar)
 
-    COLUMN_RATIOS = (0.20, 0.35, 0.45)
+    COLUMN_RATIOS = (0.23, 0.32, 0.45)
 
     def column_ratios(self):
         settings = QSettings("GPS Renamer", "Sprawdz")
