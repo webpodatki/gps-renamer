@@ -231,5 +231,27 @@ class CountersTest(unittest.TestCase):
             window.close()
 
 
+@unittest.skipIf(QApplication is None, "brak Qt")
+class SettingsDialogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def test_dialog_keeps_model_and_returns_changes(self):
+        from qt_home import SettingsDialog
+        model = NameModel(camera=True, fid=True, country=False)
+        dialog = SettingsDialog(None, model, 35, (25, 35, 50), False, "")
+        self.assertTrue(dialog.camera.isChecked())
+        self.assertTrue(dialog.fid.isChecked())
+        self.assertIn("fid 4127", dialog.preview.text())
+        dialog.country.setChecked(True)
+        dialog.date_first.setChecked(True)
+        values = dialog.values()
+        self.assertEqual(values["radius"], 35)
+        self.assertTrue(values["model"].country)
+        self.assertEqual(values["model"].order, "date_place")
+        self.assertTrue(model.camera and not model.country)  # oryginał bez zmian do „Zapisz”
+
+
 if __name__ == "__main__":
     unittest.main()

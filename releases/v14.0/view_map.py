@@ -61,6 +61,8 @@ def build_html(photos, title="GPS Renamer — wybór adresu i kierunki zdjęć",
             if c.get("lat") is None or c.get("lon") is None:
                 continue
             label = " ".join(str(c.get(k) or "") for k in ("street", "number")).strip()
+            if c.get("fid"):
+                label += f" · fid {c['fid']}"  # 14.0: fid budynku z listy na etykiecie
             item["candidates"].append({
                 "lat": c["lat"], "lon": c["lon"], "label": label,
                 "meters": c.get("distance_m"), "star": bool(c.get("zalecany")),
@@ -306,12 +308,16 @@ def photos_from_report_rows(rows):
     return out
 
 
-def write_map(rows, folder, colors=None, bridge_url="", buildings=None, compact=False):
+def write_map(rows, folder, colors=None, bridge_url="", buildings=None, compact=False, fid_lookup=None):
     """colors: {nazwa pliku: kolor} — 12.3: kolor zdjęcia zgodny z paskiem na liście w programie;
-    bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów."""
+    bridge_url i buildings — wybór adresu kliknięciem i budynki z listy obiektów;
+    fid_lookup (14.0) — funkcja (miejscowość, ulica, numer) → fid budynku z listy albo ""."""
     photos = photos_from_report_rows(rows)
     for photo in photos:
         photo["color"] = (colors or {}).get(photo["name"])
+        if fid_lookup is not None:
+            for c in photo["candidates"]:
+                c["fid"] = fid_lookup((c.get("city") or "", c.get("street") or "", str(c.get("number") or "")))
     path = Path(folder) / "GPS_Renamer_mapa_kierunkow.html"
     path.write_text(build_html(photos, bridge_url=bridge_url, buildings=buildings, compact=compact),
                     encoding="utf-8")

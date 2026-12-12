@@ -1776,7 +1776,7 @@ class Workbench(QDialog):
                 if entry["lat"] is None:
                     continue
                 info = states.get(entry["id"], {"state": "missing", "photos": 0, "dates": []})
-                buildings.append({"lat": entry["lat"], "lon": entry["lon"], "label": project.objects.label(entry),
+                buildings.append({"lat": entry["lat"], "lon": entry["lon"], "label": self.building_label(project, entry),
                                   "id": entry["id"], "state": info["state"], "near": entry["id"] in near,
                                   "photos": info["photos"], "dates": info["dates"]})
         path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings)
@@ -1824,9 +1824,10 @@ class Workbench(QDialog):
                     if entry["id"] not in seen:
                         seen.add(entry["id"])
                         buildings.append({"lat": entry["lat"], "lon": entry["lon"], "id": entry["id"],
-                                          "label": project.objects.label(entry),
+                                          "label": self.building_label(project, entry),
                                           "state": states.get(entry["id"], {}).get("state", "missing")})
-        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings, compact=not external)
+        path = write_map(rows, tempfile.gettempdir(), colors, url, buildings, compact=not external,
+                         fid_lookup=self.fid_for)
         if not external:
             return bridge.serve_page(path.read_text(encoding="utf-8")) if url else QUrl.fromLocalFile(str(path)).toString()
         if url:
@@ -2800,6 +2801,13 @@ class Workbench(QDialog):
         for name, control in self.chips.items():
             control.setChecked(name == self.phase_filter)
         self.render_groups()
+
+    @staticmethod
+    def building_label(project, entry):
+        """14.0: etykieta budynku z listy na mapie — adres i fid (gdy lista ma kolumnę fid/ID)."""
+        label = project.objects.label(entry)
+        entry_id = str(entry.get("id") or "")
+        return f"{label} · {fid_text(entry_id)}" if entry_id and entry_id != f"W{entry.get('row')}" else label
 
     def fid_for(self, parts):
         """14.0: fid budynku z listy dla adresu (do propozycji, podglądu i etykiet) albo ""."""

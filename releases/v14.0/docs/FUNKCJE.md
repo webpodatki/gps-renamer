@@ -1,6 +1,6 @@
-# GPS Renamer 12.4 — przegląd funkcji
+# GPS Renamer 14.0 — przegląd funkcji
 
-GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-Lecia - 21 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
+GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-lecia - 21 - fid 4127 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
 
 ## 1. Analiza zdjęć
 
@@ -127,6 +127,19 @@ Copyright © 2026 Rafał Kotyła
 - **Mapa trasy po dniach**: osobna trasa dla każdego dnia, domyślnie ostatni dzień, pozostałe włączane w legendzie; podsumowanie dnia (czas, km, tempo, zdjęcia/h, budynki); przejazdy (> 8 km/h) kropkowane i nie liczone do km pieszo.
 - **GPX a adresy**: samoczynne wyrównanie zegarów zegarka i telefonu; rozbieżność telefon–zegarek > 30 m albo pozycja telefonu starsza niż 15 s → podpowiedź z trasy GPX i grupa do sprawdzenia.
 - **Statystyki aparatów**: krótkie dwuwierszowe nagłówki, pełna nazwa w podpowiedzi.
+
+## Wersja 14.0
+
+Szczegóły prostym językiem: [ZMIANY_14.md](ZMIANY_14.md).
+
+- **Nowy ekran główny**: kafelki Zdjęcia | Trasy | Lista budynków, jeden „Uruchom analizę” (procent, etap, sześć liczb), samo otwieranie okna Sprawdź, przykładowa nazwa i pasek parametrów, „Szczegóły” zwinięte.
+- **Okno „Ustawienia nazwy i wyszukiwania”** z zakładkami Nazwa | Wyszukiwanie | Trasy; podgląd nazwy na żywo, Przywróć domyślne.
+- **Model nazwy jako lista pól** (kraj, miejsce, fid, notatka, aparat, data); **fid budynku w nazwie** (tylko adres z listy).
+- **Okno Sprawdź 20% | 35% | 45%** z zapamiętanymi proporcjami; pasek etapów „Dane › Sprawdź › Gotowe” i zgodny licznik; filtry Decyzja / Pewne / Gotowe / Pominięte; bloki trasy przy „Czas” (skok ≥ 300 m); propozycje z fid i źródłem; dolna belka równo z kolumnami; Podgląd Dopasuj / 100%; Geoportal ↗ w przeglądarce.
+- **Wspólna paleta**: szary, bursztyn, niebieski (wybrany), zielony (tylko zatwierdzone), fiolet (zapisane) — lista, mapa, legendy, Excel.
+- **Trasy FIT** obok GPX (pliki i folder z trasami); mapa trasy bez długich prostych linii przy skoku ≥ 300 m.
+- **Bezpieczeństwo**: ponawianie przy zablokowanym pliku, kontrola przy cofaniu, błędy z wątków w `bledy.log`, stan pracy w pliku JSON.
+- **Nowa Pomoc** — przewodnik od „Pierwszych 5 minut” po FAQ.
 
 ## Wersja 12.7
 

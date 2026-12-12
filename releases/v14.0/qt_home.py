@@ -30,6 +30,11 @@ QLabel#hint { color: #6a737c; }
 QLabel#bigNumber { font-size: 15pt; font-weight: 600; color: #1d2733; }
 QLabel#bigCaption { color: #6a737c; font-size: 8pt; }
 QLabel#stage { color: #1d2733; font-weight: 600; }
+QWidget#progressPanel, QWidget#progressPanel QLabel { background: transparent; }
+QFrame#runPanel[statusTone="running"] { border-color: #e3c867; }
+QFrame#runPanel[statusTone="done"] { border-color: #9fd3ac; }
+QFrame#runPanel[statusTone="partial"] { border-color: #e9b97a; }
+QFrame#runPanel[statusTone="error"] { border-color: #e5a3a8; }
 QPushButton#runButton { font-size: 12pt; font-weight: 600; padding: 9px 30px; color: white;
     background: #2f6db5; border: 1px solid #2a62a3; border-radius: 4px; }
 QPushButton#runButton:hover { background: #2a62a3; }
@@ -287,7 +292,9 @@ class SettingsDialog(QDialog):
         self._load()
 
     def _load(self):
-        m = self.model
+        m = NameModel(**{k: getattr(self.model, k) for k in ("order", "country", "camera", "fid", "note",
+                                                             "auto_review")})
+        self._loading = True
         (self.date_first if m.order == "date_place" else self.place_first).setChecked(True)
         for name in ("country", "camera", "fid", "note"):
             getattr(self, name).setChecked(getattr(m, name))
@@ -295,6 +302,7 @@ class SettingsDialog(QDialog):
         self.online_box.setChecked(self.online)
         self._set_radius(self.radius)
         self._show_folder()
+        self._loading = False
         self._changed()
 
     def _defaults(self):
@@ -303,6 +311,8 @@ class SettingsDialog(QDialog):
         self._load()
 
     def _changed(self, *_):
+        if getattr(self, "_loading", False):
+            return
         m = self.model
         m.order = "date_place" if self.date_first.isChecked() else "place_date"
         for name in ("country", "camera", "fid", "note"):

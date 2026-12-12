@@ -1,8 +1,16 @@
-# GPS Renamer 12.7
+# GPS Renamer 14.0
 
 GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
 
-**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 14](docs/ZMIANY_14.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+
+## Najważniejsze w wersji 14.0
+
+- **Nowy ekran główny** — trzy kafelki (Zdjęcia | Trasy | Lista budynków) i jeden duży „Uruchom analizę”; po analizie samo otwiera się okno „Sprawdź i zmień nazwy”.
+- **Okno „Ustawienia nazwy i wyszukiwania”** — kolejność i pola nazwy (Kraj, Aparat, **fid budynku**, Notatka) z podglądem na żywo, promień i geokodowanie online, folder z trasami.
+- **fid budynku w nazwie pliku**, np. `Braniewo - 700-lecia - 39 - fid 4127 - Canon EOS R6 - 2026-11-26 - 10-00 - 001.jpg`.
+- **Okno Sprawdź: lista 20% · zdjęcia 35% · mapa 45%**, pasek etapów „Dane › Sprawdź › Gotowe”, zgodny licznik postępu, filtry Decyzja / Pewne / Gotowe / Pominięte, bloki trasy (skok ≥ 300 m), Geoportal w przeglądarce.
+- **Jedna paleta kolorów** w całym programie i w Excelu; **trasy FIT** z zegarków; bezpieczniejsza zmiana nazw; **nowa Pomoc**.
 
 ## Najważniejsze w wersji 12.7
 
