@@ -2012,11 +2012,14 @@ class Workbench(QDialog):
                 for parts in chosen:
                     hint = options[parts]
                     # 12.0: dwa wiersze — adres bez miejscowości (jest w tytule grupy) i krótkie oznaczenia.
+                    # 14.0 (Rafał 2026-12-13): 1. wiersz — sam adres; 2. — fid i „z listy ✔”; dalej reszta opisu.
                     short = " ".join(part for part in (parts[1], parts[2]) if part) or format_address(parts)
                     fid = self.fid_for(parts)
-                    if fid:
-                        short += f" · {fid_text(fid)}"
-                    text = f"{short}\n{self.wrap_hint(hint)}"
+                    hint_parts = [part for part in str(hint).split(" · ") if part]
+                    list_parts = [part for part in hint_parts if "z listy" in part or "spoza listy" in part]
+                    rest = " · ".join(part for part in hint_parts if part not in list_parts)
+                    second = " · ".join(([fid_text(fid)] if fid else []) + list_parts)
+                    text = "\n".join(line for line in (short, second, self.wrap_hint(rest)) if line)
                     control = button(row_layout, text, lambda _checked=False, value=parts: self.choose_candidate(value))
                     control.setToolTip(f"{format_address(parts)} · {hint}\n"
                                        "◎ w kadrze – aparat był skierowany na ten budynek · ✖ za aparatem · – obok kadru\n"
