@@ -253,5 +253,25 @@ class SettingsDialogTest(unittest.TestCase):
         self.assertTrue(model.camera and not model.country)  # oryginał bez zmian do „Zapisz”
 
 
+
+
+class RecentPanelTest(unittest.TestCase):
+    def test_items_and_continue_signal(self):
+        from PySide6.QtWidgets import QApplication, QPushButton
+        QApplication.instance() or QApplication([])
+        from qt_home import RecentPanel
+        panel = RecentPanel()
+        self.assertTrue(panel.isHidden())
+        panel.set_items([{"folder": "/tmp/Braniewo", "saved_at": "2026-12-13T08:00", "photos": 48, "renamed": 20}],
+                        current="/tmp/Braniewo")
+        self.assertFalse(panel.isHidden())
+        buttons = panel.findChildren(QPushButton)
+        self.assertEqual(buttons[0].text(), "Kontynuuj (bieżąca)")
+        got = []
+        panel.continue_requested.connect(got.append)
+        buttons[0].click()
+        self.assertEqual(got, ["/tmp/Braniewo"])
+
+
 if __name__ == "__main__":
     unittest.main()

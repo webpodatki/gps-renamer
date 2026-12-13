@@ -42,6 +42,7 @@ Pod kafelkami widać **przykładową nazwę** według Twoich ustawień i krótki
 | **Uruchom analizę** | Jeden przycisk na całą analizę. W trakcie: **Wstrzymaj** i **Zatrzymaj**. |
 | **Sprawdź i zmień nazwy →** | Pojawia się po analizie (gdy okno nie otworzyło się samo albo zostało zamknięte). |
 | **▸ Szczegóły** | Pełne podsumowanie analizy (wąska kolumna) i komunikaty programu. Domyślnie schowane. |
+| **Ostatnie prace** | Pod „Szczegółami”: 5 ostatnich folderów (data, liczba zdjęć, ile już zapisano, lista budynków). **Kontynuuj** wczytuje folder, listę, trasy i ustawienia nazwy, sam uruchamia analizę (z pamięci podręcznej — chwila) i otwiera okno Sprawdź na grupie, przy której przerwano pracę. Wybrane, ale jeszcze niezatwierdzone adresy (✎) też wracają. |
 | **Utwórz raport** | Raport w Excelu dla klienta (wyniki i kontrola lokalizacji). |
 | **Wyczyść cache** | Czyści pamięć podręczną adresów w folderze zdjęć i pobrane obszary OpenStreetMap. |
 
@@ -51,7 +52,7 @@ Przyciski, które nie mają jeszcze danych (np. **Otwórz w Excelu** bez listy),
 
 ## Okno „Sprawdź i zmień nazwy”
 
-Okno ma trzy kolumny: **lista grup** (ok. 20% szerokości), **zdjęcia grupy** (ok. 35%) i **mapa** (ok. 45%). Granice przesuwasz suwakami — program zapamięta Twoje proporcje i zachowa je przy zmianie rozmiaru okna. Na wąskim ekranie prawy panel zwija się do paska z symbolami (▣ ⌖ ⓘ ▦). Dwuklik w belkę okna — pełny ekran.
+Okno ma trzy kolumny: **lista grup** (ok. 23% szerokości), **zdjęcia grupy** (ok. 32%) i **mapa** (ok. 45%). Granice przesuwasz suwakami — program zapamięta Twoje proporcje i zachowa je przy zmianie rozmiaru okna. Na wąskim ekranie prawy panel zwija się do paska z symbolami (▣ ⌖ ⓘ ▦). Dwuklik w belkę okna — pełny ekran.
 
 ### Góra okna
 
@@ -121,6 +122,7 @@ Przyciski stoją równo z kolumnami:
 | **← →** | poprzednie / następne zdjęcie |
 | **Ctrl + A** | podświetl wszystkie zdjęcia grupy |
 | **Esc** | bez podświetlenia (cała grupa) |
+| **F3** | następna grupa, która wymaga decyzji (też link „Następna do decyzji ›” nad listą) |
 | **Delete** | Pomiń |
 | **Ctrl + Enter** | zatwierdź także z pola tekstowego |
 | **F1** | Pomoc |
@@ -187,7 +189,7 @@ Program jest zbudowany tak, żeby **żadne zdjęcie nie mogło zginąć**:
 3. Gdy plik jest **zablokowany** (otwarty w innym programie, chwilowo trzymany przez antywirus), program kilka razy ponawia próbę, a potem zatrzymuje się i mówi, którego pliku dotyczy.
 4. **Przerwanie w połowie** (zablokowany plik, wyłączony prąd) niczego nie gubi: dziennik wie, które zdjęcia już zmieniono, a **↶ Cofnij** przywraca ich poprzednie nazwy.
 5. **↶ Cofnij** cofa najpierw ostatnią decyzję adresową w oknie, a następnym kliknięciem — ostatnią zmianę nazw. Excel listy aktualizuje się przy tym sam (tylko gdy lista jest wczytana).
-6. Stan pracy (folder, trasy, lista, ustawienia, liczniki) program zapisuje w pliku `GPS_Renamer_Dane\praca_gps_renamer.json` — w wersji 14.1 posłuży do przycisku „Kontynuuj ostatnią pracę”.
+6. Stan pracy (folder, trasy, lista, ustawienia, liczniki, wybrane adresy ✎ i pominięte zdjęcia) program zapisuje w pliku `GPS_Renamer_Dane\praca_gps_renamer.json` — z niego korzysta przycisk **Kontynuuj** na liście „Ostatnie prace”.
 7. Nieprzewidziany błąd nie znika po cichu: krótki komunikat pojawia się w oknie, a szczegóły w pliku **bledy.log** w folderze ustawień programu. Ten plik warto dołączyć do zgłoszenia.
 
 ---

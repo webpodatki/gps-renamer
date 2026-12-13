@@ -24,7 +24,7 @@ Wersja 14.0 to nowy, prostszy wygląd programu i porządek „pod spodem”. **�
 
 ## Okno „Sprawdź i zmień nazwy”
 
-1. **Trzy kolumny: lista ok. 20%, zdjęcia ok. 35%, mapa ok. 45%** szerokości. Suwaki zapamiętują proporcje, kolumny zachowują je przy zmianie rozmiaru okna. Na wąskim ekranie mapa zwija się do paska.
+1. **Trzy kolumny: lista ok. 23%, zdjęcia ok. 32%, mapa ok. 45%** szerokości. Suwaki zapamiętują proporcje, kolumny zachowują je przy zmianie rozmiaru okna. Na wąskim ekranie mapa zwija się do paska.
 2. U góry **pasek etapów „Dane › Sprawdź › Gotowe”** i licznik **„Zatwierdzone 3 z 9 grup · 31 z 48 zdjęć”** z paskiem postępu — zgodny z filtrem „Gotowe”.
 3. Zamiast ptaszka „Tylko wymagające decyzji” — **filtry z liczbami: Decyzja · Pewne · Gotowe · Pominięte**.
 4. Przy sortowaniu „Czas” — **bloki trasy** z godzinami i kilometrami; **skok ≥ 300 m** między kolejnymi zdjęciami zaczyna nowy blok (na mapie trasy taki skok nie jest już łączony długą prostą linią).
@@ -62,6 +62,17 @@ Nowy, spójny przewodnik: „Pierwsze 5 minut”, okno Sprawdź (kolory, klawisz
 - Testy: `tests/test_14_0.py` (model nazwy, fid, notatka, bloki ≥ 300 m, FIT, stan pracy, Geoportal, przerwana zmiana nazw i cofnięcie, zgodność liczników). Razem 89 testów.
 - Numer wersji 14.0 w oknie, README, Pomocy, instalatorze, deinstalatorze, `build.ps1` i User-Agent.
 
+## Poprawki po pierwszym teście (13.12)
+
+1. **Ostatnie prace i „Kontynuuj”** na ekranie głównym: program wczytuje folder, listę budynków, trasy i ustawienia, sam uruchamia analizę i otwiera okno Sprawdź na grupie, przy której przerwano pracę. Wybrane, a niezatwierdzone adresy (✎) i pominięte zdjęcia są zapamiętywane i wracają.
+2. Propozycje adresów: **pierwszy wiersz to sam adres**, drugi „fid · z listy ✔”, niżej odległość i znaki; nic się nie ucina.
+3. Po kliknięciu propozycji **podświetlenie się zwalnia**; kolejny klik bez podświetlenia trafia tylko do zdjęć jeszcze bez adresu.
+4. **Filtr aparatu** pokazuje tylko zdjęcia wybranego aparatu (budynek sfotografowany dwoma telefonami = dwie grupy); „Wybierz najbliższe” i „Zatwierdź pewne” działają wtedy tylko na tym aparacie.
+5. Przy włączonej **Trasie** klik w grupę na liście przybliża mapę trasy do jej zdjęć.
+6. Legenda mapy grupy: opis stanów budynków (fiolet ✔, bursztyn ◐, czerwień ✖) i **zwijanie** (▾ w nagłówku).
+7. **„Następna do decyzji ›”** nad listą grup (klawisz F3); klik w filtr (Decyzja, Pewne…) od razu wybiera pierwszą grupę.
+8. Równe przyciski: filtry, aparaty (2 rzędy, gdy wąsko), propozycje w 3 równych kolumnach; pod podglądem zdjęcia także OSM i Geoportal.
+
 ## Poza 14.0 (plan)
 
-**14.1:** Kontynuuj ostatnią pracę / Ostatnie prace, plan na jutro (✖ → GPX/KML), „Otwórz w GPS Renamer” w Eksploratorze, Strava (własny klucz API, wymaga subskrypcji). **15:** GeoPackage EPSG:2180 + styl QGIS, XMP, porządki w kodzie. **16:** obiekty terenowe, PDF, zagranica. **17:** wtyczka QGIS.
+**14.1:** plan na jutro (✖ → GPX/KML), trasy TCX, Strava (własny klucz API, wymaga subskrypcji). **Później:** „Otwórz w GPS Renamer” w Eksploratorze (do przemyślenia). **15:** nowa struktura danych, GeoPackage EPSG:2180 + styl QGIS, XMP, porządki w kodzie. **16:** obiekty terenowe, PDF, zagranica. **17:** wtyczka QGIS.

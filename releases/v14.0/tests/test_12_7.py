@@ -48,8 +48,15 @@ class WorkbenchFlowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
 
+    review_state = {}
+
     def setUp(self):
         self.saved = {}
+        self.review_state = dict(type(self).review_state)
+        from PySide6.QtCore import QSettings
+        settings = QSettings("GPS Renamer", "Sprawdz")
+        settings.remove("camera_filter")
+        settings.remove("sort_mode")
         folder = Path(tempfile.mkdtemp())
         names = [f"IMG_{i}.jpg" for i in range(4)]
         alternatives = ((ADDRESS, 20.0, "PRG"), (OTHER, 25.0, "PRG"))
@@ -105,6 +112,12 @@ class WorkbenchFlowTest(unittest.TestCase):
             running = False
             _active_naming_order = None
 
+            def load_review_state(self):
+                return dict(test.review_state)
+
+            def save_review_state(self, **values):
+                test.review_state = values
+
             def __getattr__(self, name):
                 return None
 
@@ -159,6 +172,26 @@ class WorkbenchFlowTest(unittest.TestCase):
         w.set_camera_filter("")
         self.assertEqual(sum(len(g.members) for g in w.groups.values()), 4)
         self.assertEqual(len(w.groups), 1)
+
+    def test_drafts_saved_and_restored(self):
+        # 14.0: „Kontynuuj” — wybory ✎ i ostatnia grupa wracają po ponownym otwarciu okna Sprawdź.
+        w = self.window
+        w.highlighted = {self.names[1]}
+        w.choose_candidate(OTHER)
+        self.assertEqual(self.review_state["drafts"], {self.names[1]: list(OTHER)})
+        w.close()
+        self.window = qt_workbench.Workbench(w.app, w.backend)
+        self.assertEqual(self.window.nearest_drafts.get(self.names[1]), OTHER)
+        self.assertIn("Przywrócono", self.window.message.text())
+
+    def test_certain_respects_camera_filter(self):
+        w = self.window
+        w.sort_mode = "time"
+        w.set_camera_filter("samsung")
+        self.assertTrue(all(w.camera_matches(g) is False or
+                            all(w.photo_camera(p) == "samsung" for p in g.members) for g in w.groups.values()))
+        self.assertEqual([p.name for g in w.groups.values() if w.camera_matches(g) for p in g.members],
+                         [self.names[3]])
 
     def test_skip_and_undo(self):
         w = self.window

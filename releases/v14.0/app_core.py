@@ -161,7 +161,7 @@ STATE_VERSION = 1
 def save_work_state(folder, **values):
     """Zapisuje stan pracy (folder zdjęć, trasa, lista, ustawienia nazwy, liczniki) do jednego pliku JSON
     w folderze danych programu. Zapis atomowy: najpierw plik tymczasowy, potem podmiana.
-    W 14.0 tylko zapis; przycisk „Kontynuuj ostatnią pracę” przyjdzie w 14.1."""
+    Z tego pliku korzysta „Kontynuuj” na liście „Ostatnie prace” (14.0)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / STATE_FILE_NAME

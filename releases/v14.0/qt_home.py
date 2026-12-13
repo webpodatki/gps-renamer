@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QRadioButton, QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QPushButton, QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from app_core import NameModel, STATE_COLORS
@@ -15,13 +15,16 @@ ACCENT = "#1f4f82"
 
 HOME_STYLE = """
 QWidget#home { background: #f4f5f6; }
-QFrame#homeHeader, QFrame#tile, QFrame#runPanel, QFrame#detailsBar {
+QFrame#homeHeader, QFrame#tile, QFrame#runPanel, QFrame#detailsBar, QFrame#recentPanel {
     background: white; border: 1px solid #dde1e5; border-radius: 6px; }
-QFrame#homeHeader QLabel, QFrame#tile QLabel, QFrame#runPanel QLabel, QFrame#detailsBar QLabel {
+QFrame#homeHeader QLabel, QFrame#tile QLabel, QFrame#runPanel QLabel, QFrame#detailsBar QLabel, QFrame#recentPanel QLabel {
     background: transparent; border: none; }
 QLabel#brand { font-size: 13pt; font-weight: 600; color: #1d2733; }
 QLabel#brandVersion { font-size: 11pt; color: #57606a; }
 QLabel#brandSub { color: #8a939c; padding-left: 10px; }
+QWidget#recentRow { background: transparent; border-top: 1px solid #eef0f2; }
+QLabel#recentName { font-weight: 600; color: #1d2733; }
+QLabel#recentMeta { color: #6a737c; font-size: 8.5pt; }
 QLabel#tileTitle { font-size: 11pt; font-weight: 600; color: #1d2733; }
 QLabel#tileInfo { color: #3a4450; }
 QLabel#example { color: #1d2733; }
@@ -155,6 +158,103 @@ class Tile(QFrame):
         if sub:
             text += f"<br><span style='color:#6a737c'>{sub}</span>"
         self.info.setText(text)
+
+
+class RecentPanel(QFrame):
+    """14.0: „Ostatnie prace” — najwyżej 5 folderów; „Kontynuuj” wczytuje folder, listę, trasy i ustawienia,
+    uruchamia analizę i otwiera okno Sprawdź tam, gdzie skończono."""
+    continue_requested = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("recentPanel")
+        column = QVBoxLayout(self)
+        column.setContentsMargins(16, 10, 16, 10)
+        column.setSpacing(4)
+        head = QHBoxLayout()
+        title = QLabel("Ostatnie prace")
+        title.setObjectName("tileTitle")
+        head.addWidget(title)
+        head.addStretch()
+        hint = QLabel("Kontynuuj — program wczyta wszystko i otworzy okno Sprawdź tam, gdzie praca została przerwana")
+        hint.setObjectName("recentMeta")
+        head.addWidget(hint)
+        column.addLayout(head)
+        # Wiersze w przewijanym obszarze: panel bierze tylko wolne miejsce pod „Szczegółami”
+        # i nigdy nie ściska panelu analizy (Full HD 150%).
+        holder = QWidget()
+        holder.setObjectName("recentHolder")
+        holder.setStyleSheet("QWidget#recentHolder { background: transparent; }")
+        self.rows = QVBoxLayout(holder)
+        self.rows.setContentsMargins(0, 0, 0, 0)
+        self.rows.setSpacing(0)
+        self.rows.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidget(holder)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        self.scroll.viewport().setStyleSheet("background: transparent;")
+        column.addWidget(self.scroll, 1)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.hide()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setHeight(getattr(self, "_desired", hint.height()))
+        return hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setHeight(0)
+        return hint
+
+    def set_items(self, items, current="", busy=False):
+        while self.rows.count() > 1:  # ostatni element to rozpychacz
+            widget = self.rows.takeAt(0).widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        for item in items:
+            folder = str(item.get("folder", ""))
+            row = QWidget()
+            row.setObjectName("recentRow")
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 5, 0, 5)
+            line.setSpacing(12)
+            name = QLabel(folder.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or folder)
+            name.setObjectName("recentName")
+            name.setToolTip(folder)
+            name.setMinimumWidth(160)
+            line.addWidget(name)
+            meta = []
+            if item.get("saved_at"):
+                meta.append(str(item["saved_at"]).replace("T", " "))
+            if item.get("photos") not in (None, "", "—"):
+                meta.append(f"{item['photos']} zdj.")
+            if item.get("renamed") not in (None, "", "—") and item.get("photos") not in (None, "", "—"):
+                meta.append(f"zapisane {item['renamed']} z {item['photos']}")
+            if item.get("list"):
+                meta.append(f"lista: {item['list']}")
+            info = QLabel(" · ".join(meta))
+            info.setObjectName("recentMeta")
+            info.setToolTip(folder)
+            line.addWidget(info, 1)
+            is_current = folder.casefold() == str(current).casefold()
+            control = QPushButton("Kontynuuj" + (" (bieżąca)" if is_current else ""))
+            control.setMinimumWidth(150)
+            control.setEnabled(not busy)
+            control.setToolTip(f"Wczytaj ponownie: {folder}")
+            control.clicked.connect(lambda _checked=False, value=folder: self.continue_requested.emit(value))
+            line.addWidget(control)
+            self.rows.insertWidget(self.rows.count() - 1, row)
+        margins = self.layout().contentsMargins()
+        head = self.layout().itemAt(0).sizeHint().height()
+        content = sum(self.rows.itemAt(i).widget().sizeHint().height() for i in range(self.rows.count() - 1))
+        self._desired = margins.top() + head + self.layout().spacing() + content + margins.bottom() + 12
+        self.setVisible(bool(items))
+        self.updateGeometry()
 
 
 def _hint(text):

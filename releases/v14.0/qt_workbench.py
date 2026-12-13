@@ -372,8 +372,56 @@ class Workbench(QDialog):
         """)
         self._build()
         self._refresh()
+        self.restore_review()
+
+    def restore_review(self):
+        """14.0: „Kontynuuj” — wybory ✎ (nie zatwierdzone), pominięte i ostatnia grupa z poprzedniej pracy."""
+        loader = getattr(self.app, "load_review_state", None)
+        state = loader() if callable(loader) else {}
+        if not isinstance(state, dict) or not state:
+            self._saved_review = None
+            return
+        by_name = {photo.name: photo for photo in self.photos}
+        drafts = {name: tuple(parts) for name, parts in (state.get("drafts") or {}).items()
+                  if name in by_name and not by_name[name].confirmed
+                  and isinstance(parts, (list, tuple)) and len(parts) == 3}
+        skipped = {name for name in state.get("skipped") or [] if name in by_name}
+        self.nearest_drafts.update(drafts)
+        self.skipped.update(skipped)
+        self._saved_review = self.review_snapshot()
+        if drafts or skipped:
+            self._refresh()
+        last = state.get("last_photo")
+        if last in by_name:
+            for row in range(self.photo_list.count()):
+                item = self.photo_list.item(row)
+                group = self.groups.get(item.data(ROLE))
+                if group is not None and any(p.name == last for p in group.members):
+                    self.photo_list.setCurrentItem(item, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                    self.photo_list.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
+                    break
+        if drafts:
+            self.message.setText(f"Przywrócono wybrane adresy (✎) z poprzedniej pracy · {quantity(len(drafts))}. "
+                                 "Zatwierdź je albo zmień.")
+
+    def review_snapshot(self):
+        return {"drafts": {name: list(parts) for name, parts in sorted(self.nearest_drafts.items())},
+                "skipped": sorted(self.skipped),
+                "last_photo": self.look_at.name if self.look_at else ""}
+
+    def persist_review(self):
+        """14.0: zapis wyborów ✎ do pliku pracy — tylko gdy coś się zmieniło."""
+        saver = getattr(self.app, "save_review_state", None)
+        if not callable(saver) or not hasattr(self, "_saved_review") or self._closed:
+            return
+        snapshot = self.review_snapshot()
+        if snapshot == getattr(self, "_saved_review", None):
+            return
+        self._saved_review = snapshot
+        saver(**snapshot)
 
     def mark_closed(self):
+        self.persist_review()
         self._closed = True
         self.thumbnail_timer.stop()
 
@@ -498,8 +546,24 @@ class Workbench(QDialog):
         self.progress_label.setObjectName("muted")
         self.progress_label.setStyleSheet("background: transparent; color: #40546b; font-size: 8.5pt;")
         left.addWidget(self.camera_bar)
-        for widget in (self.chip_bar, self.progress_label, self.photo_list):
-            left.addWidget(widget)
+        # 14.0: obok licznika — skok do następnej grupy, która czeka na decyzję.
+        progress_row = QHBoxLayout()
+        progress_row.setContentsMargins(0, 0, 0, 0)
+        progress_row.addWidget(self.progress_label, 1)
+        self.next_decision_btn = QPushButton("Następna do decyzji ›")
+        self.next_decision_btn.setObjectName("linkButton")
+        self.next_decision_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.next_decision_btn.setFlat(True)
+        self.next_decision_btn.setStyleSheet("QPushButton { color: #0b4fb5; border: none; background: transparent;"
+                                             " padding: 0 2px; font-size: 8.5pt; }"
+                                             "QPushButton:hover { text-decoration: underline; }"
+                                             "QPushButton:disabled { color: #9aa4ae; }")
+        self.next_decision_btn.setToolTip("Przechodzi do następnej grupy, która wymaga Twojej decyzji (skrót: F3)")
+        self.next_decision_btn.clicked.connect(self.next_decision)
+        progress_row.addWidget(self.next_decision_btn)
+        left.addWidget(self.chip_bar)
+        left.addLayout(progress_row)
+        left.addWidget(self.photo_list)
         # 12.5: legenda symboli stanu pod listą grup
         # 12.6: legenda z tymi samymi kolorowymi znaczkami co na liście.
         # 14.0: legenda w kolorach wspólnej palety; na wąskiej kolumnie zawija się do dwóch linii (nic nie jest ucinane)
@@ -791,6 +855,7 @@ class Workbench(QDialog):
         # 12.7: Delete — pomiń; Esc — bez podświetlenia (cała grupa); ← → — poprzednie / następne zdjęcie.
         QShortcut(QKeySequence(Qt.Key.Key_Delete), self, activated=lambda: self.skip_photos(None))
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self.clear_highlight)
+        QShortcut(QKeySequence(Qt.Key.Key_F3), self, activated=self.next_decision)  # 14.0
         QShortcut(QKeySequence(Qt.Key.Key_Left), self, activated=lambda: self.step_photo(-1))
         QShortcut(QKeySequence(Qt.Key.Key_Right), self, activated=lambda: self.step_photo(1))
 
@@ -2611,7 +2676,7 @@ class Workbench(QDialog):
         prepared = {}
         remaining = 0
         for group in self.groups.values():
-            if group.phase not in {"review", "certain"} or group.key in self.drafts:
+            if group.phase not in {"review", "certain"} or group.key in self.drafts or not self.camera_matches(group):
                 continue
             for photo in group.members:
                 if photo.confirmed or photo.name in self.nearest_drafts:
@@ -2812,6 +2877,7 @@ class Workbench(QDialog):
         return tuple(field.text().strip() for field in self.fields)
 
     def update_status(self, *_):
+        self.persist_review()
         pending = getattr(self.backend, "excel_pending", None)
         has_list = getattr(self.app, "project", None) is not None
         waiting = bool(has_list and pending and pending())
@@ -2829,10 +2895,11 @@ class Workbench(QDialog):
         self.nearest_btn.setEnabled(bool(live and any(
             p.gps and not p.confirmed and p.name not in self.nearest_drafts
             for g in self.groups.values() if g.phase in {"review", "certain"} and g.key not in self.drafts
-            for p in g.members
+            and self.camera_matches(g) for p in g.members
         )))
         ready = sum(len(g.members) for g in self.groups.values() if g.phase == "ready")
-        certain = sum(len(g.members) for g in self.groups.values() if g.phase == "certain" and g.key not in self.drafts)
+        certain = sum(len(g.members) for g in self.groups.values()
+                      if g.phase == "certain" and g.key not in self.drafts and self.camera_matches(g))
         draft_count = len(self.draft_choices())
         replacing = bool(self.group and self.group.phase == "ready")
         fields_ok = bool(city and (street or number))
@@ -2914,6 +2981,14 @@ class Workbench(QDialog):
         for name, control in self.chips.items():
             control.setChecked(name == self.phase_filter)
         self.render_groups()
+        if self.phase_filter:
+            # 14.0: od razu pierwsza grupa z tej sekcji
+            for index in range(self.photo_list.count()):
+                item = self.photo_list.item(index)
+                if item.data(ROLE) in self.groups:
+                    self.photo_list.setCurrentItem(item, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                    self.photo_list.scrollToItem(item)
+                    break
 
     @staticmethod
     def building_label(project, entry):
@@ -3025,6 +3100,19 @@ class Workbench(QDialog):
         except (OSError, RuntimeError, ValueError) as exc:
             self.message.setText(str(exc))
 
+    def next_decision(self):
+        """14.0: następna grupa „Wymaga decyzji” (od bieżącej w dół, potem od góry listy)."""
+        count = self.photo_list.count()
+        start = self.photo_list.currentRow() + 1
+        for index in [*range(min(start, count), count), *range(0, min(start, count))]:
+            item = self.photo_list.item(index)
+            group = self.groups.get(item.data(ROLE))
+            if group is not None and group.phase == "review" and group is not self.group:
+                self.photo_list.setCurrentItem(item, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                self.photo_list.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
+                return
+        self.message.setText("Nie ma więcej grup, które wymagają decyzji.")
+
     def advance(self, start=0):
         # 12.0: szukamy od miejsca, w którym była zatwierdzona grupa (potem od początku listy).
         count = self.photo_list.count()
@@ -3063,8 +3151,9 @@ class Workbench(QDialog):
             QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     def confirm_certain(self):
+        # 14.0: przy filtrze aparatu — tylko grupy widoczne na liście (wybrany aparat).
         decisions = {p.name:p.shadow_address for g in self.groups.values()
-                     if g.phase == "certain" and g.key not in self.drafts for p in g.members}
+                     if g.phase == "certain" and g.key not in self.drafts and self.camera_matches(g) for p in g.members}
         if not decisions or not self.backend.editable() or not self.ask("Zatwierdź pewne propozycje", self.confirmation_details(decisions)):
             return
         previous = self.snapshot()

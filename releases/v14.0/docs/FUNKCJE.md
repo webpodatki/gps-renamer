@@ -135,7 +135,8 @@ Szczegóły prostym językiem: [ZMIANY_14.md](ZMIANY_14.md).
 - **Nowy ekran główny**: kafelki Zdjęcia | Trasy | Lista budynków, jeden „Uruchom analizę” (procent, etap, sześć liczb), samo otwieranie okna Sprawdź, przykładowa nazwa i pasek parametrów, „Szczegóły” zwinięte.
 - **Okno „Ustawienia nazwy i wyszukiwania”** z zakładkami Nazwa | Wyszukiwanie | Trasy; podgląd nazwy na żywo, Przywróć domyślne.
 - **Model nazwy jako lista pól** (kraj, miejsce, fid, notatka, aparat, data); **fid budynku w nazwie** (tylko adres z listy).
-- **Okno Sprawdź 20% | 35% | 45%** z zapamiętanymi proporcjami; pasek etapów „Dane › Sprawdź › Gotowe” i zgodny licznik; filtry Decyzja / Pewne / Gotowe / Pominięte; bloki trasy przy „Czas” (skok ≥ 300 m); propozycje z fid i źródłem; dolna belka równo z kolumnami; Podgląd Dopasuj / 100%; Geoportal ↗ w przeglądarce.
+- **Okno Sprawdź 23% | 32% | 45%** z zapamiętanymi proporcjami; pasek etapów „Dane › Sprawdź › Gotowe” i zgodny licznik; filtry Decyzja / Pewne / Gotowe / Pominięte; bloki trasy przy „Czas” (skok ≥ 300 m); propozycje z fid i źródłem; dolna belka równo z kolumnami; Podgląd Dopasuj / 100%; Geoportal ↗ w przeglądarce.
+- **Ostatnie prace i „Kontynuuj”** na ekranie głównym (stan pracy i niezatwierdzone wybory ✎ w `praca_gps_renamer.json`); „Następna do decyzji ›” (F3); filtr aparatu dzieli grupy według aparatu.
 - **Wspólna paleta**: szary, bursztyn, niebieski (wybrany), zielony (tylko zatwierdzone), fiolet (zapisane) — lista, mapa, legendy, Excel.
 - **Trasy FIT** obok GPX (pliki i folder z trasami); mapa trasy bez długich prostych linii przy skoku ≥ 300 m.
 - **Bezpieczeństwo**: ponawianie przy zablokowanym pliku, kontrola przy cofaniu, błędy z wątków w `bledy.log`, stan pracy w pliku JSON.

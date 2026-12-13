@@ -36,8 +36,8 @@ from qt_interface import (
     header, section, set_button,
 )
 from qt_address_review import read_photos
-from qt_home import HOME_STYLE, SettingsDialog, Tile, ask_online, line_icon
-from app_core import NameModel, save_work_state
+from qt_home import HOME_STYLE, RecentPanel, SettingsDialog, Tile, ask_online, line_icon
+from app_core import NameModel, load_work_state, save_work_state
 from qt_workbench import Workbench
 from network_wait import NetworkWait, WaitCancelled
 from address_engine import NUMBER_LIMIT_M, address_key, covers, evaluate
@@ -1843,7 +1843,14 @@ class GPSRenamerApp:
         details_column.addWidget(self.details_body, 1)
         self.details_frame = details
         layout.addWidget(details)
-        self._details_spacer = QWidget()  # miejsce na „Ostatnie prace” (14.1)
+        # 14.0: pod „Szczegółami” — „Ostatnie prace” z przyciskiem „Kontynuuj” (znika, gdy Szczegóły są rozwinięte).
+        self._details_spacer = QWidget()
+        recent_box = QVBoxLayout(self._details_spacer)
+        recent_box.setContentsMargins(0, 0, 0, 0)
+        self.recent_panel = RecentPanel()
+        self.recent_panel.continue_requested.connect(self.continue_work)
+        recent_box.addWidget(self.recent_panel)
+        recent_box.addStretch(1)
         layout.addWidget(self._details_spacer, 1)
 
         # --- dół: raport, cache, copyright
@@ -1872,6 +1879,7 @@ class GPSRenamerApp:
         self._refresh_naming_buttons()
         self._refresh_param_bar()
         self._refresh_photo_tile()
+        self._refresh_recent_works()
         QTimer.singleShot(3000, self._start_update_check)
 
     def toggle_details(self, *_args, show=None):
@@ -2421,6 +2429,7 @@ class GPSRenamerApp:
         self.correlation_context = None
         self._active_place_fallback = bool(self.place_fallback.get())
         self.running = True
+        self._refresh_recent_works()  # 14.0: „Kontynuuj” nieaktywne w trakcie analizy
         self.progress_panel.show()
         self.progress.reset()
         self.count_var.set("0 / 0")
@@ -3617,7 +3626,9 @@ class GPSRenamerApp:
                     self._set_idle(item[1], tone)
                     self.add_log(item[1])
                     # 14.0: po analizie okno „Sprawdź i zmień nazwy” otwiera się samo (opcja w Ustawieniach).
-                    if (self.name_model.auto_review and tone != "error" and RESULTS_FILE.exists()
+                    resume = getattr(self, "_resume_review", False)
+                    self._resume_review = False
+                    if ((self.name_model.auto_review or resume) and tone != "error" and RESULTS_FILE.exists()
                             and not self.cancel_event.is_set()):
                         QTimer.singleShot(300, self.open_rename_review)
                 elif kind == "fatal":
@@ -3642,6 +3653,94 @@ class GPSRenamerApp:
                 counts=getattr(self, "_last_counts", {}))
         except OSError as exc:
             log_error(f"Zapis stanu pracy: {exc}")
+        self._remember_recent_work()
+
+    RECENT_LIMIT = 5
+
+    def _remember_recent_work(self):
+        """14.0: lista „Ostatnie prace” na ekranie głównym (najwyżej 5 folderów, najnowszy pierwszy)."""
+        if not RESULTS_FILE.exists():
+            return
+        counts = getattr(self, "_last_counts", {}) or {}
+        entry = {"folder": str(PHOTO_FOLDER), "saved_at": datetime.now().isoformat(timespec="minutes"),
+                 "photos": counts.get("photos"), "renamed": counts.get("renamed"),
+                 "review": counts.get("review_photos"),
+                 "list": self.project.objects.name if self.project is not None else ""}
+        recent = [item for item in load_json(USER_SETTINGS_FILE, {}).get("recent_works", [])
+                  if isinstance(item, dict) and str(item.get("folder", "")).casefold() != entry["folder"].casefold()]
+        _save_user_setting("recent_works", [entry, *recent][:self.RECENT_LIMIT])
+        self._refresh_recent_works()
+
+    def _recent_works(self):
+        items = load_json(USER_SETTINGS_FILE, {}).get("recent_works", [])
+        return [item for item in items if isinstance(item, dict) and item.get("folder")]
+
+    def _refresh_recent_works(self):
+        panel = getattr(self, "recent_panel", None)
+        if panel is None:
+            return
+        panel.set_items(self._recent_works(), current=str(PHOTO_FOLDER), busy=self.running)
+
+    def save_review_state(self, **values):
+        """14.0: okno Sprawdź zapisuje wybory ✎, pominięte i ostatnią grupę — „Kontynuuj” je przywraca."""
+        try:
+            save_work_state(PHOTO_FOLDER / DATA_FOLDER_NAME, review=values)
+        except OSError as exc:
+            log_error(f"Zapis stanu okna Sprawdź: {exc}")
+
+    def load_review_state(self):
+        return load_work_state(PHOTO_FOLDER / DATA_FOLDER_NAME).get("review") or {}
+
+    def continue_work(self, folder):
+        """14.0: „Kontynuuj” — wczytuje folder, listę, trasy i ustawienia zapisane przy ostatniej pracy,
+        uruchamia analizę (z cache — szybko) i otwiera okno Sprawdź na grupie, przy której skończono."""
+        if self.running:
+            return
+        folder = Path(folder)
+        if not folder.is_dir():
+            QMessageBox.information(self.root, "Kontynuuj pracę",
+                                    f"Nie ma już folderu:\n{folder}\n\nMógł zostać przeniesiony albo usunięty.")
+            recent = [item for item in self._recent_works() if str(item.get("folder")) != str(folder)]
+            _save_user_setting("recent_works", recent)
+            self._refresh_recent_works()
+            return
+        state = load_work_state(folder / DATA_FOLDER_NAME)
+        review = self._active_rename_review()
+        if review is not None:
+            review.close()
+        self._set_photo_folder(folder)
+        selected = [folder / name for name in state.get("selected_photos") or [] if (folder / name).is_file()]
+        self.selected_photo_paths = sorted(selected, key=lambda p: p.name.casefold()) or None
+        tracks = [path for path in state.get("tracks") or [] if Path(path).is_file()]
+        if tracks or state.get("tracks") == []:
+            self.track_paths = tracks
+            self.track_choice = ""
+            self._save_tracks()
+        track_folder = state.get("track_folder") or ""
+        if track_folder and Path(track_folder).is_dir():
+            self.track_folder = track_folder
+            _save_user_setting("gpx_folder", track_folder)
+        self.track = self._build_track()
+        self._refresh_track_controls()
+        object_list = state.get("object_list") or ""
+        if object_list and Path(object_list).exists() and (
+                self.project is None or str(self.project.folder) != object_list):
+            self._switch_project(object_list, "kontynuacja pracy")
+        if isinstance(state.get("name"), dict):
+            self.name_model = NameModel.from_settings(state["name"])
+            for key, value in self.name_model.to_settings().items():
+                _save_user_setting(key, value)
+            self._refresh_naming_buttons()
+        if state.get("search_radius"):
+            try:
+                self.set_search_radius(int(state["search_radius"]))
+            except (TypeError, ValueError):
+                pass
+        self._refresh_param_bar()
+        self._refresh_photo_tile()
+        self.add_log(f"Kontynuacja pracy: {folder}")
+        self._resume_review = True
+        self.start()
 
     def _set_idle(self, message, tone="done"):
         self.running = False
