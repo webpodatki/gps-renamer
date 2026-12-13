@@ -455,7 +455,7 @@ route.routes.forEach(r => {{
         (p.frozen ? '<br>zamrożony GPS — pozycja niepewna (poza linią trasy)' : ''));
   }});
 }});
-// 12.3: stany budynków z listy — ✔ zielona kulka, ◐ żółta (12.5), ✖ czerwona.
+// Stany budynków z listy — ✔ fioletowa kulka (14.0), ◐ żółta, ✖ czerwona.
 const STATES = {{
   done:    {{sign:'✔', text:'udokumentowany (nazwy zmienione)', color:'#6639ba', fill:'#8250df'}},
   pending: {{sign:'◐', text:'zdjęcia dopasowane, czekają na zapis', color:'#9a6700', fill:'#f2c94c'}},
