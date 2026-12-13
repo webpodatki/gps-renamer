@@ -258,7 +258,8 @@ if (extra.bridge) {{
 if (bounds.length) map.fitBounds(bounds, {{padding:[40,40], maxZoom:19}}); else map.setView([52, 19], 6);
 const legend = L.control({{position:'bottomleft'}});
 legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
-  d.innerHTML = '<b>Wybór adresu i kierunki zdjęć</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
+  d.innerHTML = '<div class="lhead" style="cursor:pointer;display:flex;justify-content:space-between;gap:12px" ' +
+  'title="Zwiń legendę"><b>Wybór adresu i kierunki zdjęć</b><b>▾</b></div>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
   '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
   '<br><span class="lbl off">adres</span> spoza listy' +
   (extra.buildings.length ? '<br><b>Budynki z listy:</b>' +
@@ -272,6 +273,8 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
      (p.time ? ' · ' + esc(String(p.time).slice(-8, -3) || p.time) : '') + (p.direction === null ? ' · bez kierunku' : '') +
      '</div>').join('') : '');
   L.DomEvent.disableClickPropagation(d);
+  // 14.0: klik w nagłówek zwija legendę do jednej linijki „Legenda ▸”.
+  d.querySelector('.lhead').addEventListener('click', () => {{ map.removeControl(legend); mini.addTo(map); }});
   d.querySelectorAll('.ph').forEach(el => el.addEventListener('click', () => {{
     const layer = photoLayers[Number(el.dataset.i)];
     layer.dot.openPopup();
@@ -279,14 +282,11 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   }}));
   return d; }};
 // 12.5: w oknie programu legenda jest zwinięta do jednej linijki (rozwija się po kliknięciu).
-if (!extra.compact) legend.addTo(map);
-else {{
-  const mini = L.control({{position:'bottomleft'}});
-  mini.onAdd = () => {{ const d = L.DomUtil.create('div','legend'); d.style.cursor = 'pointer';
-    d.innerHTML = '<b>Legenda ▸</b>'; L.DomEvent.disableClickPropagation(d);
-    d.addEventListener('click', () => {{ map.removeControl(mini); legend.addTo(map); }}); return d; }};
-  mini.addTo(map);
-}}
+const mini = L.control({{position:'bottomleft'}});
+mini.onAdd = () => {{ const d = L.DomUtil.create('div','legend'); d.style.cursor = 'pointer';
+  d.innerHTML = '<b>Legenda ▸</b>'; d.title = 'Rozwiń legendę'; L.DomEvent.disableClickPropagation(d);
+  d.addEventListener('click', () => {{ map.removeControl(mini); legend.addTo(map); }}); return d; }};
+if (!extra.compact) legend.addTo(map); else mini.addTo(map);
 </script></body></html>"""
 
 
