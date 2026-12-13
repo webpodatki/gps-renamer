@@ -169,8 +169,8 @@ class RecentPanel(QFrame):
         super().__init__(parent)
         self.setObjectName("recentPanel")
         column = QVBoxLayout(self)
-        column.setContentsMargins(16, 10, 16, 10)
-        column.setSpacing(4)
+        column.setContentsMargins(16, 7, 16, 7)
+        column.setSpacing(2)
         head = QHBoxLayout()
         title = QLabel("Ostatnie prace")
         title.setObjectName("tileTitle")
@@ -205,9 +205,11 @@ class RecentPanel(QFrame):
         hint.setHeight(getattr(self, "_desired", hint.height()))
         return hint
 
+    VISIBLE_ROWS = 3  # Rafał 2026-12-13: co najmniej 3 pozycje bez paska przewijania
+
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        hint.setHeight(0)
+        hint.setHeight(getattr(self, "_minimum", 0))
         return hint
 
     def set_items(self, items, current="", busy=False):
@@ -221,7 +223,7 @@ class RecentPanel(QFrame):
             row = QWidget()
             row.setObjectName("recentRow")
             line = QHBoxLayout(row)
-            line.setContentsMargins(0, 5, 0, 5)
+            line.setContentsMargins(0, 2, 0, 2)
             line.setSpacing(12)
             name = QLabel(folder.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or folder)
             name.setObjectName("recentName")
@@ -244,6 +246,8 @@ class RecentPanel(QFrame):
             is_current = folder.casefold() == str(current).casefold()
             control = QPushButton("Kontynuuj" + (" (bieżąca)" if is_current else ""))
             control.setMinimumWidth(150)
+            control.setFixedHeight(26)
+            control.setStyleSheet("padding: 0 10px;")
             control.setEnabled(not busy)
             control.setToolTip(f"Wczytaj ponownie: {folder}")
             control.clicked.connect(lambda _checked=False, value=folder: self.continue_requested.emit(value))
@@ -251,8 +255,10 @@ class RecentPanel(QFrame):
             self.rows.insertWidget(self.rows.count() - 1, row)
         margins = self.layout().contentsMargins()
         head = self.layout().itemAt(0).sizeHint().height()
-        content = sum(self.rows.itemAt(i).widget().sizeHint().height() for i in range(self.rows.count() - 1))
-        self._desired = margins.top() + head + self.layout().spacing() + content + margins.bottom() + 12
+        heights = [self.rows.itemAt(i).widget().sizeHint().height() for i in range(self.rows.count() - 1)]
+        frame = margins.top() + head + self.layout().spacing() + margins.bottom() + 3
+        self._desired = frame + sum(heights)
+        self._minimum = frame + sum(heights[:self.VISIBLE_ROWS])
         self.setVisible(bool(items))
         self.updateGeometry()
 
