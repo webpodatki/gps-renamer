@@ -261,7 +261,10 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   d.innerHTML = '<b>Wybór adresu i kierunki zdjęć</b><br>● miejsce zdjęcia<br>▲ pole widzenia (±{int(CONE_HALF_ANGLE)}°)' +
   '<br><span class="lbl star">★ adres</span> zalecany wybór<br><span class="lbl list">adres</span> na liście obiektów' +
   '<br><span class="lbl off">adres</span> spoza listy' +
-  (extra.buildings.length ? '<br><span style="color:#2da44e">●</span> ✔ <span style="color:#f2c94c">●</span> ◐ <span style="color:#e5534b">●</span> ✖ budynki z listy (stan)' : '') +
+  (extra.buildings.length ? '<br><b>Budynki z listy:</b>' +
+   '<br><span style="color:#8250df">●</span> ✔ udokumentowany (nazwy zmienione)' +
+   '<br><span style="color:#f2c94c">●</span> ◐ czeka na zapis' +
+   '<br><span style="color:#e5534b">●</span> ✖ brak zdjęcia' : '') +
   (extra.bridge ? '<br><i>Kliknij mapę, aby wybrać adres w tym miejscu</i>' : '') +
   (photos.length > 1 ? '<hr style="margin:4px 0">' + photos.map((p, i) =>
      '<div class="ph" data-i="' + i + '" style="cursor:pointer"><span style="display:inline-block;width:10px;height:10px;' +
