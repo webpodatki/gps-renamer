@@ -572,6 +572,28 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
   }}));
   return d; }};
 legend.addTo(map);
+// 14.0: klik w grupę na liście (przy włączonej „Trasie”) — mapa przybliża się do zdjęć tej grupy.
+let focusLayer = null;
+window.gpsRouteFocus = function(names) {{
+  const wanted = new Set(names), pts = [];
+  route.routes.forEach((r, i) => r.photos.forEach(p => {{
+    if (!wanted.has(p.name)) return;
+    pts.push([p.lat, p.lon]);
+    if (!map.hasLayer(dayLayers[i])) {{
+      dayLayers[i].addTo(map);
+      const box = document.querySelector('input[data-route="' + i + '"]');
+      if (box) box.checked = true;
+    }}
+  }}));
+  if (focusLayer) {{ map.removeLayer(focusLayer); focusLayer = null; }}
+  if (!pts.length) return;
+  focusLayer = L.layerGroup(pts.map(p => L.circleMarker(p, {{radius: 11, color: '#1f6feb', weight: 3,
+    fill: false, interactive: false}}))).addTo(map);
+  const box = L.latLngBounds(pts), c = box.getCenter();
+  const dLat = 100 / 111320, dLon = 100 / (111320 * Math.cos(c.lat * Math.PI / 180));
+  box.extend([c.lat - dLat, c.lng - dLon]); box.extend([c.lat + dLat, c.lng + dLon]);
+  map.flyToBounds(box, {{padding: [30, 30], maxZoom: 19, duration: 0.6}});
+}};
 </script></body></html>"""
 
 

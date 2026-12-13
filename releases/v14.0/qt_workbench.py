@@ -1908,6 +1908,14 @@ class Workbench(QDialog):
         self.render_detail(reset=changed)
         if changed:
             self.fill_note()
+            self.focus_route()
+
+    def focus_route(self):
+        """14.0: przy włączonej „Trasie” klik w grupę na liście przybliża mapę trasy do zdjęć tej grupy."""
+        if self.map_view is None or self.map_mode != "route" or self.side_collapsed or not self.group:
+            return
+        names = json.dumps([photo.name for photo in self.group.members], ensure_ascii=False)
+        self.map_view.page().runJavaScript(f"window.gpsRouteFocus && window.gpsRouteFocus({names});")
 
     @staticmethod
     def clear(layout):
