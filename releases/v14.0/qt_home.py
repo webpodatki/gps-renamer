@@ -161,7 +161,7 @@ class Tile(QFrame):
 
 
 class RecentPanel(QFrame):
-    """14.0: „Ostatnie prace” — najwyżej 5 folderów; „Kontynuuj” wczytuje folder, listę, trasy i ustawienia,
+    """14.0: „Ostatnie prace” — do 10 folderów (widać tyle, ile zmieści ekran, co najmniej 3); „Kontynuuj” wczytuje folder, listę, trasy i ustawienia,
     uruchamia analizę i otwiera okno Sprawdź tam, gdzie skończono."""
     continue_requested = Signal(str)
 

@@ -42,7 +42,7 @@ Pod kafelkami widać **przykładową nazwę** według Twoich ustawień i krótki
 | **Uruchom analizę** | Jeden przycisk na całą analizę. W trakcie: **Wstrzymaj** i **Zatrzymaj**. |
 | **Sprawdź i zmień nazwy →** | Pojawia się po analizie (gdy okno nie otworzyło się samo albo zostało zamknięte). |
 | **▸ Szczegóły** | Pełne podsumowanie analizy (wąska kolumna) i komunikaty programu. Domyślnie schowane. |
-| **Ostatnie prace** | Pod „Szczegółami”: 5 ostatnich folderów (data, liczba zdjęć, ile już zapisano, lista budynków). **Kontynuuj** wczytuje folder, listę, trasy i ustawienia nazwy, sam uruchamia analizę (z pamięci podręcznej — chwila) i otwiera okno Sprawdź na grupie, przy której przerwano pracę. Wybrane, ale jeszcze niezatwierdzone adresy (✎) też wracają. |
+| **Ostatnie prace** | Pod „Szczegółami”: ostatnie foldery (do 10; widać tyle, ile zmieści ekran, co najmniej 3) (data, liczba zdjęć, ile już zapisano, lista budynków). **Kontynuuj** wczytuje folder, listę, trasy i ustawienia nazwy, sam uruchamia analizę (z pamięci podręcznej — chwila) i otwiera okno Sprawdź na grupie, przy której przerwano pracę. Wybrane, ale jeszcze niezatwierdzone adresy (✎) też wracają. |
 | **Utwórz raport** | Raport w Excelu dla klienta (wyniki i kontrola lokalizacji). |
 | **Wyczyść cache** | Czyści pamięć podręczną adresów w folderze zdjęć i pobrane obszary OpenStreetMap. |
 

@@ -3658,10 +3658,10 @@ class GPSRenamerApp:
             log_error(f"Zapis stanu pracy: {exc}")
         self._remember_recent_work()
 
-    RECENT_LIMIT = 5
+    RECENT_LIMIT = 10  # Rafał 2026-12-13: widać tyle, ile zmieści ekran (co najmniej 3), reszta po przewinięciu
 
     def _remember_recent_work(self):
-        """14.0: lista „Ostatnie prace” na ekranie głównym (najwyżej 5 folderów, najnowszy pierwszy)."""
+        """14.0: lista „Ostatnie prace” na ekranie głównym (do 10 folderów, najnowszy pierwszy)."""
         if not RESULTS_FILE.exists():
             return
         counts = getattr(self, "_last_counts", {}) or {}
