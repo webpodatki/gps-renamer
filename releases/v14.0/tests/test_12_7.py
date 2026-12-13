@@ -56,7 +56,8 @@ class WorkbenchFlowTest(unittest.TestCase):
         photos = [Photo(n, f"2026-12-10 10:0{i}:00", (54.38 + i * 1e-4, 19.82), ADDRESS, alternatives=alternatives,
                         locality="Braniewo") for i, n in enumerate(names)]
         rows = {p.name: {"_original": p.name, "_target": p.name, "_safe": True, "_reason": "", "Miasto": "Braniewo",
-                         "Ulica": "700-lecia", "Numer budynku": "", "Powód oceny": ""} for p in photos}
+                         "Ulica": "700-lecia", "Numer budynku": "", "Powód oceny": "",
+                         "ID aparatu": "samsung" if p.name == names[3] else "oneplus"} for p in photos}
         test = self
 
         class Backend:
@@ -147,6 +148,17 @@ class WorkbenchFlowTest(unittest.TestCase):
         self.assertEqual(w.nearest_drafts[self.names[1]], ADDRESS)
         self.assertEqual(w.nearest_drafts[self.names[2]], OTHER)
         self.assertEqual(w.nearest_drafts[self.names[3]], OTHER)
+
+    def test_camera_filter_hides_other_cameras(self):
+        # 14.0 (Rafał 2026-12-13): przy filtrze „OnePlus” w grupie nie ma zdjęć z Samsunga.
+        w = self.window
+        w.sort_mode = "time"
+        w.set_camera_filter("oneplus")
+        shown = [p.name for g in w.groups.values() if w.camera_matches(g) for p in g.members]
+        self.assertEqual(sorted(shown), sorted(self.names[:3]))
+        w.set_camera_filter("")
+        self.assertEqual(sum(len(g.members) for g in w.groups.values()), 4)
+        self.assertEqual(len(w.groups), 1)
 
     def test_skip_and_undo(self):
         w = self.window

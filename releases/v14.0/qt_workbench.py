@@ -1306,6 +1306,7 @@ class Workbench(QDialog):
         notes = getattr(self.backend, "notes", None)
         self.photo_notes = notes() if notes else {}
         grouped = {}
+        by_camera = bool(self.camera_filter and self.sort_mode == "time")
         for photo in self.photos:
             row = self.rows[photo.name]
             proposed = lead(photo)
@@ -1335,6 +1336,10 @@ class Workbench(QDialog):
                 lat, lon = photo.gps
                 prefix = photo.locality or "GPS"
                 key, title = (phase, photo.gps), f"{prefix} · {lat:.5f}, {lon:.5f}"
+            if by_camera:
+                # 14.0: przy filtrze aparatu grupy dzielą się według aparatu — wybrany aparat nie pokazuje
+                # zdjęć z innych (jeden budynek sfotografowany dwoma telefonami = dwie grupy).
+                key = (*key, ("aparat", self.photo_camera(photo)))
             group = grouped.setdefault(key, Group(key, phase, title or photo.name, []))
             group.members.append(photo)
         # 12.4: zdjęcia z już zmienioną nazwą zostają widoczne (sekcja „Zmienione nazwy”, pod nową nazwą).
@@ -1344,12 +1349,18 @@ class Workbench(QDialog):
                 continue
             self.rows[name] = row
             key = ("done", address_key(parts))
+            if by_camera:
+                key = (*key, ("aparat", self.photo_camera(photo, row)))
             group = grouped.setdefault(key, Group(key, "done", format_address(parts) or name, []))
             group.members.append(photo)
         for group in grouped.values():
             group.members.sort(key=lambda p: (p.capture_time == "Brak czasu EXIF", p.capture_time, p.name.casefold()))
         self.groups = grouped
         self.compute_frozen_series()
+        if current not in grouped and self.look_at is not None:
+            # 14.0: po zmianie podziału (filtr aparatu) zostajemy przy grupie z tym samym zdjęciem.
+            current = next((g.key for g in grouped.values()
+                            if any(p.name == self.look_at.name for p in g.members)), None)
         self.render_groups(current if current in grouped else None)
         self.update_status()
         self.refresh_list_progress()
@@ -1434,19 +1445,29 @@ class Workbench(QDialog):
     def set_camera_filter(self, camera_id):
         self.camera_filter = camera_id
         self.sort_settings.setValue("camera_filter", camera_id)
-        self.render_groups()
+        self.regroup()
+
+    def regroup(self):
+        """14.0: filtr aparatu zmienia podział na grupy — przeliczamy grupy (wybory ✎ zostają, są przy zdjęciach)."""
+        if getattr(self, "photos", None) is None or not hasattr(self, "groups"):
+            self.render_groups()
+            return
+        self._refresh()
+
+    def photo_camera(self, photo, row=None):
+        row = row if row is not None else self.rows.get(photo.name, {})
+        return str(row.get("ID aparatu", "")).strip()
 
     def camera_matches(self, group):
         if not self.camera_filter or self.sort_mode != "time":
             return True
-        return any(str(self.rows.get(p.name, {}).get("ID aparatu", "")).strip() == self.camera_filter
-                   for p in group.members)
+        return all(self.photo_camera(p) == self.camera_filter for p in group.members)
 
     def set_sort_mode(self, mode):
         self.sort_mode = mode
         self.sort_settings.setValue("sort_mode", mode)
         self.refresh_sort_buttons()
-        self.render_groups()
+        self.regroup() if self.camera_filter else self.render_groups()
 
     @staticmethod
     def wrap_hint(hint, limit=24):

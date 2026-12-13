@@ -75,7 +75,7 @@ Te same kolory są na liście grup, na mapie, w legendach i w Excelu. Zieleń za
 
 - **Szukaj ulicy lub pliku** — filtruje listę.
 - **Sortuj: Adres / Czas.** „Czas” układa grupy w kolejności chodzenia po terenie i dzieli je na **bloki trasy**: nagłówek „Blok 2 · 11:05–11:40 · 0,8 km”. Skok o **300 m lub więcej** między kolejnymi zdjęciami (np. przejazd w inny rejon) zaczyna nowy blok — wtedy nagłówek mówi „skok 1,2 km”.
-- Przy „Czas” i kilku aparatach — **filtr aparatów** (marka, model, kropka w kolorze trasy).
+- Przy „Czas” i kilku aparatach — **filtr aparatów** (marka, model, kropka w kolorze trasy). Wybrany aparat pokazuje tylko swoje zdjęcia: budynek sfotografowany dwoma telefonami ma wtedy dwie osobne grupy.
 - **Filtry z liczbami: Decyzja · Pewne · Gotowe · Pominięte.** Klik pokazuje tylko tę sekcję, drugi klik — wszystko.
 - Pod listą legenda kolorów.
 
