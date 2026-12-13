@@ -135,6 +135,19 @@ class WorkbenchFlowTest(unittest.TestCase):
         self.assertEqual(self.saved[self.names[2]], OTHER)
         self.assertEqual(sum(len(g.members) for g in w.groups.values() if g.phase == "ready"), 3)
 
+    def test_highlight_released_after_assign(self):
+        # 14.0: po kliknięciu propozycji podświetlenie znika, a kolejny klik nie nadpisuje już przypisanych zdjęć.
+        w = self.window
+        w.highlighted = {self.names[0], self.names[1]}
+        w.refresh_highlights()
+        w.choose_candidate(ADDRESS)
+        self.assertEqual(w.highlighted, set())
+        w.choose_candidate(OTHER)
+        self.assertEqual(w.nearest_drafts[self.names[0]], ADDRESS)
+        self.assertEqual(w.nearest_drafts[self.names[1]], ADDRESS)
+        self.assertEqual(w.nearest_drafts[self.names[2]], OTHER)
+        self.assertEqual(w.nearest_drafts[self.names[3]], OTHER)
+
     def test_skip_and_undo(self):
         w = self.window
         w.skip_photos(self.names[3])

@@ -91,14 +91,14 @@ Te same kolory są na liście grup, na mapie, w legendach i w Excelu. Zieleń za
 **Jak pracować z grupą:**
 
 - **Podświetl** zdjęcia, których dotyczy wybór: klik, Ctrl + klik (dokłada), Shift + klik (zakres), Ctrl + A (wszystkie). Bez podświetlenia wybór dotyczy całej grupy.
-- **Kliknij propozycję** — adres dostają podświetlone zdjęcia (✎). Grupę można podzielić na kilka adresów: każdy dostaje inny kolor paska.
+- **Kliknij propozycję** — adres dostają podświetlone zdjęcia (✎), a podświetlenie od razu się zwalnia, więc kolejny klik nie zmieni ich przez pomyłkę. Następny klik bez podświetlenia trafia tylko do zdjęć, które jeszcze nie mają adresu. Grupę można podzielić na kilka adresów: każdy dostaje inny kolor paska. Żeby zmienić adres już przypisanego zdjęcia, podświetl je ponownie.
 - **✔ Zatwierdź grupę** (Enter) — zdjęcia z adresem przechodzą do „Gotowe”, lista idzie do **następnej** grupy.
 - Prawy przycisk myszy na zdjęciu: Pokaż w folderze, Usuń przypisany adres, Wróć do sprawdzenia.
 
 ### Prawy panel — Podgląd · Mapa · Informacje · Tabela
 
 - **Podgląd** — duże zdjęcie; przełącznik **Dopasuj / 100%** (przy 100% przewijasz zdjęcie). Klik — powiększenie w osobnym oknie.
-- **Mapa** — zdjęcia grupy (kropka = miejsce, klin = kierunek aparatu), propozycje i budynki z listy z **fid na etykiecie**. Mapa sama przybliża się do podświetlonych zdjęć (ok. 40 m dookoła). Klik w klin podświetla zdjęcie na liście, klik w budynek → **Wybierz ten budynek**. Pod mapą: **Grupa**, **Trasa** (cała trasa każdego aparatu, trasy GPX/FIT i budynki z listy), **Mapa w nowym oknie ↗**, **OSM ↗** i **Geoportal ↗** — otwiera mapy.geoportal.gov.pl w przeglądarce dokładnie w miejscu zdjęcia.
+- **Mapa** — zdjęcia grupy (kropka = miejsce, klin = kierunek aparatu), propozycje i budynki z listy z **fid na etykiecie**. Mapa sama przybliża się do podświetlonych zdjęć (ok. 40 m dookoła). Klik w klin podświetla zdjęcie na liście, klik w budynek → **Wybierz ten budynek**. Pod mapą: **Grupa**, **Trasa** (cała trasa każdego aparatu, trasy GPX/FIT i budynki z listy; przy włączonej Trasie klik w grupę na liście przybliża mapę do jej zdjęć), **Mapa w nowym oknie ↗**, **OSM ↗** i **Geoportal ↗** — otwiera mapy.geoportal.gov.pl w przeglądarce dokładnie w miejscu zdjęcia.
 - **Informacje** — dane zapisane w zdjęciu (EXIF, IPTC, XMP); **Kopiuj wszystko**.
 - **Tabela** — zakładka „Dokumentacja zdjęciowa” tak, jak będzie w Excelu.
 

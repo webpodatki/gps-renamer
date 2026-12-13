@@ -2407,10 +2407,16 @@ class Workbench(QDialog):
         parts = tuple(parts)
         if not group or not parts[0] or not self.backend.editable():
             return
-        if self.highlighted and self.photo_rows:
+        split = bool(self.highlighted and self.photo_rows)
+        if split:
             targets = [p for p in group.members if p.name in self.highlighted]
         else:
             targets = self.edit_targets()
+            # 14.0 (Rafał 2026-12-13): po podziale grupy klik bez podświetlenia nie nadpisuje adresów, które
+            # podświetlone zdjęcia już dostały — trafia tylko do zdjęć jeszcze bez adresu.
+            without = [p for p in targets if p.name not in self.nearest_drafts and not p.confirmed]
+            if without and len(without) < len(targets) and len(self.selected_groups()) <= 1:
+                targets = without
         if not targets:
             return
         self.fill_fields(parts)
@@ -2418,6 +2424,7 @@ class Workbench(QDialog):
             self.address_source = source
         if any(p.confirmed for p in targets):
             self.apply_current(parts)
+            self.release_highlight(split)
             return
         previous = self.snapshot()
         scroll_position = self.scroll.verticalScrollBar().value()
@@ -2432,6 +2439,14 @@ class Workbench(QDialog):
         left = sum(p.name not in self.nearest_drafts for p in group.members)
         self.message.setText(f"✎ {format_address(parts)} · {quantity(len(targets))}"
                              + (f" · bez adresu w grupie: {left}" if left else " · cała grupa ma adres — „Zatwierdź grupę”"))
+        self.release_highlight(split)
+
+    def release_highlight(self, split):
+        """14.0: po przypisaniu adresu podświetlenie się zwalnia — kolejny klik nie zmienia już tych samych zdjęć."""
+        if split and self.highlighted:
+            self.highlighted.clear()
+            self.range_anchor = None
+            self.refresh_highlights()
 
     def assign_fields(self):
         city, street, number = self.parts()
