@@ -10,13 +10,13 @@ Wersja 14.0 to nowy, prostszy wygląd programu i porządek „pod spodem”. **�
 4. **Przykładowa nazwa** i krótki pasek „Promień 25 m · PRG offline · Online wyłączone · zmień ⚙”.
 5. Podsumowanie i komunikaty schowane pod **▸ Szczegóły** (wąska kolumna liczb, szerokie komunikaty).
 6. Odłączanie trasy i listy — małym **×** w rogu kafelka. Przyciski bez danych są wyszarzone.
-7. Na dole tylko **Utwórz raport** i **Wyczyść cache**. Wolne miejsce czeka na „Ostatnie prace” (14.1).
+7. Na dole tylko **Utwórz raport** i **Wyczyść cache**, a nad nimi lista **Ostatnie prace** z przyciskiem **Kontynuuj** (opis niżej).
 
 ## Nowe okno „Ustawienia nazwy i wyszukiwania”
 
 - Zakładka **Nazwa**: Od miejsca / Od daty, pola **Kraj, Aparat, fid budynku, Notatka**, podgląd nazwy na żywo, **Przywróć domyślne**, „Po analizie sam otwórz Sprawdź”.
 - Zakładka **Wyszukiwanie**: promień 25–200 m i „Geokodowanie online” w jednym rzędzie, z dopiskiem, że wysyłane są tylko współrzędne.
-- Zakładka **Trasy**: folder z trasami i informacja o Stravie (14.1).
+- Zakładka **Trasy**: folder z trasami i informacja o Stravie (w jednej z kolejnych wersji).
 
 ## fid budynku w nazwie pliku
 
@@ -49,7 +49,7 @@ Szary — bez adresu · bursztyn — wymaga decyzji · niebieski — wybrany (�
 - Zablokowany plik (antywirus, podgląd Eksploratora) — kilka krótkich ponowień zamiast natychmiastowego przerwania; potem jasny komunikat, którego pliku dotyczy.
 - Cofanie sprawdza, czy oryginalna nazwa nie została w międzyczasie zajęta.
 - Błędy w wątku analizy też trafiają do `bledy.log` i do komunikatów.
-- Stan pracy zapisywany w `GPS_Renamer_Dane\praca_gps_renamer.json` (przycisk „Kontynuuj ostatnią pracę” w 14.1).
+- Stan pracy zapisywany w `GPS_Renamer_Dane\praca_gps_renamer.json` — z niego korzysta przycisk **Kontynuuj** na liście „Ostatnie prace”.
 
 ## Pomoc
 
@@ -59,7 +59,7 @@ Nowy, spójny przewodnik: „Pierwsze 5 minut”, okno Sprawdź (kolory, klawisz
 
 - Nowe moduły: `app_core.py` (paleta, `NameModel`, bloki trasy, stan pracy, adres Geoportalu — bez Qt) i `qt_home.py` (kafelki, ikony, okno Ustawienia).
 - Lista budynków pozostaje listą obiektów (`ObjectList`), UI bez zmian.
-- Testy: `tests/test_14_0.py` (model nazwy, fid, notatka, bloki ≥ 300 m, FIT, stan pracy, Geoportal, przerwana zmiana nazw i cofnięcie, zgodność liczników). Razem 89 testów.
+- Testy: `tests/test_14_0.py` (model nazwy, fid, notatka, bloki ≥ 300 m, FIT, stan pracy, Geoportal, przerwana zmiana nazw i cofnięcie, zgodność liczników). Razem 95 testów.
 - Numer wersji 14.0 w oknie, README, Pomocy, instalatorze, deinstalatorze, `build.ps1` i User-Agent.
 
 ## Poprawki po pierwszym teście (13.12)
@@ -75,4 +75,4 @@ Nowy, spójny przewodnik: „Pierwsze 5 minut”, okno Sprawdź (kolory, klawisz
 
 ## Poza 14.0 (plan)
 
-**14.1:** plan na jutro (✖ → GPX/KML), trasy TCX, Strava (własny klucz API, wymaga subskrypcji). **Później:** „Otwórz w GPS Renamer” w Eksploratorze (do przemyślenia). **15:** nowa struktura danych, GeoPackage EPSG:2180 + styl QGIS, XMP, porządki w kodzie. **16:** obiekty terenowe, PDF, zagranica. **17:** wtyczka QGIS.
+**15.0:** zdjęcia z lasu i pól (propozycje: działka ewidencyjna, oddział leśny, nazwa obszaru), nakładki mapy „Działki” i „Lasy – oddziały”, obiekty terenowe (słupy, szafki), eksport do QGIS (GeoPackage EPSG:2180), nowa struktura danych i katalogów, trasy TCX i plan na jutro (GPX/KML). **Osobno, później:** Strava (wymaga płatnej subskrypcji), pełna obsługa zagranicy, wtyczka QGIS.
