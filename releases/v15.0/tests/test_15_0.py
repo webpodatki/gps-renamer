@@ -257,3 +257,11 @@ def test_forest_range_without_subarea_is_not_forest():
     forest = {"name": "Dębica", "address": "17-08-1-01", "rdlp": "17"}
     assert terrain.forest_candidate(forest, None, "Elbląg") is None
     assert terrain.forest_info(forest, None) == {}
+
+
+def test_geopackage_read_in_folder_with_hash(tmp_path):
+    import geopackage
+    folder = tmp_path / "Projekt #2 100%"
+    path = geopackage.write(folder / "a.gpkg", [], [{"lat": 54.16, "lon": 19.40, "fid_obiektu": "S-1", "typ": "słup"}])
+    headers, rows = geopackage.read_table(path)[:2]
+    assert rows

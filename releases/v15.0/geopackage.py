@@ -39,6 +39,12 @@ PL1992_WKT = ('PROJCS["ETRF2000-PL / CS92",GEOGCS["ETRF2000-PL",DATUM["ETRF2000_
               'UNIT["metre",1],AUTHORITY["EPSG","2180"]]')
 
 
+def _readonly_uri(path):
+    """URI SQLite tylko do odczytu; znaki #, ?, %, spacje w ścieżce są kodowane."""
+    from urllib.parse import quote
+    return "file:" + quote(Path(path).resolve().as_posix(), safe="/:") + "?mode=ro"
+
+
 # --------------------------------------------------------------------------- współrzędne
 def to_pl1992(lat, lon):
     try:
@@ -127,7 +133,7 @@ def blob_center(blob):
 
 # --------------------------------------------------------------------------- odczyt listy obiektów
 def feature_tables(path):
-    with closing(sqlite3.connect(f"file:{Path(path).resolve().as_posix()}?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as db:
         return [row[0] for row in db.execute(
             "SELECT table_name FROM gpkg_contents WHERE data_type='features' ORDER BY table_name")]
 
@@ -135,7 +141,7 @@ def feature_tables(path):
 def read_table(path, layer=None):
     """Warstwa GeoPackage jako (nagłówki, wiersze) — jak Excel listy; na końcu kolumny „lat” i „lon”.
     Bez wskazania warstwy: „obiekty”, jeśli jest, inaczej warstwa z największą liczbą obiektów."""
-    with closing(sqlite3.connect(f"file:{Path(path).resolve().as_posix()}?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as db:
         layers = {row[0]: row[1] for row in db.execute(
             "SELECT c.table_name, g.column_name FROM gpkg_contents c JOIN gpkg_geometry_columns g "
             "ON g.table_name = c.table_name WHERE c.data_type = 'features'")}
