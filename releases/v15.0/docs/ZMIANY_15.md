@@ -6,7 +6,7 @@ Wersja 15.0 domyka GPS Renamera jako program do dokumentacji w terenie: **zdjęc
 
 1. Gdy w pobliżu zdjęcia nie ma żadnego adresu, okno „Sprawdź i zmień nazwy” pokazuje **propozycje terenowe**:
    - **Działka** (usługa ULDK GUGiK, cała Polska): np. `obr. 12 dz. 45/3` w Elblągu, a na wsi `Nowina · dz. 17`;
-   - **Las** (Bank Danych o Lasach): leśnictwo i oddział, np. `leśn. Bażyny oddz. 123a`, w opisie nadleśnictwo i wydzielenie;
+   - **Las** (Bank Danych o Lasach): leśnictwo i oddział, np. `leśn. Bażyny oddz. 123a`, w opisie nadleśnictwo i wydzielenie (tylko gdy zdjęcie leży w wydzieleniu leśnym);
    - **Obszar** (OpenStreetMap): nazwa lasu, parku, jeziora, np. `Lasy Komunalne Bażantarnia`;
    - **Najbliższy adres** (PRG, bez internetu) z odległością, np. `Królewiecka 160 · 820 m`.
 2. Przy włączonym „Geokodowaniu online” propozycje pojawiają się same; bez niego — po kliknięciu „Propozycje terenowe: działka, las, obszar (online)”.
@@ -53,5 +53,5 @@ W „Ustawieniach nazwy” lista **„Szablon”**: Standard, Od daty, **Inwenta
 
 - Nowe moduły: `terrain.py` (działka, las, obszar), `geopackage.py` (zapis/odczyt GPKG bez GDAL), `report_pdf.py`, `gps_renamer_core.py`, `make_module.py`.
 - `build.ps1`: wersja 15.0, buduje też moduł; parametr `-ReleaseRoot` zapisuje wynik w `Wersje wydane\V15.0` wspólnego katalogu projektu.
-- Testy: `tests/test_15_0.py` (ULDK, BDL, Overpass na podstawionych odpowiedziach, obiekty terenowe, GeoPackage w obie strony, kontrola kompletności, szablony, TCX, plan KML/GPX, moduł). Razem 113 testów.
+- Testy: `tests/test_15_0.py` (ULDK, BDL, Overpass na podstawionych odpowiedziach, obiekty terenowe, GeoPackage w obie strony, kontrola kompletności, szablony, TCX, plan KML/GPX, moduł). Razem 114 testów.
 - Usługi (bez klucza): `uldk.gugik.gov.pl`, `ogcapi.bdl.lasy.gov.pl`, `mapserver.bdl.lasy.gov.pl` (WMS), `overpass-api.de`. Wysyłane są tylko współrzędne.
