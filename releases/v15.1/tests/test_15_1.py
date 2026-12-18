@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -55,12 +56,13 @@ class NameOrderTests(unittest.TestCase):
     def test_geopackage_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "a.gpkg"
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db:
                 db.execute("CREATE TABLE zdjecia (nazwa TEXT, sciezka TEXT)")
                 db.execute("INSERT INTO zdjecia VALUES (?, ?)", (FOREST, "D:\\zdj\\" + FOREST))
+                db.commit()
             new = reorder_name(FOREST, "date_place")
             self.assertEqual(rename_geopackage(path, {FOREST: new}), 1)
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db:
                 self.assertEqual(db.execute("SELECT nazwa, sciezka FROM zdjecia").fetchone(), (new, "D:\\zdj\\" + new))
 
 
