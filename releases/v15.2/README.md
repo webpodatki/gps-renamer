@@ -9,6 +9,7 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 - **Układ dla QGIS do wyboru** (Ustawienia › QGIS): EPSG:2180 (PL-1992), **EPSG:2176–2179 (PL-2000)** ze strefą dobieraną automatycznie albo wybraną ręcznie, albo dowolny inny kod EPSG.
 - **Wybierz trasy…** — kolekcje tras (np. cały eksport ze Stravy, folder zegarka), lista tras z ✔ (domyślnie tylko z dni zdjęć).
 - **Kolor śladu** każdej trasy z zegarka / Stravy (paleta, linia ciągła lub przerywana); kolor na start według źródła. Ślady w tych kolorach na mapie trasy i w nowej warstwie **„trasy”** pliku dla QGIS (z gotowym stylem).
+- **Jeden, spokojny styl wszystkich okien** (przyciski, pola, zakładki, tabele, pola wyboru).
 
 ## Najważniejsze w wersji 15.1
 

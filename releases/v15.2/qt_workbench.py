@@ -801,7 +801,7 @@ class Workbench(QDialog):
         for field in self.fields:
             field.setFixedHeight(button_size.height())
         self.rename_btn.setStyleSheet("QPushButton { font-size: 8.5pt; padding-left: 9px; padding-right: 9px;"
-                                      " font-weight: 600; color: white; background: #2f6db5; border: 1px solid #2a62a3;"
+                                      " font-weight: 600; color: white; background: #2f5d8a; border: 1px solid #2f5d8a;"
                                       " border-radius: 3px; }"
                                       "QPushButton:hover { background: #2a62a3; }"
                                       "QPushButton:disabled { color: #9aa4ae; background: #f4f4f4; border-color: #d1d4d7;"

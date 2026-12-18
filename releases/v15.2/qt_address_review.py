@@ -23,25 +23,49 @@ from PySide6.QtWidgets import (
 )
 
 STYLE = """
-QWidget { background: #f4f4f4; color: #212529; font: 9pt 'Segoe UI'; }
-QFrame#header, QFrame#panel {background: white; border: 1px solid #d1d4d7; border-radius: 2px;}
+QWidget { background: #f4f4f4; color: #1d2125; font: 9pt 'Segoe UI'; }
+QDialog { background: white; }
+QDialog QLabel, QDialog QCheckBox, QDialog QRadioButton { background: transparent; }
+QFrame#header, QFrame#panel {background: white; border: 1px solid #d1d4d7; border-radius: 3px;}
 QFrame#header QLabel, QFrame#panel QLabel, QFrame#panel QRadioButton {background: white;}
 QLabel#title {font-size: 11pt; font-weight: 600;}
 QLabel#heading {font-weight: 600;}
-QLabel#muted {color: #535b63;}
-QPushButton {background: white; border: 1px solid #d1d4d7; border-radius: 2px; padding: 6px 12px;}
-QPushButton:hover {background: #f2f7fc; border-color: #9eb4ca;}
-QPushButton:focus {border-color: #27639b;}
-QPushButton#primary {background: #e3eef9; border-color: #27639b;}
-QPushButton:disabled, QPushButton#primary:disabled {background: #f4f4f4; color: #747b82; border-color: #d1d4d7;}
-QTreeWidget, QTableWidget {background: white; border: 1px solid #d1d4d7; border-radius: 2px; gridline-color: #e4e6e8;}
+QLabel#muted {color: #4b545c;}
+QPushButton {background: white; border: 1px solid #c3c7cb; border-radius: 3px; padding: 5px 14px; color: #1d2125;}
+QPushButton:hover {background: #f2f6fa; border-color: #8fa9c2;}
+QPushButton:focus {border-color: #2f5d8a;}
+QPushButton:checked {background: #e6eef6; border-color: #2f5d8a; color: #1f4870; font-weight: 600;}
+QPushButton#primary {background: #e6eef6; border-color: #2f5d8a; color: #1f4870; font-weight: 600;}
+QPushButton#accent {background: #2f5d8a; border-color: #2f5d8a; color: white; font-weight: 600; padding: 5px 18px;}
+QPushButton#accent:hover {background: #2a62a3;}
+QPushButton:disabled, QPushButton#primary:disabled, QPushButton#accent:disabled {
+    background: #f4f4f4; color: #9aa1a7; border-color: #d1d4d7; font-weight: normal;}
+QLineEdit, QComboBox {background: white; border: 1px solid #c3c7cb; border-radius: 3px; padding: 4px 8px;
+    selection-background-color: #cfe0f1; selection-color: #1d2125;}
+QLineEdit:focus, QComboBox:focus {border-color: #2f5d8a;}
+QComboBox::drop-down {border: none; width: 22px;}
+QComboBox QAbstractItemView {background: white; border: 1px solid #c3c7cb; selection-background-color: #e6eef6;
+    selection-color: #1d2125;}
+QTabWidget::pane {background: white; border: 1px solid #d1d4d7; border-radius: 3px; top: -1px;}
+QTabBar::tab {background: #f2f4f6; color: #4b545c; border: 1px solid #d1d4d7; border-bottom: none;
+    padding: 6px 14px; margin-right: 2px; border-top-left-radius: 3px; border-top-right-radius: 3px;}
+QTabBar::tab:selected {background: white; color: #1d2125; font-weight: 600;}
+QTabBar::tab:hover:!selected {background: #e9edf1;}
+QTreeWidget, QTableWidget, QListWidget {background: white; border: 1px solid #d1d4d7; border-radius: 3px;
+    gridline-color: #eef0f2;}
 QTreeWidget::item {padding: 3px 8px;}
-QTreeWidget::item:selected, QTableWidget::item:selected {background: #e3eef9; color: #212529;}
-QHeaderView::section {background: #f4f4f4; color: #212529; padding: 5px 7px; border: none; border-bottom: 1px solid #d1d4d7;}
-QFrame#panel QRadioButton {padding: 6px; border: 1px solid #d1d4d7; border-radius: 2px;}
-QFrame#panel QRadioButton:checked {background: #e3eef9; border-color: #27639b; font-weight: 600;}
-QFrame#actions {background: #e3eef9; border: 1px solid #cbdceb; border-radius: 2px;}
-QFrame#actions QLabel {background: #e3eef9;}
+QTreeWidget::item:selected, QTableWidget::item:selected, QListWidget::item:selected {background: #e6eef6;
+    color: #1d2125;}
+QHeaderView::section {background: #f2f4f6; color: #1d2125; font-weight: 600; padding: 6px 8px; border: none;
+    border-bottom: 1px solid #d1d4d7;}
+QFrame#panel QRadioButton {padding: 6px; border: 1px solid #d1d4d7; border-radius: 3px;}
+QFrame#panel QRadioButton:checked {background: #e6eef6; border-color: #2f5d8a; font-weight: 600;}
+QFrame#actions {background: #eef4fa; border: 1px solid #c9d9ea; border-radius: 3px;}
+QFrame#actions QLabel {background: #eef4fa;}
+QToolTip {background: white; color: #1d2125; border: 1px solid #c3c7cb; padding: 4px 6px;}
+QMenu {background: white; border: 1px solid #c3c7cb;}
+QMenu::item {padding: 5px 22px 5px 14px;}
+QMenu::item:selected {background: #e6eef6; color: #1d2125;}
 """
 
 
@@ -284,7 +308,7 @@ class Review(QDialog):
         if destination is not None or on_save is not None:
             save = QPushButton("Przekaż decyzje do GPS Renamera")
             self.save = save
-            save.setObjectName("primary")
+            save.setObjectName("accent")
             save.clicked.connect(self.write_decisions)
             layout.addWidget(save, alignment=Qt.AlignmentFlag.AlignRight)
         self.select_photo(None)

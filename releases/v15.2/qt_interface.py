@@ -10,9 +10,83 @@ from PySide6.QtWidgets import (
 from qt_address_review import STYLE, label, panel
 
 
+def _indicator_images():
+    """15.2: ptaszek, kropka i strzałka listy rysowane w programie (pliki PNG w folderze tymczasowym) —
+    pola wyboru, przyciski opcji i listy rozwijane w jednym stylu we wszystkich oknach."""
+    import tempfile
+    from pathlib import Path
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+    folder = Path(tempfile.gettempdir()) / "GPS_Renamer_ui"
+    folder.mkdir(exist_ok=True)
+    size = 48
+
+    def draw(name, paint):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint(painter)
+        painter.end()
+        path = folder / name
+        pixmap.save(str(path))
+        return path.as_posix()
+
+    def tick(painter, color="white"):
+        pen = QPen(QColor(color), 6.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        path = QPainterPath(QPointF(11, 25))
+        path.lineTo(20, 34)
+        path.lineTo(37, 14)
+        painter.drawPath(path)
+
+    def dot(painter, color="#2f5d8a"):
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawEllipse(QPointF(24, 24), 11, 11)
+
+    def arrow(painter, color="#4b545c"):
+        pen = QPen(QColor(color), 5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        path = QPainterPath(QPointF(12, 18))
+        path.lineTo(24, 30)
+        path.lineTo(36, 18)
+        painter.drawPath(path)
+    return {"check": draw("check.png", tick), "dot": draw("dot.png", dot),
+            "dot_off": draw("dot_off.png", lambda p: dot(p, "#9aa1a7")),
+            "check_off": draw("check_off.png", lambda p: tick(p, "#f4f4f4")),
+            "arrow": draw("arrow.png", arrow)}
+
+
+def indicator_style():
+    try:
+        images = _indicator_images()
+    except Exception:  # bez zapisu do folderu tymczasowego — zostają wskaźniki Qt
+        return ""
+    return f"""
+QCheckBox::indicator, QTableView::indicator, QListView::indicator, QTreeView::indicator {{
+    width: 13px; height: 13px; border: 1px solid #8a9298; border-radius: 2px; background: white; }}
+QCheckBox::indicator:hover, QTableView::indicator:hover {{ border-color: #2f5d8a; }}
+QCheckBox::indicator:checked, QTableView::indicator:checked, QListView::indicator:checked,
+QTreeView::indicator:checked {{ background: #2f5d8a; border-color: #2f5d8a; image: url({images["check"]}); }}
+QCheckBox::indicator:disabled {{ border-color: #c3c7cb; background: #f4f4f4; }}
+QCheckBox::indicator:checked:disabled {{ background: #c3c7cb; border-color: #c3c7cb; image: url({images["check_off"]}); }}
+QRadioButton::indicator {{ width: 13px; height: 13px; border: 1px solid #8a9298; border-radius: 7px;
+    background: white; }}
+QRadioButton::indicator:hover {{ border-color: #2f5d8a; }}
+QRadioButton::indicator:checked {{ border-color: #2f5d8a; image: url({images["dot"]}); }}
+QRadioButton::indicator:checked:disabled {{ border-color: #c3c7cb; image: url({images["dot_off"]}); }}
+QComboBox::down-arrow {{ image: url({images["arrow"]}); width: 10px; height: 10px; }}
+"""
+
+
 def configure_application(app):
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLE + """
+    app.setStyleSheet(STYLE + indicator_style() + """
 QLineEdit, QSpinBox, QPlainTextEdit {
     background: white; border: 1px solid #d1d4d7; border-radius: 2px; padding: 4px;
 }

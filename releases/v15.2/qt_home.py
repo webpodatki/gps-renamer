@@ -5,7 +5,7 @@ i okno „Ustawienia nazwy i wyszukiwania” z zakładkami Nazwa | Wyszukiwanie 
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QRadioButton, QScrollArea,
@@ -42,7 +42,7 @@ QFrame#runPanel[statusTone="done"] { border-color: #9fd3ac; }
 QFrame#runPanel[statusTone="partial"] { border-color: #e9b97a; }
 QFrame#runPanel[statusTone="error"] { border-color: #e5a3a8; }
 QPushButton#runButton { font-size: 12pt; font-weight: 600; padding: 9px 30px; color: white;
-    background: #2f6db5; border: 1px solid #2a62a3; border-radius: 4px; }
+    background: #2f5d8a; border: 1px solid #2f5d8a; border-radius: 4px; }
 QPushButton#runButton:hover { background: #2a62a3; }
 QPushButton#runButton:disabled { background: #c9d3dd; border-color: #c9d3dd; color: #f4f6f8; }
 QPushButton#reviewButton { font-size: 10.5pt; font-weight: 600; padding: 7px 26px; color: #0b3d91;
@@ -266,6 +266,36 @@ class RecentPanel(QFrame):
         self.updateGeometry()
 
 
+QGIS_STYLE = """
+QFrame#optionCard { background: white; border: 1px solid #e3e5e7; border-radius: 3px; }
+QFrame#optionCard[on="true"] { background: #f1f6fb; border-color: #2f5d8a; }
+QFrame#optionCard QLabel { background: transparent; border: none; }
+QLabel#cardTitle { color: #1d2125; }
+QLabel#cardText { color: #6b737a; font-size: 8.5pt; }
+QPushButton#chip { background: white; border: 1px solid #c3c7cb; border-radius: 11px; padding: 3px 12px;
+    color: #4b545c; font-size: 8.5pt; min-width: 0px; }
+QPushButton#chip:checked { background: #e6eef6; border-color: #2f5d8a; color: #1f4870; font-weight: 600; }
+QPushButton#chip:disabled { color: #b5bcc3; border-color: #e3e5e7; }
+QLabel#infoBox { background: #eef4fa; border: 1px solid #c9d9ea; border-radius: 3px; padding: 7px 10px;
+    color: #294d70; }
+"""
+
+
+class _OptionCard(QFrame):
+    """Karta opcji (klik w dowolnym miejscu zaznacza jej przycisk)."""
+    clicked = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("optionCard")
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        self.clicked.emit()
+        super().mousePressEvent(event)
+
+
 def _hint(text):
     label = QLabel(text)
     label.setWordWrap(True)
@@ -278,7 +308,7 @@ class SettingsDialog(QDialog):
     online_requested = Signal()
 
     def __init__(self, parent, model, radius, radius_options, online, track_folder, country_name="Polska",
-                 qgis_epsg="2180"):
+                 qgis_epsg="2180", photo_lons=()):
         super().__init__(parent)
         self.setWindowTitle("Ustawienia nazwy i wyszukiwania")
         self.setMinimumWidth(620)
@@ -289,6 +319,7 @@ class SettingsDialog(QDialog):
         self.track_folder = track_folder
         self.country_name = country_name
         self.qgis_epsg = str(qgis_epsg or "2180")
+        self.photo_lons = [lon for lon in photo_lons if lon is not None]
         outer = QVBoxLayout(self)
         tabs = QTabWidget()
         outer.addWidget(tabs)
@@ -397,44 +428,84 @@ class SettingsDialog(QDialog):
         col.addStretch()
         tabs.addTab(page, "Trasy")
 
-        # --- QGIS (15.2): układ współrzędnych pliku GeoPackage
+        # --- QGIS (15.2): układ współrzędnych pliku GeoPackage — karty z opisem, strefy jako „pastylki”
         page = QWidget()
+        page.setObjectName("qgisPage")
+        page.setStyleSheet(QGIS_STYLE)
         col = QVBoxLayout(page)
         col.setSpacing(8)
         col.addWidget(QLabel("<b>Układ współrzędnych pliku dla QGIS (GeoPackage)</b>"))
         col.addWidget(_hint("Dotyczy warstw „zdjecia”, „obiekty” i „trasy”. Plik odświeża się przy każdej zmianie nazw."))
         self.epsg_group = QButtonGroup(self)
-        self.epsg_2180 = QRadioButton("EPSG:2180 — PL-1992 (jeden układ na całą Polskę; Geoportal, BDL)")
-        self.epsg_2000 = QRadioButton("EPSG:2176–2179 — PL-2000 (mapa zasadnicza, ewidencja gruntów)")
-        self.epsg_other = QRadioButton("Inny kod EPSG:")
-        for control in (self.epsg_2180, self.epsg_2000):
-            self.epsg_group.addButton(control)
-            col.addWidget(control)
-        zone_row = QHBoxLayout()
-        zone_row.setContentsMargins(24, 0, 0, 0)
-        self.zone_box = QComboBox()
-        self.zone_box.addItem("Strefa automatycznie wg położenia zdjęć", "2000")
-        for code, (zone, meridian) in ((2176, (5, 15)), (2177, (6, 18)), (2178, (7, 21)), (2179, (8, 24))):
-            self.zone_box.addItem(f"EPSG:{code} · strefa {zone} · {meridian}°E", str(code))
-        zone_row.addWidget(self.zone_box, 1)
-        col.addLayout(zone_row)
-        other_row = QHBoxLayout()
-        self.epsg_group.addButton(self.epsg_other)
-        other_row.addWidget(self.epsg_other)
+        self.epsg_cards = []
+
+        def card(title, text, extra=None):
+            frame = _OptionCard()
+            row = QHBoxLayout(frame)
+            row.setContentsMargins(10, 8, 10, 8)
+            row.setSpacing(8)
+            radio = QRadioButton()
+            self.epsg_group.addButton(radio)
+            row.addWidget(radio, 0, Qt.AlignmentFlag.AlignTop)
+            body = QVBoxLayout()
+            body.setSpacing(2)
+            head = QHBoxLayout()
+            head.setSpacing(8)
+            label = QLabel(title)
+            label.setObjectName("cardTitle")
+            head.addWidget(label)
+            if extra is not None:
+                head.addWidget(extra)
+            head.addStretch(1)
+            body.addLayout(head)
+            note = QLabel(text)
+            note.setObjectName("cardText")
+            body.addWidget(note)
+            row.addLayout(body, 1)
+            frame.clicked.connect(radio.click)
+            radio.toggled.connect(lambda _on: self._paint_cards())
+            self.epsg_cards.append((frame, radio))
+            col.addWidget(frame)
+            return radio
+        self.epsg_2180 = card("<b>EPSG:2180</b> — PL-1992",
+                              "Jeden układ na całą Polskę — mapy w skali przeglądowej, Geoportal, BDL.")
+        self.epsg_2000 = card("<b>EPSG:2176–2179</b> — PL-2000, strefa wg położenia zdjęć",
+                              "Mapa zasadnicza i ewidencja gruntów (geodezja, projekty sieci).")
+        chips = QHBoxLayout()
+        chips.setContentsMargins(26, 0, 0, 0)
+        chips.setSpacing(6)
+        self.zone_group = QButtonGroup(self)
+        self.zone_chips = {}
+        for code, text in (("2000", "Automatycznie"), ("2176", "2176 · strefa 5"), ("2177", "2177 · strefa 6"),
+                           ("2178", "2178 · strefa 7"), ("2179", "2179 · strefa 8")):
+            chip = QPushButton(text)
+            chip.setObjectName("chip")
+            chip.setCheckable(True)
+            chip.clicked.connect(lambda _c=False: (self.epsg_2000.setChecked(True), self._zone_info()))
+            self.zone_group.addButton(chip)
+            self.zone_chips[code] = chip
+            chips.addWidget(chip)
+        chips.addStretch(1)
+        col.addLayout(chips)
         self.epsg_edit = QLineEdit()
         self.epsg_edit.setPlaceholderText("np. 4326")
-        self.epsg_edit.setMaximumWidth(110)
-        other_row.addWidget(self.epsg_edit)
+        self.epsg_edit.setFixedWidth(100)
+        self.epsg_edit.setFixedHeight(24)
+        self.epsg_other = card("<b>Inny kod EPSG:</b>", "Dowolny układ znany QGIS (program sprawdzi, czy kod istnieje).",
+                               self.epsg_edit)
         self.epsg_name = QLabel()
-        self.epsg_name.setStyleSheet("color: #6a737c;")
-        other_row.addWidget(self.epsg_name, 1)
-        col.addLayout(other_row)
-        col.addWidget(_hint("Strefy PL-2000: 5 (do 16,5°E), 6 (16,5–19,5°), 7 (19,5–22,5°), 8 (od 22,5°). "
-                            "Przy wyborze automatycznym, gdy zdjęcia leżą w dwóch strefach, program bierze strefę "
-                            "większości zdjęć i pisze o tym w dzienniku. Układ jest zapisany w pliku — QGIS rozpozna go sam."))
+        self.epsg_name.setObjectName("cardText")
+        self.epsg_cards[-1][0].layout().itemAt(1).layout().itemAt(0).layout().insertWidget(2, self.epsg_name)
+        self.zone_note = QLabel()
+        self.zone_note.setObjectName("infoBox")
+        self.zone_note.setWordWrap(True)
+        col.addWidget(self.zone_note)
+        col.addWidget(_hint("Gdy zdjęcia leżą w dwóch strefach (np. wycieczka przez granicę strefy 19°30′), program "
+                            "bierze strefę większości zdjęć i pisze o tym w dzienniku."))
         col.addStretch()
+        col.addWidget(_hint("Nazwa pliku bez zmian: <b>GPS_Renamer_QGIS.gpkg</b>. Układ zapisany w pliku — "
+                            "QGIS rozpozna go sam."))
         self.epsg_edit.textChanged.connect(self._epsg_typed)
-        self.zone_box.activated.connect(lambda _i: self.epsg_2000.setChecked(True))
         tabs.addTab(page, "QGIS")
 
         buttons = QHBoxLayout()
@@ -442,7 +513,7 @@ class SettingsDialog(QDialog):
         cancel = QPushButton("Anuluj")
         cancel.clicked.connect(self.reject)
         save = QPushButton("Zapisz")
-        save.setObjectName("primary")
+        save.setObjectName("accent")
         save.setDefault(True)
         save.clicked.connect(self.accept)
         for control in (cancel, save):
@@ -499,15 +570,48 @@ class SettingsDialog(QDialog):
 
     def _load_epsg(self):
         code = self.qgis_epsg
-        index = self.zone_box.findData(code)
         if code == "2180":
             self.epsg_2180.setChecked(True)
-        elif index >= 0:
+        elif code in self.zone_chips:
             self.epsg_2000.setChecked(True)
-            self.zone_box.setCurrentIndex(index)
+            self.zone_chips[code].setChecked(True)
         else:
             self.epsg_other.setChecked(True)
             self.epsg_edit.setText(code)
+        if not self.zone_group.checkedButton():
+            self.zone_chips["2000"].setChecked(True)
+        self._paint_cards()
+
+    def _paint_cards(self):
+        for frame, radio in self.epsg_cards:
+            frame.setProperty("on", radio.isChecked())
+            frame.style().unpolish(frame)
+            frame.style().polish(frame)
+        on = self.epsg_2000.isChecked()
+        for chip in self.zone_chips.values():
+            chip.setEnabled(on)
+        self._zone_info()
+
+    def _zone_info(self):
+        """Niebieska ramka: jaka strefa PL-2000 wyjdzie dla zdjęć z ostatniej analizy."""
+        from geopackage import PL2000_ZONES, resolve_srs
+        lons = list(self.photo_lons)
+        if not self.epsg_2000.isChecked() or not lons:
+            self.zone_note.hide()
+            return
+        code = next((key for key, chip in self.zone_chips.items() if chip.isChecked()), "2000")
+        auto, _note = resolve_srs("2000", lons)
+        middle = sorted(lons)[len(lons) // 2]
+        text = f"Zdjęcia z ostatniej analizy ({middle:.1f}°E".replace(".", ",") + ")"
+        if code == "2000":
+            text += f" → <b>strefa {PL2000_ZONES[auto][0]}, EPSG:{auto}</b>."
+        elif int(code) != auto:
+            text += (f" leżą w strefie {PL2000_ZONES[auto][0]} (EPSG:{auto}) — wybrana strefa "
+                     f"{PL2000_ZONES[int(code)][0]} da duże zniekształcenia.")
+        else:
+            text += f" → strefa {PL2000_ZONES[auto][0]}, EPSG:{auto} — pasuje."
+        self.zone_note.setText(text)
+        self.zone_note.show()
 
     def _epsg_typed(self, text):
         if text.strip():
@@ -515,12 +619,12 @@ class SettingsDialog(QDialog):
         from geopackage import check_epsg
         name = check_epsg(text) if text.strip() else ""
         self.epsg_name.setText(name if name or not text.strip() else "nieznany kod")
-        self.epsg_name.setStyleSheet("color: #6a737c;" if name or not text.strip() else "color: #cf222e;")
+        self.epsg_name.setStyleSheet("" if name or not text.strip() else "color: #cf222e;")
 
     def epsg_value(self):
         """15.2: "2180", "2000" (strefa automatycznie), "2176"…"2179" albo inny kod EPSG."""
         if self.epsg_2000.isChecked():
-            return self.zone_box.currentData()
+            return next((code for code, chip in self.zone_chips.items() if chip.isChecked()), "2000")
         if self.epsg_other.isChecked():
             from geopackage import check_epsg
             text = self.epsg_edit.text().strip().upper().replace("EPSG:", "")
@@ -593,9 +697,6 @@ class ReorderDialog(QDialog):
         self.setStyleSheet(
             "QPushButton:checked { background: #e6eef6; border: 1px solid #2f5d8a; color: #1f4870;"
             " font-weight: 600; }"
-            "QPushButton#primary { background: #2f5d8a; border: 1px solid #2f5d8a; color: white; font-weight: 600;"
-            " padding: 6px 18px; } QPushButton#primary:hover { background: #2a62a3; }"
-            "QPushButton#primary:disabled { background: #c9d3dd; border-color: #c9d3dd; }"
             "QHeaderView::section { background: #f2f4f6; padding: 5px 8px; border: none;"
             " border-bottom: 1px solid #d1d4d7; font-weight: 600; }")
         layout = QVBoxLayout(self)
@@ -669,7 +770,7 @@ class ReorderDialog(QDialog):
         self.undo_btn.clicked.connect(self._do_undo)
         foot.addWidget(self.undo_btn)
         self.apply_btn = QPushButton()
-        self.apply_btn.setObjectName("primary")
+        self.apply_btn.setObjectName("accent")
         self.apply_btn.clicked.connect(self._do_apply)
         foot.addWidget(self.apply_btn)
         layout.addLayout(foot)
@@ -760,28 +861,91 @@ def _swatch(color, dash=False, width=30, height=12):
     return QIcon(pixmap)
 
 
+TRACKS_STYLE = """
+QTableWidget { background: white; border: 1px solid #d1d4d7; gridline-color: transparent; }
+QTableWidget::item { border-bottom: 1px solid #eef0f2; padding: 0 6px; color: #1d2125; }
+QToolButton#swatch { background: white; border: 1px solid #d1d4d7; border-radius: 3px; padding: 1px 4px; }
+QToolButton#swatch:hover { border-color: #2f5d8a; }
+QToolButton#swatch::menu-indicator { image: none; width: 0; }
+QFrame#colorPop { background: white; }
+QFrame#colorPop QLabel { background: transparent; }
+QPushButton#chip { background: white; border: 1px solid #c3c7cb; border-radius: 11px; padding: 2px 10px;
+    color: #4b545c; font-size: 8.5pt; }
+QPushButton#chip:checked { background: #e6eef6; border-color: #2f5d8a; color: #1f4870; font-weight: 600; }
+QPushButton#linkButton { border: none; background: transparent; color: #2f5d8a; padding: 0; text-align: left; }
+QPushButton#linkButton:hover { text-decoration: underline; }
+"""
+
+
+class _TrackPreview(QWidget):
+    """Mały podgląd: zaznaczone ślady w ich kolorach (bez podkładu mapy)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(120)
+        self.lines = []
+
+    def paintEvent(self, _event):
+        import math
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(0, 0, -1, -1)
+        painter.setPen(QPen(QColor("#d1d4d7"), 1))
+        painter.setBrush(QColor("#e9efe6"))
+        painter.drawRoundedRect(rect, 3, 3)
+        painter.setPen(QColor("#4b545c"))
+        painter.drawText(rect.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                         "Podgląd: ślady w wybranych kolorach (tak samo na mapie trasy i w QGIS)")
+        points = [p for _c, _d, line in self.lines for p in line]
+        if not points:
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Zaznacz trasy, aby zobaczyć ich ślady.")
+            return
+        lats, lons = [p[0] for p in points], [p[1] for p in points]
+        scale_x = math.cos(math.radians(sum(lats) / len(lats)))
+        width, height = max((max(lons) - min(lons)) * scale_x, 1e-6), max(max(lats) - min(lats), 1e-6)
+        area = rect.adjusted(20, 26, -20, -12)
+        k = min(area.width() / width, area.height() / height)
+        left = area.left() + (area.width() - width * k) / 2
+        top = area.top() + (area.height() - height * k) / 2
+        for color, dash, line in self.lines:
+            pen = QPen(QColor(color), 3)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            if dash:
+                pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            path = QPainterPath()
+            for index, (lat, lon) in enumerate(line):
+                point = QPointF(left + (lon - min(lons)) * scale_x * k, top + (max(lats) - lat) * k)
+                path.moveTo(point) if index == 0 else path.lineTo(point)
+            painter.drawPath(path)
+
+
 class TracksDialog(QDialog):
     """15.2: okno „Wybierz trasy do wczytania” — kolekcje tras (folder albo zestaw plików), lista tras
     z ✔ (domyślnie tylko z dni zdjęć) i kolor śladu każdej trasy (paleta, ciągła / przerywana)."""
-    MAX_DETAILS = 60  # dystans liczymy tylko dla tylu widocznych tras (pełny odczyt pliku)
+    MAX_DETAILS = 60  # dystans i podgląd liczymy tylko dla tylu widocznych tras (pełny odczyt pliku)
 
     def __init__(self, parent, collections, current, selected, styles, photo_days, auto):
         super().__init__(parent)
         from gpx_track import TRACK_PALETTE
         self.palette = TRACK_PALETTE
         self.setWindowTitle("Wybierz trasy do wczytania")
-        self.setMinimumSize(860, 520)
+        self.setMinimumSize(900, 620)
+        self.setStyleSheet(TRACKS_STYLE)
         self.collections = [dict(item, files=list(item.get("files") or [])) for item in collections]
         self.selected = {str(path) for path in selected}
         self.styles = {key: dict(value) for key, value in (styles or {}).items()}
         self.photo_days = set(photo_days or ())
         self._info = {}
         outer = QVBoxLayout(self)
-        outer.setSpacing(8)
+        outer.setContentsMargins(18, 14, 18, 12)
+        outer.setSpacing(10)
         outer.addWidget(QLabel("<b>Kolekcja tras</b>"))
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.combo = QComboBox()
-        self.combo.setMinimumWidth(380)
+        self.combo.setMinimumWidth(400)
         self.combo.activated.connect(lambda _i: self._fill())
         row.addWidget(self.combo, 1)
         for text, callback in (("+ Dodaj folder…", self._add_folder), ("Dodaj pliki…", self._add_files),
@@ -805,27 +969,37 @@ class TracksDialog(QDialog):
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(["", "Data", "Nazwa", "Źródło", "Czas", "Dystans", "Kolor śladu"])
         self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setShowGrid(False)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         header = self.table.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header.setHighlightSections(False)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         for column in (0, 1, 3, 4, 5, 6):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemChanged.connect(self._checked)
         outer.addWidget(self.table, 1)
         outer.addWidget(_hint("Lista pamięta kolekcje (foldery i pojedyncze pliki) oraz kolory — przy następnym "
-                              "uruchomieniu są te same. Kolory widać na mapie trasy (w oknie i w przeglądarce) "
-                              "oraz w warstwie „trasy” pliku dla QGIS."))
+                              "uruchomieniu są te same."))
+        self.preview = _TrackPreview()
+        outer.addWidget(self.preview)
         self.auto = QCheckBox("Przy każdej analizie dobieraj z tej kolekcji trasy z dni zdjęć (automatycznie)")
         self.auto.setChecked(bool(auto))
         self.auto.setToolTip("Jak dawny „Folder z trasami”: zaznaczenie na liście nie jest wtedy potrzebne.")
         outer.addWidget(self.auto)
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setStyleSheet("color: #e3e5e7;")
+        outer.addWidget(line)
         buttons = QHBoxLayout()
-        buttons.addStretch()
+        buttons.addWidget(_hint("Kolory aparatów (punkty zdjęć) zostają jak dotąd."), 1)
         cancel = QPushButton("Anuluj")
         cancel.clicked.connect(self.reject)
         self.load_btn = QPushButton()
-        self.load_btn.setObjectName("primary")
+        self.load_btn.setObjectName("accent")
         self.load_btn.setDefault(True)
         self.load_btn.clicked.connect(self.accept)
         for control in (cancel, self.load_btn):
@@ -904,25 +1078,32 @@ class TracksDialog(QDialog):
             moment = first_time(path)
             local = moment.astimezone().replace(tzinfo=None) if moment else None
             info = self._info[key] = {"day": local.date() if local else None, "start": local,
-                                      "source": track_source(path), "end": None, "km": None}
+                                      "source": track_source(path), "end": None, "km": None, "line": []}
         if full and info["km"] is None:
             try:
                 track = Track.from_file(path)
                 info.update(start=track.points[0][0], end=track.points[-1][0], day=track.points[0][0].date(),
-                            km=track.length_m() / 1000)
+                            km=track.length_m() / 1000,
+                            line=[(lat, lon) for _t, lat, lon in track.thinned(25)])
             except Exception:
                 info["km"] = 0.0
         return info
+
+    def _shown(self):
+        return [self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) for row in range(self.table.rowCount())]
 
     def _fill(self):
         from gpx_track import default_styles
         item = self.current()
         files = self._files(item) if item else []
         rows = [(path, self._details(path, False)) for path in files]
+        total = len(rows)
         if self.days_only.isChecked() and self.photo_days:
             rows = [(path, info) for path, info in rows if info["day"] in self.photo_days or path in self.selected]
+        if self.photo_days:
+            self.days_only.setText(f"tylko z dni zdjęć ({len(rows) if self.days_only.isChecked() else '…'} z {total})")
         rows.sort(key=lambda r: (str(r[1]["start"] or ""), r[0]), reverse=True)
-        self.styles.update({k: v for k, v in default_styles([p for p, _ in rows], self.styles).items()})
+        self.styles.update(default_styles([p for p, _ in rows], self.styles))
         full = len(rows) <= self.MAX_DETAILS
         with QSignalBlocker(self.table):
             self.table.setRowCount(len(rows))
@@ -943,41 +1124,78 @@ class TracksDialog(QDialog):
                     if column == 5:
                         cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     self.table.setItem(index, column, cell)
-                self.table.setCellWidget(index, 6, self._color_button(path))
+                self.table.setCellWidget(index, 6, self._color_cell(path))
+            self._grey_rows()
         self._count()
 
-    def _color_button(self, path):
+    def _grey_rows(self):
+        for row in range(self.table.rowCount()):
+            on = self.table.item(row, 0).checkState() == Qt.CheckState.Checked
+            for column in range(1, 6):
+                self.table.item(row, column).setForeground(QColor("#1d2125" if on else "#9aa1a7"))
+
+    def _color_cell(self, path):
         style = self.styles.get(path, {"color": "#2b2f36", "dash": False})
+        holder = QWidget()
+        holder.setStyleSheet("background: transparent;")
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(4, 2, 4, 2)
         button = QToolButton()
-        button.setIcon(_swatch(style["color"], style.get("dash")))
-        button.setIconSize(QPixmap(30, 12).size())
+        button.setObjectName("swatch")
+        button.setIcon(_swatch(style["color"], style.get("dash"), 26, 10))
+        button.setIconSize(QPixmap(26, 10).size())
+        button.setText("▾")
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         button.setToolTip("Kolor śladu na mapie i w QGIS")
+        button.setMenu(self._color_menu(button, path, style))
+        row.addWidget(button)
+        row.addStretch(1)
+        return holder
+
+    def _color_menu(self, button, path, style):
         menu = QMenu(button)
-        grid = QWidget()
-        layout = QGridLayout(grid)
-        layout.setContentsMargins(8, 8, 8, 4)
-        layout.setSpacing(6)
+        menu.setStyleSheet("QMenu { background: white; border: 1px solid #9aa1a7; border-radius: 4px; }")
+        box = QFrame()
+        box.setObjectName("colorPop")
+        box.setStyleSheet(TRACKS_STYLE)
+        column = QVBoxLayout(box)
+        column.setContentsMargins(10, 8, 10, 10)
+        column.setSpacing(8)
+        column.addWidget(QLabel("<b>Kolor śladu</b>"))
+        grid = QGridLayout()
+        grid.setSpacing(7)
         for index, color in enumerate(self.palette):
             cell = QToolButton()
             cell.setFixedSize(24, 24)
-            cell.setStyleSheet(f"QToolButton {{ background: {color}; border: 2px solid "
-                               f"{'#1d2125' if color == style['color'] else 'white'}; border-radius: 3px; }}")
-            cell.clicked.connect(lambda _c=False, c=color: (self._set_style(path, color=c), menu.close()))
-            layout.addWidget(cell, index // 6, index % 6)
+            selected = color == style["color"]
+            cell.setStyleSheet(f"QToolButton {{ background: {color}; border-radius: 3px; border: 2px solid "
+                               f"{'#1d2125' if selected else color}; }}")
+            cell.clicked.connect(lambda _c=False, c=color: (menu.close(), self._set_style(path, color=c)))
+            grid.addWidget(cell, index // 6, index % 6)
+        column.addLayout(grid)
+        line = QHBoxLayout()
+        line.setSpacing(6)
+        label = QLabel("Linia:")
+        label.setStyleSheet("color: #4b545c;")
+        line.addWidget(label)
+        for text, dash in (("ciągła", False), ("przerywana", True)):
+            chip = QPushButton(text)
+            chip.setObjectName("chip")
+            chip.setCheckable(True)
+            chip.setChecked(bool(style.get("dash")) == dash)
+            chip.clicked.connect(lambda _c=False, d=dash: (menu.close(), self._set_style(path, dash=d)))
+            line.addWidget(chip)
+        line.addStretch(1)
+        column.addLayout(line)
+        other = QPushButton("Inny kolor…")
+        other.setObjectName("linkButton")
+        other.clicked.connect(lambda: (menu.close(), self._other_color(path)))
+        column.addWidget(other)
         action = QWidgetAction(menu)
-        action.setDefaultWidget(grid)
+        action.setDefaultWidget(box)
         menu.addAction(action)
-        dash = QAction("Linia przerywana", menu)
-        dash.setCheckable(True)
-        dash.setChecked(bool(style.get("dash")))
-        dash.toggled.connect(lambda on: self._set_style(path, dash=on))
-        menu.addAction(dash)
-        other = QAction("Inny kolor…", menu)
-        other.triggered.connect(lambda: self._other_color(path))
-        menu.addAction(other)
-        button.setMenu(menu)
-        return button
+        return menu
 
     def _other_color(self, path):
         color = QColorDialog.getColor(QColor(self.styles.get(path, {}).get("color", "#2b2f36")), self, "Kolor śladu")
@@ -992,7 +1210,8 @@ class TracksDialog(QDialog):
             style["dash"] = bool(dash)
         for row in range(self.table.rowCount()):
             if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == path:
-                self.table.setCellWidget(row, 6, self._color_button(path))
+                self.table.setCellWidget(row, 6, self._color_cell(path))
+        self._count()
 
     def _checked(self, cell):
         if cell.column() != 0:
@@ -1002,19 +1221,24 @@ class TracksDialog(QDialog):
             self.selected.add(path)
         else:
             self.selected.discard(path)
+        with QSignalBlocker(self.table):
+            self._grey_rows()
         self._count()
 
     def _count(self):
-        shown = [self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) for row in range(self.table.rowCount())]
+        shown = self._shown()
         chosen = [path for path in shown if path in self.selected]
         km = sum(self._info.get(path, {}).get("km") or 0 for path in chosen)
         self.count_label.setText(f"Zaznaczone: <b>{len(chosen)} z {len(shown)}</b>"
                                  + (f" · {km:.1f} km".replace(".", ",") if km else ""))
         self.load_btn.setText(f"Wczytaj zaznaczone · {len(chosen)}")
+        self.preview.lines = [(self.styles.get(p, {}).get("color", "#2b2f36"), self.styles.get(p, {}).get("dash"),
+                               self._info.get(p, {}).get("line") or []) for p in chosen]
+        self.preview.update()
 
     def values(self):
         """Kolekcje, wybrana kolekcja, zaznaczone trasy (z widocznej listy), kolory i tryb automatyczny."""
-        shown = [self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) for row in range(self.table.rowCount())]
+        shown = self._shown()
         return {"collections": self.collections, "current": self.combo.currentIndex(),
                 "selected": [path for path in shown if path in self.selected],
                 "styles": {path: style for path, style in self.styles.items()},

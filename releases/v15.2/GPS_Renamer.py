@@ -2057,7 +2057,8 @@ class GPSRenamerApp:
     def show_settings(self):
         dialog = SettingsDialog(self.root, self.name_model, int(self.search_radius_var.get()), SEARCH_RADIUS_OPTIONS,
                                 bool(self.online_lookup_var.get()), getattr(self, "track_folder", ""),
-                                qgis_epsg=load_json(USER_SETTINGS_FILE, {}).get("qgis_epsg") or "2180")
+                                qgis_epsg=load_json(USER_SETTINGS_FILE, {}).get("qgis_epsg") or "2180",
+                                photo_lons=getattr(self, "photo_lons", []))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
@@ -3351,6 +3352,7 @@ class GPSRenamerApp:
         """12.6: przed dopasowaniem adresów — trasy z folderu tras pasujące do dat zdjęć."""
         dates = {dt.date() for _path, dt, _gps, _camera in photo_data if dt}
         self.photo_days = dates  # 15.2: filtr „tylko z dni zdjęć” w oknie „Wybierz trasy…”
+        self.photo_lons = [gps[1] for _path, _dt, gps, _camera in photo_data if gps]  # 15.2: strefa PL-2000
         folder = getattr(self, "track_folder", "")
         if not folder:
             return

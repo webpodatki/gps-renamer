@@ -8,7 +8,8 @@
 2. **Wybierz trasy…** (kafelek „Trasy”, zamiast „Folder z trasami…”) — okno z **kolekcjami tras**: folder (np. cały eksport ze Stravy) albo zestaw pojedynczych plików. Lista tras z datą, źródłem (Strava, zegarek, Garmin…), godzinami i dystansem; ✔ wybiera trasy do wczytania, filtr **„tylko z dni zdjęć”** (po analizie). Opcja „Przy każdej analizie dobieraj z tej kolekcji trasy z dni zdjęć” działa jak dawny „Folder z trasami”. Kolekcje i wybór są pamiętane.
 3. **Kolor śladu** — każda trasa ma własny kolor (paleta 12 kolorów albo „Inny kolor…”) i linię ciągłą lub przerywaną. Na start kolor według źródła: Strava pomarańczowa, zegarek/Garmin niebieski; kolejne trasy dostają wyraźnie inne kolory. Wcześniej wszystkie ślady były ciemnoszare przerywane.
 4. **Mapa trasy** (w oknie i w przeglądarce) rysuje każdy ślad w jego kolorze, z nazwą i dystansem w legendzie.
-5. **Warstwa „trasy” w pliku dla QGIS** — linie śladów w wybranym układzie z polami nazwa, plik, źródło, data, od–do, dystans_km, kolor, linia; **gotowy styl** zapisany w pliku, więc w QGIS ślady od razu mają kolory z programu.
+5. **Jeden styl wszystkich okien** — przyciski, pola, listy rozwijane, zakładki, tabele, pola wyboru (✔) i przyciski opcji wyglądają tak samo w każdym oknie: białe tło okien, główny przycisk granatowy, wybrane opcje jasnoniebieskie. Ustawienia › QGIS mają karty z opisem i strefy jako „pastylki”.
+6. **Warstwa „trasy” w pliku dla QGIS** — linie śladów w wybranym układzie z polami nazwa, plik, źródło, data, od–do, dystans_km, kolor, linia; **gotowy styl** zapisany w pliku, więc w QGIS ślady od razu mają kolory z programu.
 
 Dla budujących: `geopackage.py` (`resolve_srs`, `srs_definition`, warstwa liniowa, `TRACK_QML`), `gpx_track.py` (`track_source`, `default_styles`, `track_files`, `Track.parts`), `qt_home.py` (`TracksDialog`, zakładka QGIS), `view_map.py` (ślady jako lista z kolorami; stary format działa). Testy: `tests/test_15_2.py`; razem 128 testów.
 
