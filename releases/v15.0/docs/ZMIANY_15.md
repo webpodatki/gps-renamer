@@ -1,0 +1,57 @@
+# Zmiany w wersji 15.0 (względem 14.0)
+
+Wersja 15.0 domyka GPS Renamera jako program do dokumentacji w terenie: **zdjęcia z lasu i pól**, **obiekty terenowe** (słupy, szafki, studnie) i **QGIS**. Żadna funkcja 14.0 nie zniknęła; stare listy, projekty, dziennik zmian i ustawienia działają dalej.
+
+## Zdjęcia z lasu i pól
+
+1. Gdy w pobliżu zdjęcia nie ma żadnego adresu, okno „Sprawdź i zmień nazwy” pokazuje **propozycje terenowe**:
+   - **Działka** (usługa ULDK GUGiK, cała Polska): np. `obr. 12 dz. 45/3` w Elblągu, a na wsi `Nowina · dz. 17`;
+   - **Las** (Bank Danych o Lasach): leśnictwo i oddział, np. `leśn. Bażyny oddz. 123a`, w opisie nadleśnictwo i wydzielenie (tylko gdy zdjęcie leży w wydzieleniu leśnym);
+   - **Obszar** (OpenStreetMap): nazwa lasu, parku, jeziora, np. `Lasy Komunalne Bażantarnia`;
+   - **Najbliższy adres** (PRG, bez internetu) z odległością, np. `Królewiecka 160 · 820 m`.
+2. Przy włączonym „Geokodowaniu online” propozycje pojawiają się same; bez niego — po kliknięciu „Propozycje terenowe: działka, las, obszar (online)”.
+3. Pola nad przyciskami mają podpisy **„Ulica / obręb / las”** i **„Nr / działka”**. Nazwa pliku, np. `Elbląg - obr. 12 - dz. 45-3 - … - 2026-12-13 - 12-44 - 001.jpg` (ukośnik w numerze działki zamienia się na myślnik).
+4. Na mapie w menu warstw doszła nakładka **„Lasy – oddziały (BDL)”**. Wybór propozycji Działka albo Las **sam włącza** nakładkę działek albo lasów.
+
+## Obiekty terenowe
+
+1. Lista obiektów może mieć kolumnę **„Typ”** (budynek, słup, szafka, studnia, maszt, złącze…). Wiersz bez numeru budynku, ale z typem i współrzędnymi, to **obiekt terenowy**, np. `słup S-123`.
+2. Obiekt terenowy do 40 m od zdjęcia zawsze trafia do propozycji (także bez kierunku i w lesie). Nazwa pliku: `Elbląg - słup S-123 - … - data - godzina - 001.jpg`.
+3. Lista bez kolumn adresu (sama warstwa punktów z ID) też działa. Wiersz budynku bez numeru jest jak dotąd pomijany.
+
+## QGIS (GeoPackage)
+
+1. Przycisk **„QGIS”** obok „Otwórz Excel” zapisuje plik `GPS_Renamer_Dane\GPS_Renamer_QGIS.gpkg` (układ **PL-1992, EPSG:2180**) i otwiera go. Plik odświeża się też przy każdej zmianie nazw.
+2. Warstwa **„zdjecia”**: punkt, kierunek (strzałka), nazwa i pełna ścieżka pliku — w QGIS **załącznik z podglądem** w formularzu i w dymku — adres, fid i typ obiektu, stan, data, aparat.
+3. **Osobne kolumny działki i lasu** dla każdego zdjęcia: `dzialka_id` (np. `286101_1.0012.45/3`), `dzialka_nr`, `obreb`, `gmina`, `las_adres`, `nadlesnictwo`, `lesnictwo`, `oddzial`, `obszar`. Przy „Geokodowaniu online” program przed zapisem sam uzupełnia brakujące dane (w tle, z licznikiem).
+4. Warstwa **„obiekty”**: obiekty z listy ze stanem (udokumentowany / czeka na zapis / brak zdjęcia), liczbą i datami zdjęć.
+5. Obie warstwy mają **gotowy styl** (kolory stanów jak w programie).
+6. **Lista obiektów z GeoPackage** — kafelek „Lista budynków” przyjmuje też plik `.gpkg` (warstwa „obiekty” albo największa warstwa punktów/obrysów; współrzędne przeliczane do WGS84).
+
+## Raport PDF i kontrola kompletności
+
+Przycisk **„Raport PDF”**: podsumowanie, procent udokumentowanych obiektów, **kontrola kompletności** (obiekty bez zdjęcia, obiekty z jednym zdjęciem, zdjęcia bez GPS, zdjęcia z adresem spoza listy), tabela obiektów i lista zdjęć. Plik: `GPS_Renamer_Dane\GPS_Renamer_raport.pdf`.
+
+## Szablony nazw
+
+W „Ustawieniach nazwy” lista **„Szablon”**: Standard, Od daty, **Inwentaryzacja (fid na początku)**, Krótka. Ręczna zmiana pól = „Własny”. Nowa kolejność **„Od fid obiektu”**: `fid 4127 - Gdańsk - Ogarna - 128 - … - data`.
+
+## Trasy
+
+1. Pliki **TCX** (Garmin Training Center) obok GPX i FIT — także w „Folderze z trasami”.
+2. **Plan trasy**: plik **KML** (np. Google My Maps) albo GPX bez czasu wczytany przyciskiem „Wczytaj trasę / plan…” rysuje się na mapie trasy zieloną kropkowaną linią, z punktami planu (np. słupy do obejścia jutro). Nie wpływa na dopasowanie zdjęć.
+
+## Poprawki
+
+- Mapa w oknie Sprawdź **przesuwa się** także przy grupach „Gotowe do zmiany nazwy” (✔) i „Zmienione nazwy” (●) — wcześniej przy włączonej „Trasie” zostawała w starym miejscu, a podświetlenie zdjęć po zmianie nazwy nie działało.
+
+## Moduł dla innych programów
+
+`GPS_Renamer_15.0_modul.zip` — pakiet **`gps_renamer_core`** bez okien (bez PySide6), np. do wtyczek QGIS: odczyt zdjęć (czas, GPS, kierunek), lista obiektów (Excel, CSV, GeoPackage), dopasowanie zdjęć do obiektów, nazwa pliku wg szablonu, działka i las dla punktu, zapis GeoPackage. Opis w `README.md` w paczce.
+
+## Dla budujących
+
+- Nowe moduły: `terrain.py` (działka, las, obszar), `geopackage.py` (zapis/odczyt GPKG bez GDAL), `report_pdf.py`, `gps_renamer_core.py`, `make_module.py`.
+- `build.ps1`: wersja 15.0, buduje też moduł; parametr `-ReleaseRoot` zapisuje wynik w `Wersje wydane\V15.0` wspólnego katalogu projektu.
+- Testy: `tests/test_15_0.py` (ULDK, BDL, Overpass na podstawionych odpowiedziach, obiekty terenowe, GeoPackage w obie strony, kontrola kompletności, szablony, TCX, plan KML/GPX, moduł). Razem 114 testów.
+- Usługi (bez klucza): `uldk.gugik.gov.pl`, `ogcapi.bdl.lasy.gov.pl`, `mapserver.bdl.lasy.gov.pl` (WMS), `overpass-api.de`. Wysyłane są tylko współrzędne.
