@@ -1,8 +1,16 @@
-# GPS Renamer 14.0
+# GPS Renamer 15.0
 
 GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
 
-**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 14](docs/ZMIANY_14.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 15](docs/ZMIANY_15.md) · [Zmiany w wersji 14](docs/ZMIANY_14.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+
+## Najważniejsze w wersji 15.0
+
+- **Zdjęcia z lasu i pól** — gdy w pobliżu nie ma adresu: propozycje **Działka** (GUGiK), **Las** (oddział z Banku Danych o Lasach), **Obszar** (nazwa z mapy) i najbliższy adres; nakładka „Lasy – oddziały” na mapie.
+- **Obiekty terenowe** — kolumna „Typ” na liście (słup, szafka, studnia…), nazwa pliku np. `Elbląg - słup S-123 - … - 001.jpg`.
+- **QGIS** — przycisk „QGIS” zapisuje GeoPackage (EPSG:2180): zdjęcia jako załączniki punktów, osobne kolumny działki i lasu, obiekty ze stanem i gotowym stylem; lista obiektów także z pliku `.gpkg`.
+- **Raport PDF z kontrolą kompletności**, **szablony nazw** (m.in. „fid na początku”), trasy **TCX** i **plan trasy** z KML/GPX.
+- **Moduł `gps_renamer_core`** (bez okien) dla innych programów, np. wtyczek QGIS.
 
 ## Najważniejsze w wersji 14.0
 

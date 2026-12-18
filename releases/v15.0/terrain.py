@@ -159,7 +159,7 @@ def parse_subarea(data, lat, lon):
 
 def forest_candidate(forest, subarea, place):
     """Oddział leśny jako adres: (miejscowość, „leśn. Nazwa”, „oddz. 93C”)."""
-    if not forest:
+    if not forest or not subarea:  # leśnictwa pokrywają cały kraj; las = tylko wydzielenie
         return None
     division = (subarea or {}).get("division", "")
     district = (subarea or {}).get("district", "")
@@ -237,7 +237,7 @@ def parcel_info(parcel):
 
 
 def forest_info(forest, subarea):
-    if not forest:
+    if not forest or not subarea:
         return {}
     out = {"lesnictwo": forest.get("name", ""), "las_adres": forest.get("address", "")}
     if subarea:

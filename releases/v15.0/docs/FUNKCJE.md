@@ -1,4 +1,4 @@
-# GPS Renamer 14.0 — przegląd funkcji
+# GPS Renamer 15.0 — przegląd funkcji
 
 GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-lecia - 21 - fid 4127 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
 
@@ -115,6 +115,14 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 - Licencja: GNU GPL v3 lub późniejsza (wersje do 11.0 — MIT). Dane: PRG © GUGiK, © OpenStreetMap contributors (ODbL), granice krajów Natural Earth (domena publiczna).
 
 Copyright © 2026 Rafał Kotyła
+
+## Wersja 15.0
+
+- Zdjęcia z lasu i pól: propozycje **Działka** (ULDK GUGiK), **Las** (oddział z Banku Danych o Lasach), **Obszar** (OpenStreetMap) i najbliższy adres PRG; nakładka „Lasy – oddziały (BDL)”, włączana sama po wyborze propozycji.
+- Obiekty terenowe na liście (kolumna „Typ”: słup, szafka, studnia…), nazwa „słup S-123”, propozycja do 40 m.
+- GeoPackage dla QGIS (EPSG:2180): warstwy „zdjecia” (załącznik z podglądem, osobne kolumny działki i lasu) i „obiekty”, gotowe style; lista obiektów z pliku .gpkg.
+- Raport PDF z kontrolą kompletności; szablony nazw (m.in. fid na początku); trasy TCX; plan trasy z KML/GPX.
+- Moduł `gps_renamer_core` bez okien dla innych programów. Szczegóły: [ZMIANY_15.md](ZMIANY_15.md).
 
 ## Wersja 12.5
 

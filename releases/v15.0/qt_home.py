@@ -302,9 +302,9 @@ class SettingsDialog(QDialog):
         col.addLayout(template_row)
         col.addWidget(QLabel("<b>Kolejność</b>"))
         order_row = QHBoxLayout()
-        self.place_first = QRadioButton("Od miejsca  (Gdańsk - Ogarna - 128 - … - data)")
-        self.date_first = QRadioButton("Od daty  (data - godzina - Gdańsk - …)")
-        self.fid_first = QRadioButton("Od fid  (fid 4127 - Gdańsk - …)")
+        self.place_first = QRadioButton("Od miejsca")
+        self.date_first = QRadioButton("Od daty")
+        self.fid_first = QRadioButton("Od fid obiektu")
         group = QButtonGroup(self)
         for control in (self.place_first, self.date_first, self.fid_first):
             group.addButton(control)

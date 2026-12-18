@@ -2259,15 +2259,26 @@ class Workbench(QDialog):
             row_layout = self.options if index < 3 else self.options_more
             options[parts] = hint
             self.terrain_kinds[parts] = kind
+            # Jak przy adresach (zasada Rafała 13.12): 1. wiersz — sam „adres”, 2. — rodzaj, 3. — krótki opis.
             short = " ".join(part for part in (parts[1], parts[2]) if part) or parts[0]
-            text = "\n".join(line for line in (short, terrain.KIND_TITLES[kind], self.wrap_hint(hint)) if line)
+            source = {"parcel": "Działka · GUGiK", "forest": "Las · Bank Danych o Lasach",
+                      "area": "Obszar · mapa OSM", "near": "Najbliższy adres"}[kind]
+            brief = hint.split(" · ")[0] if kind == "parcel" else hint.replace("najbliższy adres · ", "")
+            if kind == "area":
+                brief = ""
+            text = "\n".join(line for line in (short, source, self.wrap_hint(brief)) if line)
             control = button(row_layout, text, lambda _checked=False, value=parts: self.choose_candidate(value))
             control.setToolTip(f"{terrain.KIND_TITLES[kind]}: {format_address(parts)}\n{hint}")
             control.setProperty("addressCandidate", list(parts))
-            control.setStyleSheet(f"QPushButton {{ border-left: 4px solid {terrain.KIND_COLORS[kind]}; }}")
             control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             control.setMinimumHeight(control.fontMetrics().lineSpacing() * (text.count("\n") + 1) + 14)
             row_layout.setStretch(row_layout.count() - 1, 1)
+        buttons = [layout.itemAt(i).widget() for layout in (self.options, self.options_more)
+                   for i in range(layout.count())]
+        tallest = max([b.minimumHeight() for b in buttons if b is not None] or [0])
+        for b in buttons:
+            if b is not None:
+                b.setMinimumHeight(tallest)  # wszystkie propozycje równej wysokości
         for row_layout in (self.options, self.options_more):
             if 0 < row_layout.count() < 3:
                 for _ in range(3 - row_layout.count()):

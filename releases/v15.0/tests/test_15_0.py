@@ -250,3 +250,10 @@ def test_core_module(tmp_path):
     out = grc.write_geopackage(tmp_path / "x.gpkg", [photo])
     with sqlite3.connect(out) as db:
         assert db.execute("SELECT nazwa, kierunek FROM zdjecia").fetchone() == ("a.jpg", 72.0)
+
+
+def test_forest_range_without_subarea_is_not_forest():
+    import terrain
+    forest = {"name": "Dębica", "address": "17-08-1-01", "rdlp": "17"}
+    assert terrain.forest_candidate(forest, None, "Elbląg") is None
+    assert terrain.forest_info(forest, None) == {}

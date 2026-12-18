@@ -1,4 +1,4 @@
-# GPS Renamer 14.0 — przewodnik
+# GPS Renamer 15.0 — przewodnik
 
 **Zdjęcia · Lokalizacje · Trasy · Dokumentacja**
 
@@ -108,7 +108,7 @@ Te same kolory są na liście grup, na mapie, w legendach i w Excelu. Zieleń za
 Przyciski stoją równo z kolumnami:
 
 - pod listą grup: **Wybierz najbliższe** (każde zdjęcie dostaje najbliższy adres ✎ — zostaje tylko przejrzeć) i **Zatwierdź pewne · N**;
-- pod zdjęciami: **Zmień nazwy i zapisz Excel · N zdjęć**, **↶ Cofnij · N** i **Otwórz Excel**.
+- pod zdjęciami: **Zmień nazwy i zapisz Excel · N zdjęć**, **↶ Cofnij · N**, **Otwórz Excel**, **QGIS** i **Raport PDF** (opis niżej: „QGIS i raport PDF”).
 
 „Zmień nazwy i zapisz Excel” pokazuje jedną listę do potwierdzenia, zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy i od razu zapisuje Excel listy (gdy lista jest wczytana).
 
@@ -129,24 +129,72 @@ Przyciski stoją równo z kolumnami:
 
 ---
 
+## Zdjęcia z lasu, pola i łąki
+
+Gdy w pobliżu zdjęcia nie ma żadnego adresu (las, pole, nad jeziorem), program nie zostawia Cię z pustym oknem. W bloku „Propozycje adresów” pojawiają się **propozycje terenowe**:
+
+| Propozycja | Skąd | Przykład w nazwie pliku |
+|---|---|---|
+| **Działka** | GUGiK (usługa ULDK), cała Polska | `Elbląg - obr. 12 - dz. 45-3 - …` albo na wsi `Nowina - dz. 17 - …` |
+| **Las** | Bank Danych o Lasach (lasy państwowe i objęte planem) | `Elbląg - leśn. Bażyny - oddz. 123a - …` |
+| **Obszar** | OpenStreetMap — nazwa lasu, parku, jeziora | `Elbląg - Lasy Komunalne Bażantarnia - …` |
+| **Najbliższy adres** | PRG na Twoim dysku, z odległością | `Elbląg - Królewiecka - 160 - …` |
+
+1. Przy włączonym **Geokodowaniu online** propozycje pojawiają się same. Bez niego kliknij **„Propozycje terenowe: działka, las, obszar (online)”**. Wysyłane są tylko współrzędne.
+2. Kliknij propozycję — działa jak każdy adres (✎, potem „Zatwierdź grupę”). Pola mają podpisy **„Ulica / obręb / las”** i **„Nr / działka”**, więc możesz też wpisać działkę ręcznie, np. `obr. 12` i `dz. 45/3`.
+3. Po wyborze Działki albo Lasu mapa sama włącza nakładkę **działek** albo **lasów** (oddziały i wydzielenia). W menu warstw mapy możesz je włączać też ręcznie.
+4. Las miejski albo prywatny bez planu urządzenia może nie mieć oddziału — wtedy zostaje Działka i Obszar.
+
+---
+
+## Obiekty terenowe: słupy, szafki, studnie
+
+Lista obiektów nie musi zawierać tylko budynków. Dodaj kolumnę **„Typ”** (budynek, słup, szafka, studnia, maszt, złącze…) i współrzędne:
+
+| ID | Typ | Miejscowość | lat | lon |
+|---|---|---|---|---|
+| S-123 | słup | Elbląg | 54.18176 | 19.45489 |
+
+1. Wiersz bez numeru budynku, ale z typem i współrzędnymi, to **obiekt terenowy**. W programie nazywa się np. **„słup S-123”**.
+2. Obiekt terenowy do **40 m** od zdjęcia jest zawsze w propozycjach, także w lesie i bez kierunku zdjęcia.
+3. Nazwa pliku: `Elbląg - słup S-123 - OnePlus 12 - 2026-12-13 - 12-44 - 001.jpg`. Stan obiektu (✔ ◐ ✖) liczy się tak samo jak dla budynków — w Excelu, na mapie, w QGIS i w raporcie PDF.
+4. Listę możesz wczytać także z **QGIS** — plik GeoPackage (`.gpkg`) z warstwą punktów albo obrysów.
+
+---
+
+## QGIS i raport PDF
+
+**QGIS** — przycisk w dolnej belce okna Sprawdź:
+
+1. Program zapisuje plik **`GPS_Renamer_Dane\GPS_Renamer_QGIS.gpkg`** w folderze zdjęć (układ **PL-1992, EPSG:2180**) i otwiera go (w QGIS, jeśli jest zainstalowany).
+2. Warstwa **„zdjecia”** — punkt i strzałka kierunku, nazwa i ścieżka pliku (w QGIS kliknij punkt: **podgląd zdjęcia** w formularzu i w dymku), adres, fid i typ obiektu, stan, data, aparat.
+3. **Działka i las w osobnych kolumnach**: `dzialka_id` (pełny identyfikator, np. `286101_1.0012.45/3`), `dzialka_nr`, `obreb`, `gmina`, `las_adres`, `nadlesnictwo`, `lesnictwo`, `oddzial`, `obszar`. Przy Geokodowaniu online program uzupełnia je przed zapisem dla wszystkich zdjęć (w tle, z licznikiem).
+4. Warstwa **„obiekty”** — Twoja lista ze stanem dokumentacji, liczbą i datami zdjęć. Kolory jak w programie.
+5. Plik odświeża się sam po każdej zmianie nazw — w QGIS wystarczy odświeżyć mapę.
+
+**Raport PDF** — `GPS_Renamer_Dane\GPS_Renamer_raport.pdf`: podsumowanie, ile obiektów udokumentowano (%), **kontrola kompletności** (obiekty bez zdjęcia, obiekty z jednym zdjęciem, zdjęcia bez GPS, zdjęcia z adresem spoza listy), tabela obiektów i lista zdjęć. Dobry do wysłania zleceniodawcy.
+
+---
+
 ## Trasy: GPX, FIT i Strava
 
 Trasa z zegarka albo telefonu pomaga, gdy telefon nie zapisał dobrej pozycji. Program **nigdy sam nie zatwierdza** adresu z trasy — podpowiada („⌖ trasa”) albo kieruje zdjęcie do sprawdzenia.
 
-- **Wczytaj GPX / FIT…** — pliki z dowolnego źródła (Garmin, Coros, Suunto, Strava, OsmAnd, Geo Tracker…). Można dodać kilka plików.
+- **Wczytaj trasę / plan…** — pliki **GPX, FIT i TCX** z dowolnego źródła (Garmin, Coros, Suunto, Strava, OsmAnd, Geo Tracker…). Można dodać kilka plików.
+- **Plan trasy** — w tym samym oknie wybierz plik **KML** (np. trasa narysowana w Google My Maps) albo GPX bez czasu. Plan rysuje się na mapie trasy **zieloną kropkowaną linią**, punkty planu (np. słupy do obejścia jutro) — zielonymi pierścieniami. Plan nie zmienia dopasowania zdjęć. × na kafelku odłącza plan.
 - **Folder z trasami…** — wskaż folder, do którego zapisujesz trasy. Przy każdej analizie program sam weźmie pliki GPX i FIT z dni, w których zrobiono zdjęcia (także z podfolderów, jeden poziom w głąb).
 - Program wyrównuje różnicę zegarów zegarka i telefonu (do 3 min) i ostrzega, gdy pozycje z telefonu i zegarka różnią się o ponad 30 m.
 - **Mapa trasy** pokazuje trasę każdego aparatu osobnym kolorem, dzieli dni i rysuje przejazdy kropkowaną linią. Skok ≥ 300 m między zdjęciami nie jest łączony prostą linią.
 
 **Strava bez subskrypcji (działa dziś, za darmo):** na stronie strava.com otwórz trening → menu **⋯** → **Eksportuj GPX** i zapisz plik w folderze z trasami. Na zegarku uruchom trening (np. „Spacer”) na początku obchodu — samo liczenie kroków nie zapisuje trasy.
 
-**Pobieranie prosto ze Stravy** przyjdzie w wersji 14.1 jako opcja. Strava wymaga od każdej aplikacji korzystającej z jej API **płatnej subskrypcji** — użytkownik z subskrypcją zakłada własną „aplikację API” w Stravie i wpisuje jej klucz w Ustawieniach. Trasy będą zapisywane na Twoim dysku jako GPX.
+**Pobieranie prosto ze Stravy** może przyjść w jednej z kolejnych wersji jako opcja. Strava wymaga od każdej aplikacji korzystającej z jej API **płatnej subskrypcji** — użytkownik z subskrypcją zakłada własną „aplikację API” w Stravie i wpisuje jej klucz w Ustawieniach. Trasy będą zapisywane na Twoim dysku jako GPX.
 
 ---
 
 ## Lista budynków i fid
 
-1. **Wczytaj…** — Excel (.xlsx) albo CSV. Program sam rozpoznaje kolumny (miejscowość, ulica, numer, **fid**/ID, TERYT, współrzędne, liczba lokali) i pokazuje je do potwierdzenia. Wystarczy też jedna kolumna z adresem („Braniewo, Elbląska 18B”). Numery zamienione przez Excela na daty są naprawiane.
+1. **Wczytaj…** — Excel (.xlsx), CSV albo **GeoPackage (.gpkg) z QGIS**. Program sam rozpoznaje kolumny (miejscowość, ulica, numer, **fid**/ID, TERYT, współrzędne, liczba lokali) i pokazuje je do potwierdzenia. Wystarczy też jedna kolumna z adresem („Braniewo, Elbląska 18B”). Numery zamienione przez Excela na daty są naprawiane.
 2. Budynki z listy są **pierwsze w propozycjach** („z listy ✔”), a budynek, na który był skierowany aparat, dostaje ★.
 3. **fid w nazwie pliku** — dopisywany tylko wtedy, gdy adres pochodzi z listy budynków (można go wyłączyć w Ustawieniach).
 4. Każdy budynek ma jeden stan — ten sam na mapie, w Excelu i w raporcie:
@@ -167,7 +215,8 @@ Trasa z zegarka albo telefonu pomaga, gdy telefon nie zapisał dobrej pozycji. P
 
 **Zakładka Nazwa**
 
-- **◉ Od miejsca** (`Gdańsk - Ogarna - 128 - … - data`) albo **○ Od daty** (`data - godzina - Gdańsk - …`).
+- **Szablon** — gotowe ustawienia jednym kliknięciem: **Standard**, **Od daty**, **Inwentaryzacja (fid na początku)** — `fid 4127 - Gdańsk - Ogarna - 128 - … - data`, wygodne do sortowania po obiekcie — i **Krótka** (bez aparatu i fid). Ręczna zmiana pól = „Własny”.
+- **◉ Od miejsca** (`Gdańsk - Ogarna - 128 - … - data`), **○ Od daty** (`data - godzina - Gdańsk - …`) albo **○ Od fid obiektu** (`fid 4127 - Gdańsk - …`).
 - Pola: **☐ Kraj** (wyłączony — kraj tylko przy zdjęciach spoza Polski), **☑ Aparat**, **☑ fid budynku**, **☐ Notatka** (włączona — każda notatka trafia do nazwy, skracana do 40 znaków; wyłączona — tylko notatki z zaznaczonym „do nazwy pliku”).
 - **Podgląd na żywo** pokazuje nazwę przy każdej zmianie. **Przywróć domyślne** wraca do ustawień fabrycznych.
 - **☑ Po analizie sam otwórz „Sprawdź i zmień nazwy”.**
