@@ -1909,7 +1909,12 @@ class Workbench(QDialog):
         12.5: external=False — tylko zapis pliku mapy (dla mapy w oknie programu); zwraca ścieżkę albo None."""
         import tempfile
         cameras = {}
-        for photo in self.photos:
+        # 15.0: także zdjęcia z już zmienioną nazwą (sekcja „Zmienione nazwy”) — pod nową nazwą, żeby klik
+        # w taką grupę przesuwał mapę trasy (wcześniej mapa zostawała w starym miejscu).
+        seen_names = {photo.name for photo in self.photos}
+        renamed_photos = [p for g in self.groups.values() if g.phase == "done" for p in g.members
+                          if p.name not in seen_names]
+        for photo in [*self.photos, *renamed_photos]:
             row = self.rows.get(photo.name, {})
             if not photo.gps or not photo.capture_time[:4].isdigit():
                 continue
@@ -1918,7 +1923,7 @@ class Workbench(QDialog):
             cameras.setdefault(camera, []).append((photo.capture_time, photo.gps[0], photo.gps[1], photo.name, frozen))
         track = getattr(self.app, "track", None)
         track_points = track.thinned() if track is not None else []
-        if not cameras and not track_points:
+        if not cameras and not track_points and not getattr(self.app, "plan_paths", None):
             if external:
                 self.message.setText("Brak zdjęć z GPS do pokazania na mapie trasy.")
             return None
@@ -1939,7 +1944,9 @@ class Workbench(QDialog):
                 buildings.append({"lat": entry["lat"], "lon": entry["lon"], "label": self.building_label(project, entry),
                                   "id": entry["id"], "state": info["state"], "near": entry["id"] in near,
                                   "photos": info["photos"], "dates": info["dates"]})
-        path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings)
+        plan_fn = getattr(self.app, "plan_data", None)
+        plan = plan_fn() if callable(plan_fn) else []
+        path = write_route_map(cameras, tempfile.gettempdir(), track_points, buildings, plan)
         if not external:
             return path
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
@@ -1956,7 +1963,9 @@ class Workbench(QDialog):
         if not members and self.current_photo():
             members = [self.current_photo()]
         # 12.7: na mapie zawsze cała grupa — podświetlone zdjęcia mają pogrubiony klin (gpsFocus).
-        rows = [self.rows[p.name] for p in members if p.name in self.rows and p.gps]
+        # 15.0: nazwa na mapie = nazwa na liście (po zmianie nazwy — nowa), żeby podświetlenie i przybliżenie
+        # działały także w grupach „Gotowe do zmiany nazwy” i „Zmienione nazwy”.
+        rows = [{**self.rows[p.name], "Oryginalna nazwa": p.name} for p in members if p.name in self.rows and p.gps]
         if not rows:
             return ""
         # 12.3: kolor zdjęcia według miejsca w całej grupie — taki sam jak pasek przy zdjęciu na liście.
@@ -2287,8 +2296,16 @@ class Workbench(QDialog):
 
         def work():
             try:
-                results.put(terrain.lookup(lat, lon, databases,
-                                           fetch=lambda url, data=None: terrain._get(url, data, agent)))
+                info = {}
+                value = terrain.lookup(lat, lon, databases, info=info,
+                                       fetch=lambda url, data=None: terrain._get(url, data, agent))
+                store = getattr(self.backend, "store_terrain", None)
+                if store is not None and info:
+                    try:
+                        store(lat, lon, info)  # 15.0: kolumny działki i lasu w GeoPackage
+                    except OSError:
+                        pass
+                results.put(value)
             except Exception as exc:  # nigdy nie zostawiamy „szukam…” na zawsze
                 results.put(([], [str(exc)]))
 
@@ -3421,7 +3438,41 @@ class Workbench(QDialog):
         self.message.setText(f"{label} zapisany i otwarty: {path.name}")
 
     def open_qgis_now(self):
-        self.open_result_file("save_geopackage", "GeoPackage dla QGIS")
+        """15.0: przed zapisem — przy „Geokodowaniu online” — uzupełnia działki i lasy dla wszystkich zdjęć
+        (osobne kolumny w GeoPackage). Zapytania idą w tle; okno działa dalej."""
+        missing_fn = getattr(self.backend, "missing_terrain", None)
+        points = []
+        if missing_fn is not None and self.online_allowed():
+            try:
+                points = missing_fn()
+            except Exception:
+                points = []
+        if not points:
+            self.open_result_file("save_geopackage", "GeoPackage dla QGIS")
+            return
+        self.qgis_open_btn.setEnabled(False)
+        state = {"done": 0, "total": len(points), "finished": False}
+        main = sys.modules.get("__main__")
+        agent = getattr(main, "USER_AGENT", "") or "GPS_Renamer"
+
+        def work():
+            try:
+                self.backend.fill_terrain(points, lambda url, data=None: terrain._get(url, data, agent),
+                                          lambda done, total: state.update(done=done))
+            finally:
+                state["finished"] = True
+        Thread(target=work, daemon=True).start()
+
+        def poll():
+            if self._closed or not isValid(self):
+                return
+            if not state["finished"]:
+                self.message.setText(f"Uzupełniam działki i lasy dla QGIS · {state['done']} z {state['total']} miejsc…")
+                QTimer.singleShot(300, poll)
+                return
+            self.qgis_open_btn.setEnabled(True)
+            self.open_result_file("save_geopackage", "GeoPackage dla QGIS")
+        poll()
 
     def open_pdf_now(self):
         self.open_result_file("save_pdf_report", "Raport PDF")

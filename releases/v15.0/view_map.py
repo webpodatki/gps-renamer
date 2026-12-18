@@ -404,7 +404,7 @@ def split_walk(items):
     return segments, drives
 
 
-def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy"):
+def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer — mapa trasy", plan=None):
     """cameras: {nazwa aparatu: [(czas 'YYYY-MM-DD HH:MM:SS', lat, lon, nazwa pliku, zamrożone), ...]}
     track: [(czas, lat, lon)] z pliku GPX;
     buildings (12.3): [{lat, lon, label, id, state: done/pending/missing, near: przy trasie, photos, dates}]."""
@@ -429,7 +429,10 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
         })
     gpx = [(lat, lon) for _, lat, lon in (track or [])]
     data = json.dumps({"routes": routes, "days": days if many_days else [], "gpx": gpx, "gpx_length": round(_route_length(gpx)),
-                       "buildings": [b for b in (buildings or []) if b.get("lat") is not None]},
+                       "buildings": [b for b in (buildings or []) if b.get("lat") is not None],
+                       # 15.0: plan trasy (GPX bez czasu / KML) — linie i punkty do odwiedzenia
+                       "plan": [{"name": item.get("name", ""), "lines": item.get("lines", []),
+                                 "points": item.get("points", [])} for item in (plan or [])]},
                       ensure_ascii=False)
     page = build_html([], title)
     head = page[:page.index("const bounds = [];")]
@@ -444,6 +447,13 @@ if (route.gpx.length > 1) {{
     .bindTooltip('Trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km');
   route.gpx.forEach(p => bounds.push(p));
 }}
+// 15.0: plan trasy — zielona przerywana linia i punkty planu (pierścienie); pod trasą zdjęć.
+route.plan.forEach(p => {{
+  p.lines.forEach(line => {{ L.polyline(line, {{color:'#2e8b57', weight:5, dashArray:'2 8', lineCap:'round', opacity:0.9}})
+    .addTo(map).bindTooltip('Plan trasy · ' + esc(p.name)); line.forEach(pt => bounds.push(pt)); }});
+  p.points.forEach(pt => {{ L.circleMarker([pt[0], pt[1]], {{radius:7, color:'#2e8b57', weight:2, fill:false}}).addTo(map)
+    .bindTooltip(esc(pt[2] || 'punkt planu') + ' · ' + esc(p.name)); bounds.push([pt[0], pt[1]]); }});
+}});
 // 12.5: każda trasa (dzień · aparat) w osobnej warstwie — w legendzie można ją ukryć albo pokazać sam jeden dzień.
 const dayLayers = [];
 const lastDay = route.days.length ? route.days[route.days.length - 1] : null;
@@ -513,6 +523,8 @@ legend.onAdd = () => {{ const d = L.DomUtil.create('div','legend');
     ' km, kropkowane — nie liczone)</span>' : '') + '</div>').join('') + '</div>' +
     (route.gpx.length > 1 ? '<div><span style="display:inline-block;width:18px;border-top:3px dashed #2b2f36;margin:0 6px 3px 0">' +
      '</span>trasa GPX · ' + (route.gpx_length / 1000).toFixed(2) + ' km</div>' : '') +
+    route.plan.map(p => '<div><span style="display:inline-block;width:18px;border-top:4px dotted #2e8b57;margin:0 6px 3px 0">' +
+     '</span>plan: ' + esc(p.name) + (p.points.length ? ' · ' + p.points.length + ' pkt' : '') + '</div>').join('') +
     '<div id="daysum" style="margin-top:4px;padding-top:4px;border-top:1px solid #ddd"></div>', open[0]) +
     (route.buildings.length ? sec('build', 'Budynki z listy · ' + route.buildings.filter(b => b.near).length + ' przy trasie', '' +
      ['done', 'pending', 'missing'].map(k => {{ const st = STATES[k];
@@ -610,7 +622,7 @@ window.gpsRouteFocus = function(names) {{
 </script></body></html>"""
 
 
-def write_route_map(cameras, folder, track=None, buildings=None):
+def write_route_map(cameras, folder, track=None, buildings=None, plan=None):
     path = Path(folder) / "GPS_Renamer_mapa_trasy.html"
-    path.write_text(build_route_html(cameras, track, buildings), encoding="utf-8")
+    path.write_text(build_route_html(cameras, track, buildings, plan=plan), encoding="utf-8")
     return path

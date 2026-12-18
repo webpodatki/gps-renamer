@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$InputDirectory,
     [string]$Python = 'python',
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
+    # 15.0: wspólny katalog projektu (np. ...\GPS Renamer). Gdy podany — wynik trafia do "Wersje wydane\V<wersja>".
+    [string]$ReleaseRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 $inputs = (Resolve-Path -LiteralPath $InputDirectory).Path
@@ -23,10 +25,11 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { throw "Missing .NET Framework x64 compiler: $csc" }
 & $Python -c "import struct, sys; sys.exit(struct.calcsize('P') != 8)"
 if ($LASTEXITCODE) { throw 'Use 64-bit Python.' }
+if ($ReleaseRoot) { $OutputDirectory = Join-Path $ReleaseRoot ("Wersje wydane\V" + '15.0') }
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $output '.build')).FullName
 # 12.1: nazwa programu bez numeru wersji (jeden folder instalacji); numer wersji tylko w nazwie instalatora.
-$version = '14.0'
+$version = '15.0'
 $name = 'GPS_Renamer'
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
     --specpath $scratch --workpath $scratch --distpath $output @iconArgs `
@@ -56,4 +59,7 @@ $setup = Join-Path $output "$($name)_$($version)_Setup.exe"
     "/resource:$payload,GPSRenamer.Windows.zip" "/resource:$uninstall,GPSRenamer.Uninstall.exe" `
     "/out:$setup" (Join-Path $PSScriptRoot 'installer\Setup.cs')
 if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
+# 15.0: moduł bez okien (gps_renamer_core) dla innych programów, np. wtyczek QGIS.
+& $Python (Join-Path $PSScriptRoot 'make_module.py') $output
+if ($LASTEXITCODE) { throw 'Module package failed.' }
 Get-FileHash -LiteralPath $setup -Algorithm SHA256

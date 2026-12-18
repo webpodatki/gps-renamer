@@ -12,9 +12,11 @@ Moduł nie zależy od Qt: zapytania idą przez urllib (w osobnym wątku), wyniki
 """
 import json
 import math
+import os
 import re
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 ULDK_URL = "https://uldk.gugik.gov.pl/"
 BDL_URL = "https://ogcapi.bdl.lasy.gov.pl/collections/{}/items"
@@ -150,7 +152,8 @@ def parse_subarea(data, lat, lon):
             match = re.match(r"BDL_\d+_\d+_(.+?)_\d{4}$", str(props.get("nazwa") or ""))
             if match:
                 district = match.group(1).replace("_", " ").title()
-            return {"division": parts[4], "subarea": parts[5], "district": district}
+            return {"division": parts[4], "subarea": parts[5], "district": district,
+                    "address": " ".join(str(props.get("adr_for") or "").split())}
     return None
 
 
@@ -215,10 +218,76 @@ def format_distance(meters):
     return f"{meters:.0f} m" if meters < 1000 else f"{meters / 1000:.1f} km".replace(".", ",")
 
 
+# --------------------------------------------------------------------------- dane do osobnych kolumn
+# 15.0 (Rafał 2026-12-18): identyfikator działki i dane lasu w osobnych kolumnach (GeoPackage) —
+# przydają się w projektowaniu sieci; zapamiętywane w pliku „teren.json” w folderze danych zdjęć.
+INFO_FIELDS = ("dzialka_id", "dzialka_nr", "obreb", "gmina", "las_adres", "nadlesnictwo", "lesnictwo",
+               "oddzial", "obszar")
+
+
+def info_key(lat, lon):
+    return f"{lat:.4f},{lon:.4f}"
+
+
+def parcel_info(parcel):
+    if not parcel:
+        return {}
+    return {"dzialka_id": parcel.get("id", ""), "dzialka_nr": parcel.get("parcel", ""),
+            "obreb": parcel.get("region", ""), "gmina": parcel.get("commune", "")}
+
+
+def forest_info(forest, subarea):
+    if not forest:
+        return {}
+    out = {"lesnictwo": forest.get("name", ""), "las_adres": forest.get("address", "")}
+    if subarea:
+        out.update(nadlesnictwo=subarea.get("district", ""), oddzial=" ".join(
+            part for part in (subarea.get("division", ""), subarea.get("subarea", "")) if part))
+        out["las_adres"] = subarea.get("address") or out["las_adres"]
+    return out
+
+
+def lookup_info(lat, lon, fetch=_get):
+    """Same kolumny (działka + las) dla punktu — bez Overpass; do uzupełniania wszystkich zdjęć przed QGIS."""
+    info = {}
+    info.update(parcel_info(parse_uldk(fetch(uldk_url(lat, lon)))))
+    forest = parse_forest_range(json.loads(fetch(bdl_url("lesnictwa", lat, lon))), lat, lon)
+    subarea = None
+    if forest and forest["rdlp"] in RDLP:
+        subarea = parse_subarea(json.loads(fetch(bdl_url(f"RDLP_{RDLP[forest['rdlp']]}_wydzielenia", lat, lon))),
+                                lat, lon)
+    info.update(forest_info(forest, subarea))
+    return info
+
+
+class InfoCache:
+    """Plik JSON {„lat,lon”: {kolumny}} — wyniki działek i lasów dla punktów zdjęć (bez ponownych zapytań)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        try:
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.data = {}
+
+    def get(self, lat, lon):
+        return self.data.get(info_key(lat, lon))
+
+    def put(self, lat, lon, info):
+        self.data[info_key(lat, lon)] = {key: info.get(key, "") for key in INFO_FIELDS}
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self.data, ensure_ascii=False, indent=0), encoding="utf-8")
+        os.replace(temporary, self.path)
+
+
 # --------------------------------------------------------------------------- całość
-def lookup(lat, lon, databases=(), fetch=_get, user_agent="GPS_Renamer"):
+def lookup(lat, lon, databases=(), fetch=_get, user_agent="GPS_Renamer", info=None):
     """Wszystkie propozycje terenowe dla punktu: [(kind, parts, hint), …] oraz lista błędów źródeł.
-    fetch(url, data=None) — podmieniane w testach."""
+    fetch(url, data=None) — podmieniane w testach. info (słownik) — wypełniany kolumnami INFO_FIELDS."""
+    info = {} if info is None else info
     out, errors = [], []
     near = None
     try:
@@ -229,6 +298,7 @@ def lookup(lat, lon, databases=(), fetch=_get, user_agent="GPS_Renamer"):
     parcel = None
     try:
         parcel = parse_uldk(fetch(uldk_url(lat, lon)))
+        info.update(parcel_info(parcel))
         candidate = parcel_candidate(parcel)
         if candidate:
             out.append(("parcel", *candidate))
@@ -241,6 +311,7 @@ def lookup(lat, lon, databases=(), fetch=_get, user_agent="GPS_Renamer"):
         if forest and forest["rdlp"] in RDLP:
             collection = f"RDLP_{RDLP[forest['rdlp']]}_wydzielenia"
             subarea = parse_subarea(json.loads(fetch(bdl_url(collection, lat, lon))), lat, lon)
+        info.update(forest_info(forest, subarea))
         candidate = forest_candidate(forest, subarea, place)
         if candidate:
             out.append(("forest", *candidate))
@@ -248,7 +319,10 @@ def lookup(lat, lon, databases=(), fetch=_get, user_agent="GPS_Renamer"):
         errors.append(f"Bank Danych o Lasach: {exc}")
     try:
         body = urllib.parse.urlencode({"data": area_query(lat, lon)}).encode("utf-8")
-        for parts, hint in area_candidates(parse_areas(json.loads(fetch(OVERPASS_URL, body))), place):
+        names = parse_areas(json.loads(fetch(OVERPASS_URL, body)))
+        if names:
+            info["obszar"] = names[0]
+        for parts, hint in area_candidates(names, place):
             out.append(("area", parts, hint))
     except Exception as exc:
         errors.append(f"OpenStreetMap: {exc}")

@@ -24,7 +24,11 @@ STATE_COLORS = {"zatwierdzony": "26,127,55", "zapisane": "130,80,223", "udokumen
                 "czeka na zapis": "191,135,0", "brak zdjęcia": "207,34,46", "wybrany": "31,111,235"}
 PHOTO_FIELDS = [("nazwa", "TEXT"), ("sciezka", "TEXT"), ("data", "TEXT"), ("godzina", "TEXT"),
                 ("aparat", "TEXT"), ("kierunek", "REAL"), ("miejscowosc", "TEXT"), ("ulica", "TEXT"),
-                ("numer", "TEXT"), ("fid_obiektu", "TEXT"), ("typ", "TEXT"), ("stan", "TEXT"), ("notatka", "TEXT")]
+                ("numer", "TEXT"), ("fid_obiektu", "TEXT"), ("typ", "TEXT"), ("stan", "TEXT"), ("notatka", "TEXT"),
+                # 15.0: działka i las w osobnych kolumnach (z ULDK GUGiK i Banku Danych o Lasach)
+                ("dzialka_id", "TEXT"), ("dzialka_nr", "TEXT"), ("obreb", "TEXT"), ("gmina", "TEXT"),
+                ("las_adres", "TEXT"), ("nadlesnictwo", "TEXT"), ("lesnictwo", "TEXT"), ("oddzial", "TEXT"),
+                ("obszar", "TEXT")]
 OBJECT_FIELDS = [("fid_obiektu", "TEXT"), ("typ", "TEXT"), ("miejscowosc", "TEXT"), ("ulica", "TEXT"),
                  ("numer", "TEXT"), ("stan", "TEXT"), ("liczba_zdjec", "INTEGER"), ("data_zdjec", "TEXT"),
                  ("notatka", "TEXT")]

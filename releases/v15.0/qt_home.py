@@ -2,14 +2,14 @@
 # Copyright © 2026 Rafał Kotyła
 """14.0: elementy nowego ekranu głównego — cienkie ikony, kafelki Zdjęcia | Trasy | Lista budynków
 i okno „Ustawienia nazwy i wyszukiwania” z zakładkami Nazwa | Wyszukiwanie | Trasy."""
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from app_core import NameModel, STATE_COLORS
+from app_core import NAME_TEMPLATES, NameModel, STATE_COLORS
 
 ACCENT = "#1f4f82"
 
@@ -292,12 +292,21 @@ class SettingsDialog(QDialog):
         page = QWidget()
         col = QVBoxLayout(page)
         col.setSpacing(8)
+        # 15.0: gotowe szablony nazw — wybór ustawia kolejność i pola; zmiana ręczna = „Własny”.
+        template_row = QHBoxLayout()
+        template_row.addWidget(QLabel("<b>Szablon</b>"))
+        self.template_box = QComboBox()
+        self.template_box.addItems([*NAME_TEMPLATES, "Własny"])
+        self.template_box.currentTextChanged.connect(self._template_chosen)
+        template_row.addWidget(self.template_box, 1)
+        col.addLayout(template_row)
         col.addWidget(QLabel("<b>Kolejność</b>"))
         order_row = QHBoxLayout()
         self.place_first = QRadioButton("Od miejsca  (Gdańsk - Ogarna - 128 - … - data)")
         self.date_first = QRadioButton("Od daty  (data - godzina - Gdańsk - …)")
+        self.fid_first = QRadioButton("Od fid  (fid 4127 - Gdańsk - …)")
         group = QButtonGroup(self)
-        for control in (self.place_first, self.date_first):
+        for control in (self.place_first, self.date_first, self.fid_first):
             group.addButton(control)
             order_row.addWidget(control)
             control.toggled.connect(self._changed)
@@ -377,7 +386,7 @@ class SettingsDialog(QDialog):
                             "(np. eksport ze Stravy, Garmin Connect, zegarka)."))
         col.addSpacing(10)
         col.addWidget(QLabel("<b>Strava</b>"))
-        col.addWidget(_hint("Bezpośrednie pobieranie tras ze Stravy pojawi się w wersji 14.1 (wymaga własnej "
+        col.addWidget(_hint("Bezpośrednie pobieranie tras ze Stravy pojawi się w jednej z kolejnych wersji (wymaga własnej "
                             "aplikacji API w Stravie, a to — płatnej subskrypcji). Dziś: na stronie Stravy "
                             "otwórz trening › ⋯ › „Eksportuj GPX” i zapisz plik w folderze z trasami."))
         col.addStretch()
@@ -401,7 +410,7 @@ class SettingsDialog(QDialog):
         m = NameModel(**{k: getattr(self.model, k) for k in ("order", "country", "camera", "fid", "note",
                                                              "auto_review")})
         self._loading = True
-        (self.date_first if m.order == "date_place" else self.place_first).setChecked(True)
+        {"date_place": self.date_first, "fid_place": self.fid_first}.get(m.order, self.place_first).setChecked(True)
         for name in ("country", "camera", "fid", "note"):
             getattr(self, name).setChecked(getattr(m, name))
         self.auto_review.setChecked(m.auto_review)
@@ -420,10 +429,19 @@ class SettingsDialog(QDialog):
         if getattr(self, "_loading", False):
             return
         m = self.model
-        m.order = "date_place" if self.date_first.isChecked() else "place_date"
+        m.order = ("date_place" if self.date_first.isChecked() else
+                   "fid_place" if self.fid_first.isChecked() else "place_date")
         for name in ("country", "camera", "fid", "note"):
             setattr(m, name, getattr(self, name).isChecked())
         self.preview.setText(m.example())
+        with QSignalBlocker(self.template_box):
+            self.template_box.setCurrentText(m.template())
+
+    def _template_chosen(self, name):
+        if getattr(self, "_loading", False) or name not in NAME_TEMPLATES:
+            return
+        self.model.apply_template(name)
+        self._load()
 
     def _set_radius(self, value):
         self.radius = value

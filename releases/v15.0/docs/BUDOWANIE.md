@@ -1,4 +1,4 @@
-# Budowanie GPS Renamer 14.0 na Windows x64
+# Budowanie GPS Renamer 15.0 na Windows x64
 
 Potrzebne są CPython 3.14 x64 (w oryginalnym procesie 3.14.0), PowerShell, `tar.exe` i kompilator C# z .NET Framework 4.x w `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Skrypt buduje aplikację PyInstaller w trybie `onedir` i kompiluje instalator z osadzonym ZIP-em aplikacji oraz osobnym deinstalatorem.
 
@@ -12,7 +12,7 @@ py -3.14 -m venv .venv
 
 Od 12.5 `requirements.txt` zawiera `PySide6-WebEngine` (mapa w oknie programu). PyInstaller sam dołącza `QtWebEngineProcess.exe` i zasoby WebEngine — instalator rośnie o ok. 100–150 MB.
 
-Wyniki znajdziesz w `dist\GPS_Renamer\` i `dist\GPS_Renamer_14.0_Setup.exe`. Do uruchomienia aplikacji przenośnej potrzebny jest cały katalog, łącznie z `_internal`. Skrypt wypisuje SHA-256 nowego instalatora. Zmienione ścieżki kompilacji, metadane PE i zawartość ZIP mogą dać inną sumę niż w historycznym EXE.
+Wyniki znajdziesz w `dist\GPS_Renamer\` i `dist\GPS_Renamer_15.0_Setup.exe` oraz `dist\GPS_Renamer_15.0_modul.zip` (moduł bez okien dla innych programów). Do uruchomienia aplikacji przenośnej potrzebny jest cały katalog, łącznie z `_internal`. Skrypt wypisuje SHA-256 nowego instalatora. Zmienione ścieżki kompilacji, metadane PE i zawartość ZIP mogą dać inną sumę niż w historycznym EXE.
 
 ## Dane wejściowe
 
@@ -45,3 +45,9 @@ Zweryfikowane SHA-256 wejść PRG:
 - `prg-boundaries.json.gz` — `1e0607c9cb60cbfb1acc81890a839ea316dc061ca04ccd7302556a26e317ba07`
 
 Aby uruchomić kod bez PyInstallera, zainstaluj `requirements.txt`, skopiuj oba pliki PRG obok `GPS_Renamer.py` i uruchom `.\.venv\Scripts\python.exe GPS_Renamer.py`. Bez danych PRG interfejs uruchomi się, ale analiza lokalnych adresów będzie ograniczona.
+
+
+## 15.0: katalog wydań
+
+Z parametrem `-ReleaseRoot "D:\...\GPS Renamer"` wynik trafia od razu do `Wersje wydane\V15.0` we wspólnym katalogu projektu
+(obok `Kod` i `Konsultacje`). Bez parametru — jak dotąd do `dist`.

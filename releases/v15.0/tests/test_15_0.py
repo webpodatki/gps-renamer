@@ -49,7 +49,9 @@ def test_forest_range_and_subarea():
     subareas = {"features": [{"geometry": SQUARE, "properties": {
         "adr_for": "15-01-2-09-93C   -n   -00", "nazwa": "BDL_15_01_CHOCZEWO_2026"}}]}
     sub = terrain.parse_subarea(subareas, LAT, LON)
-    assert sub == {"division": "93C", "subarea": "n", "district": "Choczewo"}
+    assert sub == {"division": "93C", "subarea": "n", "district": "Choczewo", "address": "15-01-2-09-93C -n -00"}
+    info = terrain.forest_info(forest, sub)
+    assert info["oddzial"] == "93C n" and info["nadlesnictwo"] == "Choczewo"
     parts, hint = terrain.forest_candidate(forest, sub, "Elbląg")
     assert parts == ("Elbląg", "leśn. Bażyny", "oddz. 93C")
     assert "Nadl. Choczewo" in hint and "wydz. n" in hint
@@ -74,8 +76,12 @@ def test_lookup_all_sources_offline_fake():
             return json.dumps({"elements": [{"tags": {"name": "Lasy Komunalne Bażantarnia", "landuse": "forest"}},
                                             {"tags": {"name": "Elbląg", "boundary": "administrative"}}]})
         raise AssertionError(url)
-    found, errors = terrain.lookup(LAT, LON, fetch=fake)
+    info = {}
+    found, errors = terrain.lookup(LAT, LON, fetch=fake, info=info)
     assert not errors
+    assert info["dzialka_id"] == "286101_1.0012.45/3" and info["lesnictwo"] == "Bażyny"
+    assert info["obszar"] == "Lasy Komunalne Bażantarnia"
+    assert terrain.lookup_info(LAT, LON, fetch=fake)["oddzial"] == "93C n"
     kinds = [kind for kind, _, _ in found]
     assert kinds == ["parcel", "forest", "area"]
     assert found[2][1] == ("Elbląg", "Lasy Komunalne Bażantarnia", "")
@@ -168,3 +174,79 @@ def test_completeness_and_html():
     assert check["percent"] == 67
     text = build_html(folder="C:/zdjecia", photos=photos, objects=objects, list_name="Lista", version="15.0")
     assert "Obiekty bez zdjęcia: 1" in text and "2 z 3" in text
+
+
+def test_info_cache(tmp_path):
+    cache = terrain.InfoCache(tmp_path / "teren.json")
+    cache.put(LAT, LON, {"dzialka_id": "X", "inne": 1})
+    cache.save()
+    again = terrain.InfoCache(tmp_path / "teren.json")
+    assert again.get(LAT + 0.00001, LON)["dzialka_id"] == "X" and "inne" not in again.get(LAT, LON)
+
+
+def test_name_templates():
+    from app_core import NameModel
+    model = NameModel()
+    assert model.template() == "Standard"
+    model.apply_template("Inwentaryzacja (fid na początku)")
+    parts = model.compose(date="2026-12-18", time="10-00", place=["Braniewo", "700-lecia", "39"], fid="4127",
+                          camera="Canon")
+    assert parts[:2] == ["fid 4127", "Braniewo"] and "Canon" not in parts
+    model.camera = True
+    assert model.template() == "Własny"
+
+
+# ------------------------------------------------------------------ trasy: TCX i plan
+def test_tcx_track(tmp_path):
+    from gpx_track import Track
+    path = tmp_path / "bieg.tcx"
+    path.write_text('<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/'
+                    'TrainingCenterDatabase/v2"><Activities><Activity><Lap><Track>'
+                    '<Trackpoint><Time>2026-12-13T11:44:00Z</Time><Position><LatitudeDegrees>54.18</LatitudeDegrees>'
+                    '<LongitudeDegrees>19.45</LongitudeDegrees></Position></Trackpoint>'
+                    '<Trackpoint><Time>2026-12-13T11:45:00Z</Time><Position><LatitudeDegrees>54.181</LatitudeDegrees>'
+                    '<LongitudeDegrees>19.451</LongitudeDegrees></Position></Trackpoint>'
+                    '</Track></Lap></Activity></Activities></TrainingCenterDatabase>', encoding="utf-8")
+    track = Track.from_file(path)
+    assert len(track.points) == 2 and track.length_m() > 100
+
+
+def test_plan_kml_and_gpx_without_time(tmp_path):
+    from gpx_track import is_plan, read_plan
+    kml = tmp_path / "plan.kml"
+    kml.write_text('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Trasa</name><LineString>'
+                   '<coordinates>19.45,54.18,0 19.46,54.19,0</coordinates></LineString></Placemark>'
+                   '<Placemark><name>Słup 5</name><Point><coordinates>19.455,54.185</coordinates></Point></Placemark>'
+                   '</Document></kml>', encoding="utf-8")
+    plan = read_plan(kml)
+    assert plan["lines"] == [[(54.18, 19.45), (54.19, 19.46)]] and plan["points"] == [(54.185, 19.455, "Słup 5")]
+    gpx = tmp_path / "jutro.gpx"
+    gpx.write_text('<gpx><rte><rtept lat="54.1" lon="19.4"/><rtept lat="54.2" lon="19.5"/></rte></gpx>', encoding="utf-8")
+    assert is_plan(kml) and is_plan(gpx)
+    assert read_plan(gpx)["lines"] == [[(54.1, 19.4), (54.2, 19.5)]]
+    from view_map import build_route_html
+    assert "Plan trasy" in build_route_html({}, plan=[plan])
+
+
+# ------------------------------------------------------------------ moduł dla innych programów
+def test_core_module(tmp_path):
+    from PIL import Image
+    import gps_renamer_core as grc
+    image = Image.new("RGB", (8, 8))
+    exif = Image.Exif()
+    exif[306] = "2026:12:13 12:44:52"
+    gps = exif.get_ifd(0x8825)
+    gps.update({1: "N", 2: (54.0, 10.0, 54.336), 3: "E", 4: (19.0, 27.0, 17.604), 17: 72.0})
+    image.save(tmp_path / "a.jpg", exif=exif)
+    photo = grc.read_photos(tmp_path)[0]
+    assert abs(photo["lat"] - LAT) < 1e-5 and abs(photo["lon"] - LON) < 1e-5 and photo["direction"] == 72.0
+    path = tmp_path / "lista.csv"
+    _csv(path, [["ID", "Typ", "lat", "lon"], ["S-1", "słup", str(LAT + .0001), str(LON + .0002)]])
+    objects = grc.load_objects(path)
+    match = grc.match_photos([photo], objects)[0]
+    assert match["id"] == "S-1" and match["meters"] < 30
+    name = grc.file_name(photo, ("Elbląg", "słup S-1", ""), camera="OnePlus 12")
+    assert name == "Elbląg - słup S-1 - OnePlus 12 - 2026-12-13 - 12-44 - 001.jpg"
+    out = grc.write_geopackage(tmp_path / "x.gpkg", [photo])
+    with sqlite3.connect(out) as db:
+        assert db.execute("SELECT nazwa, kierunek FROM zdjecia").fetchone() == ("a.jpg", 72.0)

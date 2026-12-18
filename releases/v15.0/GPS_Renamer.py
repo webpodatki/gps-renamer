@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 14.0 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 15.0 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -49,7 +49,7 @@ from object_list import (DONE, MISSING, PENDING, ObjectList, Project, apply_obje
 from countries import HOME_COUNTRY, country_at
 from overpass_area import OverpassArea
 from camera_stats import COLUMNS as STATS_COLUMNS, SHORT_TITLES as STATS_SHORT_TITLES, CameraStats
-from gpx_track import Track, folder_tracks
+from gpx_track import TRACK_SUFFIXES, Track, folder_tracks, is_plan, read_plan
 from prg_regions import Regions, data_directory, ensure_region, REGION_NAMES
 
 from PIL import Image
@@ -129,6 +129,7 @@ RENAME_JOURNAL_NAME = "GPS_Renamer_dziennik_zmian.json"
 DATA_FOLDER_NAME = "GPS_Renamer_Dane"
 GEOPACKAGE_NAME = "GPS_Renamer_QGIS.gpkg"  # 15.0
 PDF_REPORT_NAME = "GPS_Renamer_raport.pdf"  # 15.0
+TERRAIN_FILE_NAME = "teren.json"  # 15.0: działki i lasy dla punktów zdjęć
 EMAIL = os.environ.get("GPS_RENAMER_CONTACT", "").strip()
 EXTENSIONS = {".jpg", ".jpeg"}
 
@@ -198,7 +199,7 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-APP_VERSION = "14.0"
+APP_VERSION = "15.0"
 # 12.5: porównanie GPS telefonu z trasą GPX z zegarka.
 GPX_CONFLICT_M = 30      # różnica telefon–zegarek, od której zdjęcie idzie do sprawdzenia
 GPX_STALE_S = 15         # pozycja w telefonie starsza niż tyle sekund — pierwszeństwo ma trasa z zegarka
@@ -1455,7 +1456,7 @@ class WorkbenchBackend:
     def pdf_path(self):
         return self.results_folder() / PDF_REPORT_NAME
 
-    def export_items(self):
+    def export_items(self, with_terrain=True):
         """Zdjęcia z nazwą zmienioną (●) i zatwierdzone (✔) oraz obiekty listy — wspólne dane GeoPackage i PDF."""
         project = getattr(self.app, "project", None)
         objects = project.objects if project is not None else None
@@ -1485,6 +1486,11 @@ class WorkbenchBackend:
             if photo.confirmed and photo.address and photo.name not in done and (self.folder / photo.name).is_file():
                 photos.append(photo_item(photo.name, rows.get(photo.name, {}), photo.gps, photo.address,
                                          "zatwierdzony"))
+        if with_terrain:
+            cache = self.terrain_cache()
+            for item in photos:
+                if item.get("lat") is not None:
+                    item.update(cache.get(item["lat"], item["lon"]) or {})
         items = []
         if project is not None:
             states = project.states(getattr(project, "session", None))
@@ -1497,6 +1503,40 @@ class WorkbenchBackend:
                               "liczba_zdjec": info["photos"], "data_zdjec": ", ".join(info["dates"]),
                               "notatka": "; ".join(info.get("notes", []))})
         return photos, items
+
+    def terrain_cache(self):
+        import terrain
+        return terrain.InfoCache(self.results_folder() / TERRAIN_FILE_NAME)
+
+    def store_terrain(self, lat, lon, info):
+        """15.0: działka i las dla punktu zdjęcia (z propozycji terenowych) — do kolumn GeoPackage."""
+        if not info:
+            return
+        cache = self.terrain_cache()
+        cache.put(lat, lon, info)
+        cache.save()
+
+    def missing_terrain(self):
+        """Punkty zdjęć (do GeoPackage) bez danych działki/lasu."""
+        cache = self.terrain_cache()
+        photos, _ = self.export_items(with_terrain=False)
+        return sorted({(round(p["lat"], 4), round(p["lon"], 4)) for p in photos
+                       if p.get("lat") is not None and cache.get(p["lat"], p["lon"]) is None})
+
+    def fill_terrain(self, points, fetch, progress=lambda done, total: None):
+        """Uzupełnia działki i lasy dla podanych punktów (wołane w osobnym wątku). Zwraca liczbę błędów."""
+        import terrain
+        cache, errors = self.terrain_cache(), 0
+        for index, (lat, lon) in enumerate(points, 1):
+            try:
+                cache.put(lat, lon, terrain.lookup_info(lat, lon, fetch=fetch))
+            except Exception:
+                errors += 1
+            progress(index, len(points))
+            if index % 10 == 0:
+                cache.save()
+        cache.save()
+        return errors
 
     def save_geopackage(self):
         """15.0: GeoPackage EPSG:2180 dla QGIS (zdjęcia ze ścieżką jako załącznik + obiekty listy)."""
@@ -1742,7 +1782,7 @@ class GPSRenamerApp:
         self.folder_btn = self.photo_tile.add_button("Otwórz folder", self.open_folder)
         self.folder_btn.setToolTip("Otwiera folder zdjęć w Eksploratorze Windows.")
         self.track_tile = Tile("route", "Trasy")
-        self.track_btn = self.track_tile.add_button("Wczytaj GPX / FIT…", self.choose_track)
+        self.track_btn = self.track_tile.add_button("Wczytaj trasę / plan…", self.choose_track)
         self.track_folder_btn = self.track_tile.add_button("Folder z trasami…", self.choose_track_folder)
         self.track_combo = self.track_tile.combo
         self.track_combo.activated.connect(self._on_track_combo)
@@ -3108,7 +3148,18 @@ class GPSRenamerApp:
         folder = saved.get("gpx_folder") or ""
         self.track_folder = folder if folder and Path(folder).is_dir() else ""
         self.track_choice = saved.get("gpx_choice", "") if saved.get("gpx_choice", "") in self.track_paths else ""
+        self.plan_paths = [path for path in saved.get("plan_paths") or [] if Path(path).is_file()]  # 15.0
         return self._build_track()
+
+    def plan_data(self):
+        """15.0: wczytane plany tras (GPX bez czasu / KML) dla mapy trasy."""
+        out = []
+        for path in getattr(self, "plan_paths", []):
+            try:
+                out.append(read_plan(path))
+            except (OSError, ValueError, ET.ParseError) as exc:
+                log_error(f"Plan trasy {path}: {exc}")
+        return out
 
     def _build_track(self):
         paths = [self.track_choice] if self.track_choice else list(self.track_paths)
@@ -3149,16 +3200,20 @@ class GPSRenamerApp:
         elif folder:
             tile.set_info(f"Folder z trasami: <b>{_html_escape(Path(folder).name)}</b>",
                           "Przy analizie program weźmie trasy z dni zdjęć.")
+        elif getattr(self, "plan_paths", []):
+            tile.set_info("Plan trasy: <b>" + _html_escape(", ".join(Path(p).stem for p in self.plan_paths)) + "</b>",
+                          "Widoczny na mapie trasy (zielona kropkowana linia).")
         else:
-            tile.set_info("Brak tras (opcjonalnie).", "GPX lub FIT z zegarka/telefonu albo folder z trasami.")
-        tip = ("Plik GPX lub FIT z zapisem trasy (np. Strava, Garmin, OsmAnd, zegarek); można dodać kilka plików.\n"
+            tile.set_info("Brak tras (opcjonalnie).", "GPX, FIT lub TCX z zegarka/telefonu, plan KML albo folder z trasami.")
+        tip = ("Plik GPX, FIT lub TCX z zapisem trasy (np. Strava, Garmin, OsmAnd, zegarek); można dodać kilka plików.\n"
+               "KML albo GPX bez czasu (np. trasa narysowana w Google My Maps) — „plan trasy” na mapie trasy.\n"
                "Zdjęcia bez GPS lub z zamrożonym GPS dostaną podpowiedź pozycji z trasy.\n"
                "„Folder z trasami…” — program sam weźmie z folderu trasy z dni, w których zrobiono zdjęcia.")
         if folder:
             tip += f"\n\nFolder z trasami: {folder}"
         tile.info.setToolTip(track.summary() + "\n\n" + tip if track else tip)
         self.track_btn.setToolTip(tip)
-        self.track_drop_btn.setVisible(bool(paths or folder))
+        self.track_drop_btn.setVisible(bool(paths or folder or getattr(self, "plan_paths", [])))
 
     def _on_track_combo(self, index):
         self.track_choice = self.track_combo.itemData(index) or ""
@@ -3179,7 +3234,7 @@ class GPSRenamerApp:
         _save_user_setting("gpx_folder", self.track_folder)
         self._refresh_track_controls()
         count = sum(1 for pattern in ("*", "*/*") for path in Path(folder).glob(pattern)
-                    if path.suffix.casefold() in (".gpx", ".fit"))
+                    if path.suffix.casefold() in TRACK_SUFFIXES)
         self.events.put(("log", f"Folder z trasami: {self.track_folder} ({count} plików GPX). Przy analizie "
                                 "program sam weźmie trasy z dni, w których zrobiono zdjęcia."))
 
@@ -3207,7 +3262,26 @@ class GPSRenamerApp:
     def choose_track(self):
         """12.4: „Wczytaj…” dodaje pliki GPX do wczytanych (można zaznaczyć kilka naraz)."""
         paths, _ = QFileDialog.getOpenFileNames(self.root, "Wybierz trasę GPX (można kilka plików)", "",
-                                                "Trasa GPX lub FIT (*.gpx *.fit);;Wszystkie pliki (*)", options=FILE_DIALOG_OPTIONS)
+                                                "Trasa GPX, FIT, TCX albo plan KML (*.gpx *.fit *.tcx *.kml);;"
+                                                "Wszystkie pliki (*)", options=FILE_DIALOG_OPTIONS)
+        if not paths:
+            return
+        # 15.0: KML i GPX bez czasu to „plan trasy” (np. plan na jutro) — rysowany na mapie trasy, nie do korelacji.
+        plans = [path for path in paths if is_plan(path)]
+        paths = [path for path in paths if path not in plans]
+        if plans:
+            try:
+                for path in plans:
+                    read_plan(path)
+            except (OSError, ValueError, ET.ParseError) as exc:
+                QMessageBox.warning(self.root, "Plan trasy", f"Nie udało się wczytać planu.\n\n{exc}")
+                return
+            known = {str(Path(path)).casefold() for path in self.plan_paths}
+            self.plan_paths += [path for path in plans if str(Path(path)).casefold() not in known]
+            _save_user_setting("plan_paths", list(self.plan_paths))
+            self._refresh_track_controls()
+            self.events.put(("log", f"Wczytano plan trasy: {', '.join(Path(p).name for p in plans)} — "
+                                    "widać go na mapie trasy (zielona kropkowana linia)."))
         if not paths:
             return
         try:
@@ -3226,6 +3300,12 @@ class GPSRenamerApp:
 
     def detach_track(self):
         """12.4: odłącza wybraną trasę albo — gdy wybrane „Wszystkie trasy” — wszystkie."""
+        if not self.track_paths and getattr(self, "plan_paths", []) and not getattr(self, "track_folder", ""):
+            if QMessageBox.question(self.root, "Plan trasy", "Odłączyć plan trasy?") == QMessageBox.StandardButton.Yes:
+                self.plan_paths = []
+                _save_user_setting("plan_paths", [])
+                self._refresh_track_controls()
+            return
         if not self.track_paths and getattr(self, "track_folder", ""):
             if QMessageBox.question(self.root, "Trasa GPX", f"Odłączyć folder z trasami?\n{self.track_folder}") \
                     == QMessageBox.StandardButton.Yes:

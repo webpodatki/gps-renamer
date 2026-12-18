@@ -35,6 +35,15 @@ NAME_FIELDS = ("country", "place", "fid", "note", "camera", "date")
 FIELD_TITLES = {"country": "Kraj", "place": "Miejsce", "fid": "fid budynku", "note": "Notatka",
                 "camera": "Aparat", "date": "Data"}
 NOTE_LIMIT = 40
+# 15.0: kolejności pól i gotowe szablony nazw (ustawienia „Nazwa” — lista „Szablon”).
+ORDERS = ("place_date", "date_place", "fid_place")
+NAME_TEMPLATES = {
+    "Standard": {"order": "place_date", "country": False, "camera": True, "fid": True, "note": False},
+    "Od daty": {"order": "date_place", "country": False, "camera": True, "fid": True, "note": False},
+    "Inwentaryzacja (fid na początku)": {"order": "fid_place", "country": False, "camera": False, "fid": True,
+                                         "note": True},
+    "Krótka": {"order": "place_date", "country": False, "camera": False, "fid": False, "note": False},
+}
 
 
 def _clean(value):
@@ -76,7 +85,7 @@ class NameModel:
         data = data if isinstance(data, dict) else {}
         model = cls()
         order = data.get("name_order", model.order)
-        model.order = order if order in ("place_date", "date_place") else model.order
+        model.order = order if order in ORDERS else model.order
         for key in ("country", "camera", "fid", "note"):
             value = data.get(f"name_{key}")
             if isinstance(value, bool):
@@ -107,8 +116,23 @@ class NameModel:
             place_parts.append(note_text(note))  # notatka zawsze za adresem (i fid), przed aparatem
         if self.camera and camera:
             place_parts.append(camera)
+        if self.order == "fid_place" and self.fid and fid and fid_text(fid) in place_parts:
+            # 15.0: szablon „Inwentaryzacja” — fid obiektu na początku nazwy (sortowanie po obiekcie).
+            place_parts.remove(fid_text(fid))
+            place_parts.insert(0, fid_text(fid))
         parts = [date, time, *place_parts] if self.order == "date_place" else [*place_parts, date, time]
         return [part for part in parts if part]
+
+    def template(self):
+        """15.0: nazwa szablonu pasującego do ustawień albo „Własny”."""
+        for name, values in NAME_TEMPLATES.items():
+            if all(getattr(self, key) == value for key, value in values.items()):
+                return name
+        return "Własny"
+
+    def apply_template(self, name):
+        for key, value in NAME_TEMPLATES.get(name, {}).items():
+            setattr(self, key, value)
 
     def example(self, with_fid=True):
         parts = self.compose(date="2026-11-26", time="10-15", place=["Gdańsk", "Ogarna", "128"],

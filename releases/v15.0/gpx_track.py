@@ -57,6 +57,21 @@ class Track:
             return cls(points, path.stem)
         root = ET.parse(path).getroot()
         points = []
+        if path.suffix.casefold() == ".tcx":  # 15.0: Garmin Training Center (TCX) — Trackpoint/Time/Position
+            for element in root.iter():
+                if element.tag.rsplit("}", 1)[-1] != "Trackpoint":
+                    continue
+                values = {child.tag.rsplit("}", 1)[-1]: child for child in element.iter()}
+                try:
+                    when = _parse_time(values["Time"].text)
+                    lat, lon = float(values["LatitudeDegrees"].text), float(values["LongitudeDegrees"].text)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if when is not None:
+                    points.append((to_local(when) if to_local else when.astimezone().replace(tzinfo=None), lat, lon))
+            if not points:
+                raise ValueError("Plik TCX nie zawiera punktów trasy z czasem i pozycją.")
+            return cls(points, path.stem)
         for element in root.iter():
             tag = element.tag.rsplit("}", 1)[-1]
             if tag not in ("trkpt", "rtept", "wpt"):
@@ -275,6 +290,12 @@ def first_time(path, limit=262144):
             return None
         return points[0][0] if points else None
     import re
+    if str(path).casefold().endswith(".tcx"):
+        try:
+            track = Track.from_file(path)
+        except (OSError, ValueError, ET.ParseError):
+            return None
+        return track.points[0][0].astimezone() if track.points else None
     if _TRKPT_TIME is None:
         _TRKPT_TIME = re.compile(rb"<(?:\w+:)?trkpt\b[^>]*>.*?<(?:\w+:)?time>([^<]+)</", re.S)
     try:
@@ -298,9 +319,82 @@ def folder_tracks(folder, dates, margin_days=1):
             wanted.add(day + timedelta(days=shift))
     found = []
     candidates = [path for pattern in ("*", "*/*") for path in folder.glob(pattern)
-                  if path.suffix.casefold() in (".gpx", ".fit")]  # 14.0: także FIT
+                  if path.suffix.casefold() in TRACK_SUFFIXES]  # 14.0: także FIT, 15.0: TCX
     for path in sorted(set(candidates)):
         moment = first_time(path)
         if moment is not None and moment.astimezone().date() in wanted:
             found.append(str(path))
     return found
+
+
+# --------------------------------------------------------------------------- 15.0: plan trasy
+TRACK_SUFFIXES = (".gpx", ".fit", ".tcx")
+PLAN_SUFFIXES = (".gpx", ".kml")
+
+
+def read_plan(path):
+    """15.0: „plan na jutro” — linie trasy i punkty z GPX (także bez czasu) albo KML (Google Earth, My Maps).
+    Zwraca {"lines": [[(lat, lon), …], …], "points": [(lat, lon, nazwa), …], "name": nazwa pliku}."""
+    path = Path(path)
+    root = ET.parse(path).getroot()
+    lines, points = [], []
+
+    def tag(element):
+        return element.tag.rsplit("}", 1)[-1]
+    if path.suffix.casefold() == ".kml":
+        for placemark in root.iter():
+            if tag(placemark) != "Placemark":
+                continue
+            name = next((child.text or "" for child in placemark if tag(child) == "name"), "")
+            for element in placemark.iter():
+                if tag(element) != "coordinates" or not element.text:
+                    continue
+                coords = []
+                for chunk in element.text.split():
+                    values = chunk.split(",")
+                    try:
+                        coords.append((float(values[1]), float(values[0])))
+                    except (IndexError, ValueError):
+                        continue
+                if len(coords) == 1:
+                    points.append((*coords[0], name.strip()))
+                elif coords:
+                    lines.append(coords)
+    else:
+        for element in root.iter():
+            kind = tag(element)
+            if kind in ("trkseg", "rte"):
+                coords = []
+                for point in element:
+                    if tag(point) in ("trkpt", "rtept"):
+                        try:
+                            coords.append((float(point.get("lat")), float(point.get("lon"))))
+                        except (TypeError, ValueError):
+                            continue
+                if coords:
+                    lines.append(coords)
+            elif kind == "wpt":
+                try:
+                    name = next((child.text or "" for child in element if tag(child) == "name"), "")
+                    points.append((float(element.get("lat")), float(element.get("lon")), name.strip()))
+                except (TypeError, ValueError):
+                    continue
+    if not lines and not points:
+        raise ValueError("Plik nie zawiera trasy ani punktów.")
+    return {"lines": lines, "points": points, "name": path.stem}
+
+
+def is_plan(path):
+    """KML zawsze; GPX bez czasu w punktach (narysowany w aplikacji/na mapie) — to plan, nie zapis trasy."""
+    path = Path(path)
+    if path.suffix.casefold() == ".kml":
+        return True
+    if path.suffix.casefold() != ".gpx":
+        return False
+    try:
+        Track.from_file(path)
+    except ValueError:
+        return True
+    except (OSError, ET.ParseError):
+        return False
+    return False
