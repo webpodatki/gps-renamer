@@ -12,7 +12,8 @@ Najważniejsze funkcje:
     match_photos(photos, objects, ...)  → najbliższy obiekt dla każdego zdjęcia (z uwzględnieniem kierunku)
     file_name(photo, parts, ...)        → nazwa pliku jak w programie (szablon NameModel)
     terrain_info(lat, lon)              → działka (ULDK GUGiK) i las (Bank Danych o Lasach) — online
-    write_geopackage(path, photos, objects) → GeoPackage EPSG:2180 z warstwami „zdjecia” i „obiekty”
+    write_geopackage(path, photos, objects, srs, tracks) → GeoPackage (EPSG:2180 albo inny) z warstwami „zdjecia”,
+        „obiekty” i (15.2) „trasy”
 
 Przykład:
     import gps_renamer_core as grc
@@ -132,8 +133,10 @@ def terrain_info(lat, lon, user_agent="GPS_Renamer_core"):
     return terrain.lookup_info(lat, lon, fetch=lambda url, data=None: terrain._get(url, data, user_agent))
 
 
-def write_geopackage(path, photos, objects=()):
-    """GeoPackage EPSG:2180 z warstwami „zdjecia” i „obiekty” (pola: geopackage.PHOTO_FIELDS / OBJECT_FIELDS).
+def write_geopackage(path, photos, objects=(), srs=2180, tracks=()):
+    """GeoPackage z warstwami „zdjecia” i „obiekty” (pola: geopackage.PHOTO_FIELDS / OBJECT_FIELDS).
+    15.2: srs — kod EPSG (2180, 2176–2179 albo inny; geopackage.resolve_srs("2000", długości) dobiera strefę PL-2000),
+    tracks — ślady {"points": [(lat, lon), …], pola TRACK_FIELDS} → warstwa „trasy” ze stylem z pola „kolor”.
     Zdjęcia z kluczem „path” dostają pole „sciezka” — w QGIS załącznik z podglądem."""
     prepared = []
     for photo in photos:
@@ -144,4 +147,4 @@ def write_geopackage(path, photos, objects=()):
         if item.get("time") and not item.get("data"):
             item["data"], item["godzina"] = item["time"].strftime("%Y-%m-%d"), item["time"].strftime("%H-%M")
         prepared.append(item)
-    return geopackage.write(path, prepared, objects)
+    return geopackage.write(path, prepared, objects, srs=srs, tracks=tracks)
