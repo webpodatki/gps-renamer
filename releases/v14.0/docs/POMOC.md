@@ -1,0 +1,239 @@
+# GPS Renamer 14.0 — przewodnik
+
+**Zdjęcia · Lokalizacje · Trasy · Dokumentacja**
+
+GPS Renamer zamienia nazwy w rodzaju `IMG_20261126_100015.jpg` na nazwy, które mówią, *gdzie* i *kiedy* zrobiono zdjęcie:
+
+> `Braniewo - 700-lecia - 39 - fid 4127 - Canon EOS R6 - 2026-11-26 - 10-00 - 001.jpg`
+
+Program sam czyta współrzędne GPS ze zdjęć, szuka adresów w urzędowej bazie punktów adresowych (PRG) — bez internetu — i proponuje adres dla każdej grupy zdjęć. Ty tylko sprawdzasz i zatwierdzasz. Wszystko da się cofnąć.
+
+Pełna lista funkcji: [FUNKCJE.md](FUNKCJE.md).
+
+---
+
+## Pierwsze 5 minut
+
+Ekran główny ma trzy kafelki i jeden duży przycisk. Tak wygląda cała praca:
+
+1. **Zdjęcia → Wybierz zdjęcia…** — wskaż pliki JPG albo **Cały folder…**. Kafelek pokaże, ile zdjęć wybrano, a po analizie: ile ma GPS, ile nie ma i z ilu aparatów pochodzą.
+2. *(opcjonalnie)* **Trasy** — jeśli nosiłeś zegarek albo nagrywałeś trasę w telefonie, wczytaj plik **GPX lub FIT**. Pomoże przy zdjęciach bez GPS i z „zamrożonym” GPS.
+   *(opcjonalnie)* **Lista budynków** — jeśli dokumentujesz konkretne budynki, wczytaj ich listę z Excela. Program będzie podpowiadał budynki z listy, dopisze **fid** do nazwy i sam prowadzi zakładkę z postępem w Excelu.
+3. **Uruchom analizę.** Widzisz procent, nazwę etapu i sześć liczb (zdjęcia, z GPS, bez GPS, lokalizacje, z propozycją, do sprawdzenia). Po analizie samo otwiera się okno **Sprawdź i zmień nazwy**.
+
+W oknie Sprawdź przechodzisz grupy po kolei: **klik w propozycję → ✔ Zatwierdź grupę** (albo Enter). Na koniec jeden przycisk **Zmień nazwy i zapisz Excel**. Gotowe.
+
+Pod kafelkami widać **przykładową nazwę** według Twoich ustawień i krótki pasek parametrów, np. „Promień 25 m · PRG offline · Online wyłączone · zmień ⚙”.
+
+> **Dobra rada na początek:** pierwszy raz spróbuj na kopii kilkunastu zdjęć. Zobaczysz, jak program myśli, a w razie czego **↶ Cofnij** przywraca stare nazwy.
+
+---
+
+## Ekran główny
+
+| Element | Do czego służy |
+|---|---|
+| **Ustawienia nazwy i wyszukiwania** | Kolejność i pola nazwy, promień, geokodowanie online, folder z trasami. |
+| **Statystyki aparatów** | Porównanie celności GPS Twoich telefonów i aparatów (zbierane ze wszystkich analiz). |
+| **Pomoc** (F1) | Ten przewodnik. |
+| Kafelek **Zdjęcia** | Wybierz zdjęcia… (pliki albo cały folder), Otwórz folder (Eksplorator). |
+| Kafelek **Trasy** | Wczytaj GPX / FIT…, Folder z trasami…, wybór trasy (gdy jest kilka), **×** odłącza. |
+| Kafelek **Lista budynków** | Wczytaj…, Otwórz w Excelu, stan ✔ ◐ ✖, wybór listy (gdy jest kilka), **×** odłącza. |
+| **Uruchom analizę** | Jeden przycisk na całą analizę. W trakcie: **Wstrzymaj** i **Zatrzymaj**. |
+| **Sprawdź i zmień nazwy →** | Pojawia się po analizie (gdy okno nie otworzyło się samo albo zostało zamknięte). |
+| **▸ Szczegóły** | Pełne podsumowanie analizy (wąska kolumna) i komunikaty programu. Domyślnie schowane. |
+| **Ostatnie prace** | Pod „Szczegółami”: ostatnie foldery (do 10; widać tyle, ile zmieści ekran, co najmniej 3) (data, liczba zdjęć, ile już zapisano, lista budynków). **Kontynuuj** wczytuje folder, listę, trasy i ustawienia nazwy, sam uruchamia analizę (z pamięci podręcznej — chwila) i otwiera okno Sprawdź na grupie, przy której przerwano pracę. Wybrane, ale jeszcze niezatwierdzone adresy (✎) też wracają. |
+| **Utwórz raport** | Raport w Excelu dla klienta (wyniki i kontrola lokalizacji). |
+| **Wyczyść cache** | Czyści pamięć podręczną adresów w folderze zdjęć i pobrane obszary OpenStreetMap. |
+
+Przyciski, które nie mają jeszcze danych (np. **Otwórz w Excelu** bez listy), są wyszarzone.
+
+---
+
+## Okno „Sprawdź i zmień nazwy”
+
+Okno ma trzy kolumny: **lista grup** (ok. 23% szerokości), **zdjęcia grupy** (ok. 32%) i **mapa** (ok. 45%). Granice przesuwasz suwakami — program zapamięta Twoje proporcje i zachowa je przy zmianie rozmiaru okna. Na wąskim ekranie prawy panel zwija się do paska z symbolami (▣ ⌖ ⓘ ▦). Dwuklik w belkę okna — pełny ekran.
+
+### Góra okna
+
+- **✔ Dane › ② Sprawdź › ③ Gotowe** — gdzie jesteś. Klik w **Dane** wraca do ekranu głównego, w **Gotowe** — pokazuje gotowe grupy.
+- **Lista: 27/698** — ile budynków z listy już udokumentowano.
+- **Zatwierdzone 3 z 9 grup · 31 z 48 zdjęć** z paskiem postępu. Te liczby zgadzają się z filtrem **Gotowe** (zatwierdzone ✔ + zapisane ●); pominięte zdjęcia nie są liczone.
+
+### Kolory — jedna paleta w całym programie
+
+| Znak | Kolor | Znaczy |
+|---|---|---|
+| ○ | szary | bez adresu — jeszcze nic nie wybrano |
+| ● | bursztyn | wymaga decyzji (filtr „Decyzja”, żółty baner z powodem) |
+| ✎ ● | niebieski | adres **wybrany**, jeszcze niezatwierdzony; niebieska ramka = najlepsza propozycja programu |
+| ✔ | zielony | **zatwierdzony** — czeka na zmianę nazwy |
+| ● | fiolet | **zapisany** — nazwa pliku już zmieniona |
+
+Te same kolory są na liście grup, na mapie, w legendach i w Excelu. Zieleń zawsze oznacza tylko „zatwierdzone”.
+
+### Lewa kolumna — lista grup
+
+- **Szukaj ulicy lub pliku** — filtruje listę.
+- **Sortuj: Adres / Czas.** „Czas” układa grupy w kolejności chodzenia po terenie i dzieli je na **bloki trasy**: nagłówek „Blok 2 · 11:05–11:40 · 0,8 km”. Skok o **300 m lub więcej** między kolejnymi zdjęciami (np. przejazd w inny rejon) zaczyna nowy blok — wtedy nagłówek mówi „skok 1,2 km”.
+- Przy „Czas” i kilku aparatach — **filtr aparatów** (marka, model, kropka w kolorze trasy). Wybrany aparat pokazuje tylko swoje zdjęcia: budynek sfotografowany dwoma telefonami ma wtedy dwie osobne grupy.
+- **Filtry z liczbami: Decyzja · Pewne · Gotowe · Pominięte.** Klik pokazuje tylko tę sekcję, drugi klik — wszystko.
+- Pod listą legenda kolorów.
+
+### Środkowa kolumna — zdjęcia grupy
+
+1. **Baner** (żółty) mówi, dlaczego program nie jest pewny, np. „trzy adresy w podobnej odległości (27–29 m), kierunek kadru wskazuje 39”.
+2. **Propozycje adresów** — każda z numerem budynku, fid (gdy budynek jest na liście) i źródłem: „z listy ✔ · 27 m · 4/4 zdj.” albo „PRG · 29 m”. Najlepsza ma **niebieską ramkę**. Nad propozycjami widać, kogo dotyczy klik: „dla całej grupy” albo „dla podświetlonych: 2 z 4 · Esc = cała grupa”.
+3. **Zdjęcia** z kolorowym paskiem (ten sam kolor co klin zdjęcia na mapie). Po wybraniu adresu pod nazwą pojawia się niebieskie **✎** z nową nazwą pliku. **Pomiń** odkłada zdjęcie do „Pominięte”.
+4. **Pola adresu** Miejscowość / Ulica / Numer z podpowiedziami (najpierw budynki z listy, potem PRG w okolicy), obok **✔ Zatwierdź grupę** i **Nazwa obszaru** (np. „Jezioro Drwęckie” zamiast ulicy).
+5. **Notatka** (np. „Szafka uszkodzona”) — trafia do Excela; z zaznaczonym **do nazwy pliku** także do nazwy.
+6. Na dole: **Adres dla grupy … · źródło · fid** i **Nowa nazwa**.
+
+**Jak pracować z grupą:**
+
+- **Podświetl** zdjęcia, których dotyczy wybór: klik, Ctrl + klik (dokłada), Shift + klik (zakres), Ctrl + A (wszystkie). Bez podświetlenia wybór dotyczy całej grupy.
+- **Kliknij propozycję** — adres dostają podświetlone zdjęcia (✎), a podświetlenie od razu się zwalnia, więc kolejny klik nie zmieni ich przez pomyłkę. Następny klik bez podświetlenia trafia tylko do zdjęć, które jeszcze nie mają adresu. Grupę można podzielić na kilka adresów: każdy dostaje inny kolor paska. Żeby zmienić adres już przypisanego zdjęcia, podświetl je ponownie.
+- **✔ Zatwierdź grupę** (Enter) — zdjęcia z adresem przechodzą do „Gotowe”, lista idzie do **następnej** grupy.
+- Prawy przycisk myszy na zdjęciu: Pokaż w folderze, Usuń przypisany adres, Wróć do sprawdzenia.
+
+### Prawy panel — Podgląd · Mapa · Informacje · Tabela
+
+- **Podgląd** — duże zdjęcie; przełącznik **Dopasuj / 100%** (przy 100% przewijasz zdjęcie). Klik — powiększenie w osobnym oknie.
+- **Mapa** — zdjęcia grupy (kropka = miejsce, klin = kierunek aparatu), propozycje i budynki z listy z **fid na etykiecie**. Mapa sama przybliża się do podświetlonych zdjęć (ok. 40 m dookoła). Klik w klin podświetla zdjęcie na liście, klik w budynek → **Wybierz ten budynek**. Pod mapą: **Grupa**, **Trasa** (cała trasa każdego aparatu, trasy GPX/FIT i budynki z listy; przy włączonej Trasie klik w grupę na liście przybliża mapę do jej zdjęć), **Mapa w nowym oknie ↗**, **OSM ↗** i **Geoportal ↗** — otwiera mapy.geoportal.gov.pl w przeglądarce dokładnie w miejscu zdjęcia.
+- **Informacje** — dane zapisane w zdjęciu (EXIF, IPTC, XMP); **Kopiuj wszystko**.
+- **Tabela** — zakładka „Dokumentacja zdjęciowa” tak, jak będzie w Excelu.
+
+### Dolna belka
+
+Przyciski stoją równo z kolumnami:
+
+- pod listą grup: **Wybierz najbliższe** (każde zdjęcie dostaje najbliższy adres ✎ — zostaje tylko przejrzeć) i **Zatwierdź pewne · N**;
+- pod zdjęciami: **Zmień nazwy i zapisz Excel · N zdjęć**, **↶ Cofnij · N** i **Otwórz Excel**.
+
+„Zmień nazwy i zapisz Excel” pokazuje jedną listę do potwierdzenia, zatwierdza wybrane adresy (✎) we wszystkich grupach, zmienia nazwy i od razu zapisuje Excel listy (gdy lista jest wczytana).
+
+### Klawisze
+
+| Klawisz | Działanie |
+|---|---|
+| **Enter** | ✔ Zatwierdź grupę (poza polami tekstowymi) |
+| **1–5** | wybór propozycji adresu |
+| **↑ ↓** | poprzednia / następna grupa |
+| **← →** | poprzednie / następne zdjęcie |
+| **Ctrl + A** | podświetl wszystkie zdjęcia grupy |
+| **Esc** | bez podświetlenia (cała grupa) |
+| **F3** | następna grupa, która wymaga decyzji (też link „Następna do decyzji ›” nad listą) |
+| **Delete** | Pomiń |
+| **Ctrl + Enter** | zatwierdź także z pola tekstowego |
+| **F1** | Pomoc |
+
+---
+
+## Trasy: GPX, FIT i Strava
+
+Trasa z zegarka albo telefonu pomaga, gdy telefon nie zapisał dobrej pozycji. Program **nigdy sam nie zatwierdza** adresu z trasy — podpowiada („⌖ trasa”) albo kieruje zdjęcie do sprawdzenia.
+
+- **Wczytaj GPX / FIT…** — pliki z dowolnego źródła (Garmin, Coros, Suunto, Strava, OsmAnd, Geo Tracker…). Można dodać kilka plików.
+- **Folder z trasami…** — wskaż folder, do którego zapisujesz trasy. Przy każdej analizie program sam weźmie pliki GPX i FIT z dni, w których zrobiono zdjęcia (także z podfolderów, jeden poziom w głąb).
+- Program wyrównuje różnicę zegarów zegarka i telefonu (do 3 min) i ostrzega, gdy pozycje z telefonu i zegarka różnią się o ponad 30 m.
+- **Mapa trasy** pokazuje trasę każdego aparatu osobnym kolorem, dzieli dni i rysuje przejazdy kropkowaną linią. Skok ≥ 300 m między zdjęciami nie jest łączony prostą linią.
+
+**Strava bez subskrypcji (działa dziś, za darmo):** na stronie strava.com otwórz trening → menu **⋯** → **Eksportuj GPX** i zapisz plik w folderze z trasami. Na zegarku uruchom trening (np. „Spacer”) na początku obchodu — samo liczenie kroków nie zapisuje trasy.
+
+**Pobieranie prosto ze Stravy** przyjdzie w wersji 14.1 jako opcja. Strava wymaga od każdej aplikacji korzystającej z jej API **płatnej subskrypcji** — użytkownik z subskrypcją zakłada własną „aplikację API” w Stravie i wpisuje jej klucz w Ustawieniach. Trasy będą zapisywane na Twoim dysku jako GPX.
+
+---
+
+## Lista budynków i fid
+
+1. **Wczytaj…** — Excel (.xlsx) albo CSV. Program sam rozpoznaje kolumny (miejscowość, ulica, numer, **fid**/ID, TERYT, współrzędne, liczba lokali) i pokazuje je do potwierdzenia. Wystarczy też jedna kolumna z adresem („Braniewo, Elbląska 18B”). Numery zamienione przez Excela na daty są naprawiane.
+2. Budynki z listy są **pierwsze w propozycjach** („z listy ✔”), a budynek, na który był skierowany aparat, dostaje ★.
+3. **fid w nazwie pliku** — dopisywany tylko wtedy, gdy adres pochodzi z listy budynków (można go wyłączyć w Ustawieniach).
+4. Każdy budynek ma jeden stan — ten sam na mapie, w Excelu i w raporcie:
+
+| Znak | Stan | Kolor |
+|---|---|---|
+| ✔ | **Udokumentowany** — zdjęcia mają już zmienione nazwy | fiolet |
+| ◐ | **Czeka na zapis** — zdjęcia dopasowane, nazwy jeszcze niezmienione | bursztyn |
+| ✖ | **Brak zdjęcia** | czerwony |
+
+5. **Zakładka „Dokumentacja zdjęciowa”** w pliku listy zapisuje się sama po każdej zmianie nazw i po cofnięciu (fid, województwo, adres, stan, daty, liczba zdjęć, notatki). Własne uwagi w kolumnie **Uwagi** nie są nadpisywane. Przed każdym zapisem program robi kopię pliku (ostatnie 20). Gdy plik jest otwarty w Excelu, program pokaże żółte ostrzeżenie i zapisze zmiany sam po zamknięciu pliku.
+6. **Kilka list** (np. Braniewo, Olsztyn) — program je pamięta; „Automatycznie” wybiera listę według miejscowości ze zdjęć. **×** odłącza listę — postęp zostaje.
+7. Na mapie trasy czerwone znaczniki pokazują budynki z listy do 30 m od trasy, które nie mają jeszcze zdjęcia — **„co pominąłem”** przed kolejnym wyjazdem.
+
+---
+
+## Ustawienia nazwy i wyszukiwania
+
+**Zakładka Nazwa**
+
+- **◉ Od miejsca** (`Gdańsk - Ogarna - 128 - … - data`) albo **○ Od daty** (`data - godzina - Gdańsk - …`).
+- Pola: **☐ Kraj** (wyłączony — kraj tylko przy zdjęciach spoza Polski), **☑ Aparat**, **☑ fid budynku**, **☐ Notatka** (włączona — każda notatka trafia do nazwy, skracana do 40 znaków; wyłączona — tylko notatki z zaznaczonym „do nazwy pliku”).
+- **Podgląd na żywo** pokazuje nazwę przy każdej zmianie. **Przywróć domyślne** wraca do ustawień fabrycznych.
+- **☑ Po analizie sam otwórz „Sprawdź i zmień nazwy”.**
+
+**Zakładka Wyszukiwanie** — promień **25 / 35 / 50 / 100 / 200 m** i **☐ Geokodowanie online** (wysyła tylko współrzędne, nie zdjęcia).
+
+**Zakładka Trasy** — folder z trasami i informacja o Stravie.
+
+Nowe ustawienia obowiązują od następnej analizy.
+
+---
+
+## Bezpieczeństwo i cofanie
+
+Program jest zbudowany tak, żeby **żadne zdjęcie nie mogło zginąć**:
+
+1. **Przed pierwszą zmianą nazwy** zapisuje plan całej operacji w dzienniku `GPS_Renamer_dziennik_zmian.json` w folderze zdjęć.
+2. **Nigdy nie nadpisuje** pliku. Kolizje nazw (dwa zdjęcia o tej samej nowej nazwie albo istniejący plik) są wykrywane, zanim cokolwiek się zmieni.
+3. Gdy plik jest **zablokowany** (otwarty w innym programie, chwilowo trzymany przez antywirus), program kilka razy ponawia próbę, a potem zatrzymuje się i mówi, którego pliku dotyczy.
+4. **Przerwanie w połowie** (zablokowany plik, wyłączony prąd) niczego nie gubi: dziennik wie, które zdjęcia już zmieniono, a **↶ Cofnij** przywraca ich poprzednie nazwy.
+5. **↶ Cofnij** cofa najpierw ostatnią decyzję adresową w oknie, a następnym kliknięciem — ostatnią zmianę nazw. Excel listy aktualizuje się przy tym sam (tylko gdy lista jest wczytana).
+6. Stan pracy (folder, trasy, lista, ustawienia, liczniki, wybrane adresy ✎ i pominięte zdjęcia) program zapisuje w pliku `GPS_Renamer_Dane\praca_gps_renamer.json` — z niego korzysta przycisk **Kontynuuj** na liście „Ostatnie prace”.
+7. Nieprzewidziany błąd nie znika po cichu: krótki komunikat pojawia się w oknie, a szczegóły w pliku **bledy.log** w folderze ustawień programu. Ten plik warto dołączyć do zgłoszenia.
+
+---
+
+## Prywatność
+
+- Z gotowymi bazami PRG **wszystko dzieje się na Twoim komputerze**. Zdjęcia nigdy nie są nigdzie wysyłane.
+- Baza PRG dla nowego województwa jest pobierana raz z GUGiK (zapytanie zawiera tylko kod województwa) i zapisywana w `%ProgramData%\GPS Renamer\PRG`.
+- **Geokodowanie online** (Nominatim, Overpass, punkty adresowe GUGiK) jest domyślnie wyłączone i wymaga świadomej zgody. Wysyła tylko współrzędne. Bez niego możesz doraźnie kliknąć „Dociągnij punkty adresowe GUGiK” albo „Szukaj adresu orientacyjnie w OpenStreetMap” (zdjęcia z zagranicy).
+- Przyciski **OSM ↗** i **Geoportal ↗** otwierają mapę w Twojej przeglądarce — wtedy współrzędne trafiają do tych serwisów.
+- Raport, dziennik i Excel zawierają nazwy plików, adresy i współrzędne — sprawdź je przed udostępnieniem.
+
+---
+
+## FAQ
+
+**Program nie znalazł adresu dla zdjęcia. Co robić?**
+Spójrz na mapę (zakładka Mapa) i kliknij budynek albo wpisz adres w pola — podpowiedzi pokażą ulice i numery z okolicy. Możesz też zwiększyć promień w Ustawieniach, kliknąć „Dociągnij punkty adresowe GUGiK” albo użyć **Nazwy obszaru**.
+
+**Zdjęcia z wnętrza budynku mają tę samą pozycję.**
+To „zamrożony GPS” — telefon w budynku nie widzi satelitów. Program to wykrywa i podpowiada adres zdjęcia zrobionego tuż przed wejściem („⇠ zdjęcie z 10:13”) i tuż po wyjściu. Rada: przed wejściem do klatki zrób jedno zdjęcie budynku z zewnątrz.
+
+**Skąd program wie, w którą stronę patrzył aparat?**
+Z kompasu zapisanego w zdjęciu. Robi to m.in. darmowa aplikacja **Open Camera** (Android) po włączeniu „Zapisuj kierunek kompasu”. Kierunek może tylko obniżyć pewność — nigdy sam nie zatwierdza adresu. Kompas warto skalibrować ruchem telefonu w kształcie ósemki.
+
+**Zdjęcia z zagranicy?**
+Za granicą nie ma bazy PRG, więc program podaje **adres orientacyjny z OpenStreetMap** („OSM ≈”, ulica albo nazwa miejsca, np. jeziora). Nazwy są miejscowe („Kaunas”), a kraj („Litwa”) stoi na początku nazwy pliku.
+
+**Zmieniłem ustawienia nazwy, a nazwy w oknie Sprawdź są stare.**
+Ustawienia działają od następnej analizy — kliknij **Uruchom analizę** jeszcze raz. Zatwierdzone adresy zostają.
+
+**Czy mogę pracować kilka dni nad jedną listą budynków?**
+Tak. Postęp listy jest zapisywany w projekcie (`%LOCALAPPDATA%\GPS_Renamer\Projekty`), a mapa trasy pokazuje kolejne dni osobno, z podsumowaniem: czas w terenie, km pieszo, zdjęcia na godzinę, udokumentowane budynki.
+
+**Jak zaktualizować program?**
+Raz na dobę program sprawdza na GitHubie, czy jest nowa wersja, i pokazuje dyskretny odnośnik na górnym pasku. Niczego nie pobiera sam. Nowa wersja instaluje się w tym samym folderze — ustawienia, bazy PRG, projekty i statystyki zostają.
+
+**Gdzie są moje dane?**
+Wyniki i pamięć podręczna — w folderze `GPS_Renamer_Dane` obok zdjęć. Ustawienia, projekty list i statystyki — w `%LOCALAPPDATA%\GPS_Renamer`. Bazy PRG — w `%ProgramData%\GPS Renamer\PRG`.
+
+---
+
+Copyright © 2026 Rafał Kotyła. Program jest udostępniony na licencji GNU General Public License w wersji 3 lub (według wyboru) dowolnej późniejszej — tekst licencji w pliku LICENSE.
+
+Autorzy: Rafał Kotyła — kierownik projektu; programiści AI — ChatGPT (pierwsze wersje, kompilacja dla Windows) i Claude (rozwój od wersji 12).
+
+PRG © GUGiK · mapy © OpenStreetMap contributors (ODbL) · Esri.
