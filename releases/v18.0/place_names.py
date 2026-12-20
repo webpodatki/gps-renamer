@@ -261,7 +261,7 @@ class PlaceFinder:
         self._remember(key, name)
         return name
 
-    def spot(self, lat, lon):
+    def spot(self, lat, lon, osm=True):
         key = self._key("o", lat, lon)
         known, cached = self._cached(key)
         if known:
@@ -271,7 +271,7 @@ class PlaceFinder:
         found = self._prng(",".join(SPOT_LAYERS), lat, lon, 900)  # trzy warstwy w jednym zapytaniu
         features, failed = found or [], found is None
         name = best_spot(features, lat, lon)
-        if not name:
+        if not name and osm:
             query = overpass_query(lat, lon).encode("utf-8")
             for url in OVERPASS_URLS:
                 try:

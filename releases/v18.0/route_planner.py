@@ -815,63 +815,69 @@ def _matches(filter_text, tags):
 
 
 # --------------------------------------------------------------------------- nazwa klikniętego punktu (OSM)
-AREA_PRIORITY = ((("historic", None), 1), (("tourism", "attraction|museum|zoo|theme_park"), 1),
-                 (("leisure", "park|garden|nature_reserve"), 2), (("landuse", "forest|cemetery"), 3),
-                 (("natural", "wood|water|beach"), 3), (("place", "suburb|quarter|neighbourhood|island|locality"), 4),
-                 (("boundary", "protected_area|national_park"), 5))
+# Nominatim /reverse (OpenStreetMap, bez klucza, ok. 1 s): najpierw obiekt w punkcie (pomnik przyrody, zabytek,
+# kościół, park…), potem nazwa okolicy (osiedle, przysiółek, uroczysko). Zasady serwisu: najwyżej 1 zapytanie/s.
+NOMINATIM_REVERSE = "https://nominatim.openstreetmap.org/reverse"
+NAME_CATEGORIES = ("natural", "historic", "tourism", "leisure", "place", "landuse", "waterway")
+AREA_TYPES = ("suburb", "quarter", "neighbourhood", "hamlet", "isolated_dwelling", "locality", "village", "town",
+              "city", "farm", "allotments", "island", "forest", "wood", "nature_reserve", "park")
+SKIP_NAMES = ("centrum", "śródmieście", "stare miasto")
+_last_reverse = [0.0]
 
 
-def point_name_query(lat, lon, meters=120):
-    """Overpass: nazwane obszary, w których leży punkt (zamek, park, las…), i nazwane obiekty tuż obok."""
-    areas = "".join(f'area.a["name"]["{k}"{"" if v is None else f"~\"^({v})$\""}];' for (k, v), _r in AREA_PRIORITY)
-    return (f"[out:json][timeout:25];is_in({lat:.6f},{lon:.6f})->.a;({areas});out tags;"
-            f'nwr(around:{meters},{lat:.6f},{lon:.6f})["name"]["denotation"="natural_monument"];out tags center 5;'
-            f'nwr(around:{meters},{lat:.6f},{lon:.6f})["name"][~"^(historic|tourism|natural|man_made)$"~"."];'
-            "out tags center 20;")
+def reverse_url(lat, lon, layer, zoom):
+    params = {"lat": f"{lat:.6f}", "lon": f"{lon:.6f}", "format": "jsonv2", "zoom": str(zoom), "layer": layer,
+              "accept-language": "pl"}
+    return f"{NOMINATIM_REVERSE}?{urllib.parse.urlencode(params)}"
 
 
-def parse_point_name(data, lat, lon):
-    """Najlepsza nazwa dla ludzi: pomnik przyrody obok › obszar (zamek, park, las) › nazwany obiekt obok."""
-    best_area, best_near = None, None
-    for element in data.get("elements") or []:
-        tags = element.get("tags") or {}
-        name = tags.get("name")
-        if not name:
-            continue
-        if element.get("type") == "area":
-            for (key, values), rank in AREA_PRIORITY:
-                if key in tags and (values is None or re.fullmatch(values, tags[key])):
-                    if best_area is None or rank < best_area[0]:
-                        best_area = (rank, name)
-                    break
-            continue
-        e_lat = element.get("lat", (element.get("center") or {}).get("lat"))
-        e_lon = element.get("lon", (element.get("center") or {}).get("lon"))
-        off = distance(lat, lon, e_lat, e_lon) if e_lat is not None else 999
-        if tags.get("denotation") == "natural_monument":
-            label, rank = (name if "pomnik" in name.lower() else f"pomnik przyrody {name}"), 0
-        elif tags.get("tourism") in ("information",) or tags.get("natural") in ("tree",) and not tags.get("denotation"):
-            continue
-        else:
-            label, rank = name, 2
-        if best_near is None or (rank, off) < best_near[:2]:
-            best_near = (rank, off, label)
-    if best_near and best_near[0] == 0:
-        return best_near[2]
-    if best_area:
-        return best_area[1]
-    return best_near[2] if best_near and best_near[1] <= 80 else ""
-
-
-def point_name(lat, lon, fetch=_fetch):
-    """Nazwa miejsca z OpenStreetMap ("" gdy nic albo brak sieci)."""
-    data = urllib.parse.urlencode({"data": point_name_query(lat, lon)}).encode()
-    for url in OVERPASS_URLS[:1]:
-        try:
-            return parse_point_name(json.loads(fetch(url, data=data, timeout=30)), lat, lon)
-        except (PlanError, ValueError):
+def parse_reverse_poi(item, lat, lon, meters=150):
+    """Obiekt w punkcie: pomnik przyrody, zabytek, kościół, park, punkt widokowy… ("" gdy nic sensownego)."""
+    name = (item or {}).get("name") or ""
+    category, kind = item.get("category", "") if item else "", item.get("type", "") if item else ""
+    if not name or "error" in (item or {}):
+        return ""
+    if not (category in NAME_CATEGORIES or (category == "amenity" and kind == "place_of_worship")
+            or (category == "building" and kind in ("church", "chapel", "cathedral"))):
+        return ""
+    try:
+        if distance(lat, lon, float(item["lat"]), float(item["lon"])) > meters:
             return ""
-    return ""
+    except (KeyError, TypeError, ValueError):
+        pass
+    if category == "natural" and kind == "tree" and "pomnik" not in name.lower() and not name.lower().startswith(
+            ("dąb", "lipa", "buk", "sosna", "jesion", "wiąz", "klon", "cis", "modrzew")):
+        return f"pomnik przyrody {name}"
+    return name
+
+
+def parse_reverse_area(item, town=""):
+    """Nazwa okolicy: osiedle, przysiółek, uroczysko, park ("" dla „Centrum” i nazwy samej miejscowości)."""
+    name = (item or {}).get("name") or ""
+    if not name or "error" in (item or {}):
+        return ""
+    if item.get("category") == "boundary" or name.lower() in SKIP_NAMES or name == town:
+        return ""
+    return name if item.get("addresstype") in AREA_TYPES or item.get("type") in AREA_TYPES else ""
+
+
+def _reverse(lat, lon, layer, zoom, fetch):
+    wait = 1.05 - (time.monotonic() - _last_reverse[0])
+    if wait > 0 and fetch is _fetch:
+        time.sleep(wait)
+    _last_reverse[0] = time.monotonic()
+    try:
+        return json.loads(fetch(reverse_url(lat, lon, layer, zoom), timeout=6))
+    except (PlanError, ValueError):
+        return {}
+
+
+def point_name(lat, lon, town="", fetch=_fetch):
+    """Nazwa miejsca z OpenStreetMap (Nominatim): obiekt w punkcie, a gdy brak — okolica. "" gdy nic."""
+    found = parse_reverse_poi(_reverse(lat, lon, "natural,poi,manmade", 18, fetch), lat, lon)
+    if found:
+        return found
+    return parse_reverse_area(_reverse(lat, lon, "address", 14, fetch), town)
 
 
 def poi_query(points, meters=300, places=True):

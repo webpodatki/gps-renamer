@@ -441,12 +441,13 @@ def test_points_get_names_not_coordinates(monkeypatch):
         def town(self, lat, lon):
             return "Braniewo"
 
-        def spot(self, lat, lon):
+        def spot(self, lat, lon, osm=True):
+            assert osm is False
             return ""
 
         def save(self):
             pass
-    monkeypatch.setattr(rp, "point_name", lambda lat, lon: "Park Miejski" if lat < 54.385 else "")
+    monkeypatch.setattr(rp, "point_name", lambda lat, lon, town="": "Park Miejski" if lat < 54.385 else "")
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
@@ -477,21 +478,31 @@ def test_points_get_names_not_coordinates(monkeypatch):
     assert app is not None
 
 
-def test_point_name_from_osm_prefers_monument_and_area():
-    lat, lon = 51.5, 20.5
-    data = {"elements": [
-        {"type": "area", "tags": {"name": "Rezerwat Bażantarnia", "boundary": "protected_area"}},
-        {"type": "area", "tags": {"name": "Bażantarnia", "landuse": "forest"}},
-        {"type": "node", "lat": lat + 0.0003, "lon": lon, "tags": {"name": "Kapliczka", "historic": "wayside_shrine"}}]}
-    assert rp.parse_point_name(data, lat, lon) == "Bażantarnia"
-    data["elements"].append({"type": "node", "lat": lat + 0.0005, "lon": lon,
-                             "tags": {"name": "Bartek", "natural": "tree", "denotation": "natural_monument"}})
-    assert rp.parse_point_name(data, lat, lon) == "pomnik przyrody Bartek"
-    castle = {"elements": [{"type": "area", "tags": {"name": "Zamek w Malborku", "historic": "castle"}},
-                           {"type": "area", "tags": {"name": "Malbork", "place": "suburb"}}]}
-    assert rp.parse_point_name(castle, lat, lon) == "Zamek w Malborku"
-    assert rp.parse_point_name({"elements": []}, lat, lon) == ""
-    query = rp.point_name_query(lat, lon)
-    assert "is_in(51.500000,20.500000)" in query and 'area.a["name"]["historic"];' in query
-    assert 'area.a["name"]["leisure"~"^(park|garden|nature_reserve)$"];' in query
-    assert rp.auto_name("Malbork", "Zamek w Malborku") == "Zamek w Malborku"
+def test_point_name_from_nominatim():
+    lat, lon = 50.98757, 20.65004
+    calls = []
+
+    def fetch(url, data=None, headers=None, timeout=25, method=None):
+        calls.append(url)
+        if "layer=natural" in url:
+            return json.dumps({"name": "Dąb Bartek", "category": "natural", "type": "tree",
+                               "lat": str(lat), "lon": str(lon)}).encode()
+        raise AssertionError(url)
+    assert rp.point_name(lat, lon, "Zagnańsk", fetch) == "Dąb Bartek" and len(calls) == 1
+    assert "nominatim.openstreetmap.org/reverse" in calls[0] and "zoom=18" in calls[0]
+    assert rp.parse_reverse_poi({"name": "Bartek", "category": "natural", "type": "tree", "lat": str(lat),
+                                 "lon": str(lon)}, lat, lon) == "pomnik przyrody Bartek"
+    assert rp.parse_reverse_poi({"name": "Żabka", "category": "shop", "type": "convenience"}, lat, lon) == ""
+    assert rp.parse_reverse_poi({"name": "Kościół św. Wojciecha", "category": "amenity", "type": "place_of_worship",
+                                 "lat": str(lat), "lon": str(lon + 0.01)}, lat, lon) == ""  # za daleko
+
+    def fetch2(url, data=None, headers=None, timeout=25, method=None):
+        if "layer=natural" in url:
+            return json.dumps({"error": "Unable to geocode"}).encode()
+        return json.dumps({"name": "Bażantarnia", "category": "place", "type": "suburb",
+                           "addresstype": "suburb"}).encode()
+    assert rp.point_name(54.177, 19.446, "Elbląg", fetch2) == "Bażantarnia"
+    assert rp.auto_name("Elbląg", "Bażantarnia") == "Bażantarnia, Elbląg"
+    assert rp.parse_reverse_area({"name": "UTC+01:00", "category": "boundary", "type": "timezone"}) == ""
+    assert rp.parse_reverse_area({"name": "Centrum", "category": "place", "addresstype": "suburb"}) == ""
+    assert rp.parse_reverse_area({"name": "Malbork", "category": "place", "addresstype": "town"}, "Malbork") == ""

@@ -1060,11 +1060,11 @@ class PlannerDialog(QDialog):
                 key = f"osm:{lat:.4f},{lon:.4f}"
                 spot = finder.cache.get(key)
                 if spot is None:
-                    spot = rp.point_name(lat, lon)
+                    spot = rp.point_name(lat, lon, town)
                     if spot:
                         finder.cache[key] = spot
                 if not spot:
-                    spot = finder.spot(lat, lon)
+                    spot = finder.spot(lat, lon, osm=False)  # rejestr PRNG; Overpass bywa zbyt wolny
                 found = rp.auto_name(town, spot)
                 if not found:
                     self._unnamed.add((lat, lon))  # bez sieci albo pustkowie — zostaje „Punkt N”
