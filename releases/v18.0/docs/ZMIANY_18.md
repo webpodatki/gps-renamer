@@ -4,7 +4,7 @@
 
 ## Planowanie trasy
 - **Sposób podróży** jak w Mapy.com: **Pieszo** (szlakami), **Szybki marsz**, **Rower górski**, **Rower szosowy**.
-- **Klik na mapie**: najpierw start A i meta B, potem każdy klik dodaje punkt **po drodze** (w miejscu, gdzie najmniej wydłuża trasę; meta zostaje metą). Przełącznik **Nowy punkt: po drodze / na koniec** pozwala przedłużać trasę za metę. **Przeciągnij punkt**, by go przesunąć; **klik na linii** dodaje punkt pośredni, który przeciągasz tam, którędy trasa ma iść. Prawy klik na punkcie — menu (nazwa, prosta linia, usuń).
+- **Klik na mapie**: najpierw start A i meta B, potem każdy klik dodaje punkt **po drodze** (w miejscu, gdzie najmniej wydłuża trasę; meta zostaje metą). Przełącznik **Nowy punkt: po drodze / na koniec** pozwala przedłużać trasę za metę. **Prawy klik na mapie** — menu „Dodaj do trasy”: po drodze, jako nową metę albo jako nowy start. **Przeciągnij punkt**, by go przesunąć; **klik na linii** dodaje punkt pośredni, który przeciągasz tam, którędy trasa ma iść. Prawy klik na punkcie — menu (nazwa, prosta linia, usuń).
 - **Lista punktów** po lewej: przeciąganiem albo przyciskami **↑ ↓** zmieniasz kolejność, w menu punktu **Ustaw jako metę**, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
 - **Okno da się układać:** krawędź między lewą kolumną a mapą i między mapą a dolnym panelem przesuwasz myszką. Dzień, słońce, pogoda, podpowiedź i kalorie chowają się pod zwijaną belką w Podsumowaniu, by lista punktów była jak najdłuższa.
 - **⇄ Odwróć**, **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.

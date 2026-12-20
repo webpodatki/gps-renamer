@@ -65,6 +65,7 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
 4. **Poprawianie trasy:**
    - **przeciągnij punkt** myszką, aby go przesunąć,
    - **kliknij na linii**, aby dodać punkt pośredni, i przeciągnij go tam, którędy trasa ma iść,
+   - **prawy klik na mapie** otwiera menu **Dodaj do trasy**: po drodze, jako nową metę albo jako nowy start,
    - **prawy klik na punkcie** otwiera menu: nazwa punktu, następny odcinek prostą linią albo po drogach, usuń,
    - na **liście punktów** po lewej zmienisz kolejność przeciąganiem albo przyciskami **↑ ↓** (zaznacz punkt i klikaj), a dwuklik zmienia nazwę; w menu punktu jest też **Ustaw jako metę**.
    - **szerokość okien:** złap krawędź między lewą kolumną a mapą (albo między mapą a profilem) i przesuń ją.

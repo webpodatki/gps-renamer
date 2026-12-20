@@ -61,6 +61,7 @@ L.control.scale({imperial:false}).addTo(map);
 const lay=L.layerGroup().addTo(map),wxLay=L.layerGroup().addTo(map),poiLay=L.layerGroup().addTo(map);let hl=null,first=true,busy=false;
 function send(t){console.log('GPSR|'+t);}
 map.on('click',e=>{if(busy)return;send('click|'+e.latlng.lat+'|'+e.latlng.lng);});
+map.on('contextmenu',e=>{if(busy)return;send('here|'+e.latlng.lat+'|'+e.latlng.lng);});
 function icon(t,c){return L.divIcon({className:'',iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk" style="background:'+c+'">'+t+'</div>'});}
 let logo=null;const Logo=L.Control.extend({options:{position:'bottomleft'},onAdd:function(){const a=L.DomUtil.create('a');
 a.href='https://mapy.com/';a.target='_blank';a.title='Routing by Mapy.com';a.innerHTML='<img src="https://api.mapy.com/img/api/logo.svg" style="height:30px;display:block">';return a;}});
@@ -288,6 +289,7 @@ class PlanMap(TripMap):
     clicked = Signal(float, float)
     moved = Signal(int, float, float)
     inserted = Signal(float, float)
+    here = Signal(float, float)
     menu = Signal(int)
     chosen = Signal(int)
     poi = Signal(int)
@@ -299,6 +301,8 @@ class PlanMap(TripMap):
                 self.clicked.emit(float(parts[1]), float(parts[2]))
             elif kind == "move":
                 self.moved.emit(int(parts[1]), float(parts[2]), float(parts[3]))
+            elif kind == "here":
+                self.here.emit(float(parts[1]), float(parts[2]))
             elif kind == "ins":
                 self.inserted.emit(float(parts[1]), float(parts[2]))
             elif kind == "menu":
@@ -311,6 +315,8 @@ class PlanMap(TripMap):
             pass
 
     def load(self, data):
+        if self.view is not None:  # prawy klik obsługuje nasze menu, nie menu przeglądarki
+            self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         if self.view is None:
             return
         html_text = PLAN_HTML.replace("ACC", ACC).replace("DATA", json.dumps(data))
@@ -347,6 +353,7 @@ class PlannerDialog(QDialog):
         self.keys = load_keys()
         self.straight_tool = False
         self.add_between = True
+        self._routing, self._route_again = False, False
         self._jobs, self._dirty, self._loaded = 0, False, False
         self.signals = _Signals()
         self.signals.done.connect(self._finished)
@@ -636,6 +643,7 @@ class PlannerDialog(QDialog):
         self.map.clicked.connect(self._map_click)
         self.map.moved.connect(self._map_move)
         self.map.inserted.connect(self._map_insert)
+        self.map.here.connect(self._map_menu)
         self.map.menu.connect(self._point_menu)
         self.map.chosen.connect(lambda i: self.point_list.setCurrentRow(i))
         splitter.addWidget(self.map)
@@ -700,7 +708,7 @@ class PlannerDialog(QDialog):
         splitter.setSizes([540, 220])
         column.addWidget(splitter, 1)
         self.status = QLabel("Klik na mapie = dodaj punkt · przeciągnij punkt = przesuń · klik na linii = punkt "
-                             "pośredni · prawy klik na punkcie = menu")
+                             "pośredni · prawy klik na mapie = dodaj do trasy · prawy klik na punkcie = menu")
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
         column.addWidget(self.status)
@@ -762,19 +770,26 @@ class PlannerDialog(QDialog):
         todo = rp.pending(self.plan)
         if not todo:
             return
-        plan, keys = self.plan, dict(self.keys)
+        if self._routing:  # poprzednie liczenie jeszcze trwa — po nim policzymy, co zostało
+            self._route_again = True
+            return
+        self._routing, self._route_again = True, False
+        # wątek liczy na kopii planu: zmiana punktów w trakcie (np. nowy punkt po drodze) nie miesza odcinków
+        plan = {"mode": self.plan["mode"], "points": copy.deepcopy(self.plan["points"]),
+                "segments": [dict(s) for s in self.plan["segments"]]}
+        keys = dict(self.keys)
         engine = keys.get("engine", "mapy")
 
         def work():
-            errors = []
+            errors, done = [], []
             for number in todo:
                 try:
-                    rp.route_segment(plan, number, keys, engine)
+                    done.append(rp.route_segment(plan, number, keys, engine))
                 except rp.PlanError as error:
                     errors.append(str(error))
                 except Exception as error:  # noqa: BLE001 — nie wywracamy okna przez jeden odcinek
                     errors.append(f"Nieoczekiwany błąd: {error}")
-            return errors
+            return errors, done
         self._run("route", work)
 
     def _run(self, name, work):
@@ -792,6 +807,14 @@ class PlannerDialog(QDialog):
     def _finished(self, name, result):
         self._jobs -= 1
         if name == "route":
+            self._routing = False
+            result, done = result if isinstance(result, tuple) else ([str(result)], [])
+            for segment in done:
+                rp.remember_segment(self.plan, segment)
+            again = self._route_again and not result
+            rp.pending(self.plan)  # wyniki z pamięci trafiają do bieżących odcinków
+            if again or (not result and rp.pending(self.plan)):
+                self._route_pending()
             self._fill_points()
             self._draw()
             self._summary()
@@ -907,16 +930,22 @@ class PlannerDialog(QDialog):
         return ""
 
     # ------------------------------------------------------------ akcje mapy
-    def _add_click(self, lat, lon, name=""):
+    def _add_click(self, lat, lon, name="", between=None):
         """Start i meta zostają: gdy są już dwa punkty, nowy trafia po drodze (tam, gdzie najmniej wydłuża
         trasę); przycisk „na koniec” przedłuża trasę za metę."""
         points = self.plan["points"]
-        if self.add_between and any(s.get("engine") == "gpx" for s in self.plan["segments"]):
+        between = self.add_between if between is None else between
+        if between == "start":
+            self._remember()
+            rp.add_point(self.plan, lat, lon, name=name, index=0, straight_line=self.straight_tool)
+            self._refresh()
+            return
+        if between and any(s.get("engine") == "gpx" for s in self.plan["segments"]):
             self.status.setText("Wczytany ślad zostaje bez zmian. Punkt po drodze: kliknij na linii śladu. "
                                 "Przedłużenie trasy: wybierz „na koniec”.")
             return
         self._remember()
-        if len(points) >= 2 and self.add_between:
+        if len(points) >= 2 and between:
             index = rp.insert_between(self.plan, lat, lon)
             if self.straight_tool:
                 points[index - 1]["straight"] = points[index]["straight"] = True
@@ -940,6 +969,19 @@ class PlannerDialog(QDialog):
         if self.plan["points"][index].get("auto_name"):  # nazwę wpisaną ręcznie zostawiamy
             self.plan["points"][index]["name"] = ""
         self._refresh()
+
+    def _map_menu(self, lat, lon):
+        """Prawy klik na mapie: dodaj to miejsce do trasy — po drodze, jako nową metę albo nowy start."""
+        from PySide6.QtGui import QCursor
+        menu = QMenu(self)
+        count = len(self.plan["points"])
+        if count >= 2:
+            menu.addAction("Dodaj do trasy — po drodze", lambda: self._add_click(lat, lon, between=True))
+        menu.addAction("Dodaj do trasy — jako nową metę" if count else "Ustaw tu start",
+                       lambda: self._add_click(lat, lon, between=False))
+        if count:
+            menu.addAction("Dodaj do trasy — jako nowy start", lambda: self._add_click(lat, lon, between="start"))
+        menu.exec(QCursor.pos())
 
     def _map_insert(self, lat, lon):
         self._remember()

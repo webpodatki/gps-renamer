@@ -648,3 +648,37 @@ def test_click_beside_loaded_gpx_keeps_track(monkeypatch):
     dialog._dirty = False
     dialog.map.close_bridge()
     app.processEvents()
+
+
+def test_point_added_while_routing_gets_routed(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {"mapy": "K"})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    jobs = []
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_run", lambda self, name, work: jobs.append((name, work)))
+
+    def fake(plan, number, keys, engine="mapy", fetch=None):
+        a, b = plan["points"][number], plan["points"][number + 1]
+        segment = plan["segments"][number]
+        segment.update(points=[[a["lat"], a["lon"], 0], [b["lat"], b["lon"], 0]], engine="mapy", surfaces=[],
+                       m=1000, steps=[])
+        return segment
+    monkeypatch.setattr(rp, "route_segment", fake)
+    dialog = qt_planner.PlannerDialog(plan=rp.new_plan())
+    dialog._map_click(54.15, 19.40)
+    dialog._map_click(54.36, 19.68)
+    assert len(jobs) == 1  # liczy się start → meta
+    dialog._map_click(54.30, 19.60)  # punkt po drodze w trakcie liczenia
+    assert len(jobs) == 1 and dialog._route_again
+    name, work = jobs.pop()
+    dialog._finished(name, work())  # stary wynik nie trafia do nowych odcinków, za to rusza nowe liczenie
+    assert len(jobs) == 1
+    name, work = jobs.pop()
+    dialog._finished(name, work())
+    assert not rp.pending(dialog.plan) and len(dialog.plan["segments"]) == 2
+    assert dialog.plan["segments"][1]["points"][-1][:2] == [54.36, 19.68]
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    app.processEvents()
