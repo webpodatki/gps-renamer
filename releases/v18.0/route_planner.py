@@ -807,8 +807,9 @@ def _trip_score(hourly, start, hours, reverse=False, sunrise=None, sunset=None, 
 
 
 def best_start(plan, result, summ=None, loop=None, now=None):
+    """Kiedy najlepiej wyjść i w którą stronę iść pętlę: {"start", "reverse", "better", "reasons"} albo None.
+    Dla dzisiejszego dnia bierze tylko godziny od teraz; nigdy nie obiecuje powrotu przed zmrokiem po zachodzie."""
     moment = now or datetime.now()
-    """Kiedy najlepiej wyjść i w którą stronę iść pętlę: {"start", "reverse", "better", "reasons"} albo None."""
     if not result or not result.get("hourly"):
         return None
     summ = summ or summary(plan)
@@ -825,33 +826,43 @@ def best_start(plan, result, summ=None, loop=None, now=None):
     current = _trip_score(result["hourly"], info["start"], hours, False, sunrise, sunset, weight)
     if current is None:
         return None
-    best = (current["score"], info["start"], False, current)
     base = info["start"]
+    past = day == moment.date() and base < moment
+    best = (math.inf, base, False, None) if past else (current["score"], base, False, current)
     for hour in sorted(range(5, 21), key=lambda h: abs(h - base.hour)):  # najpierw godziny bliskie wybranej
         for back in ((False, True) if loop else (False,)):
             start = base if hour == base.hour else datetime.combine(day, datetime.min.time()).replace(hour=hour)
-            if start != base and start < moment + timedelta(minutes=10):
+            if (start != base or past) and start < moment + timedelta(minutes=10):
                 continue  # godzina już minęła
             score = _trip_score(result["hourly"], start, hours, back, sunrise, sunset, weight)
             if score and score["score"] < best[0] - 0.05:
                 best = (score["score"], start, back, score)
     _s, start, back, chosen = best
+    if chosen is None:  # dziś nie zostało już żadne wyjście
+        return {"start": base, "reverse": False, "better": False, "reasons": [], "dark": True, "sunset": sunset,
+                "past": True}
     if back and chosen["head_late"] >= current["head_late"] - 0.1:
         # odwrócenie nie pomaga na wiatr — zostaje dotychczasowy kierunek (inne powody dotyczą godziny)
         same = _trip_score(result["hourly"], start, hours, False, sunrise, sunset, weight)
         if same:
             back, chosen = False, same
+    if chosen["dark"] > 0:  # żaden wariant nie kończy się za dnia — nie obiecujemy powrotu przed zmrokiem
+        return {"start": info["start"], "reverse": False, "better": False, "reasons": [], "dark": True,
+                "sunset": sunset, "past": past}
     if start == info["start"] and not back:
-        return {"start": start, "reverse": False, "better": False, "reasons": []}
+        return {"start": start, "reverse": False, "better": False, "reasons": [], "past": past}
     reasons = []
     if chosen["rain"] < current["rain"] - 0.1:
         reasons.append("mniej deszczu")
     if chosen["head_late"] < current["head_late"] - 0.1 and not back:
         reasons.append("mniej wiatru w twarz pod koniec")
-    if chosen["dark"] < current["dark"] - 0.1:
+    if chosen["dark"] == 0 and current["dark"] > 0:
         reasons.append("powrót przed zmrokiem")
-    if (not reasons and not back) or current["score"] - chosen["score"] < 0.3:  # różnica mała — wszystko jedno
+    if ((not reasons and not back) or current["score"] - chosen["score"] < 0.3) and not past \
+            and current["dark"] == 0:  # różnica mała — wszystko jedno
         return {"start": info["start"], "reverse": False, "better": False, "reasons": []}
+    if past and start != info["start"]:
+        reasons.insert(0, "wybrana godzina już minęła")
     return {"start": start, "reverse": back, "better": True, "reasons": reasons,
             "bike": plan.get("mode", "").startswith("bike")}
 
@@ -859,6 +870,12 @@ def best_start(plan, result, summ=None, loop=None, now=None):
 def best_start_text(advice, current=None):
     if not advice:
         return ""
+    if advice.get("dark"):
+        sunset = f" (zachód {advice['sunset']:%H:%M})" if advice.get("sunset") else ""
+        text = f"🌙 Tego dnia nie zdążysz przed zmrokiem{sunset}. Weź oświetlenie albo wybierz inny dzień"
+        return ("⏰ Wybrana godzina już minęła. " if advice.get("past") else "") + text + "."
+    if advice.get("past"):
+        return "⏰ Wybrana godzina już minęła — ustaw późniejszą."
     if not advice["better"]:
         return "👍 Godzina wyjścia i kierunek są dobre — lepszej pory na ten dzień nie widać."
     parts = []

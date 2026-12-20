@@ -564,3 +564,27 @@ def test_best_start_reverses_loop_for_tailwind_at_the_end():
     assert rainy["better"] and rainy["start"].hour < 9 and "mniej deszczu" in rainy["reasons"] and not rainy["reverse"]
     late = rp.best_start(plan, result(0, speed=5, rain_from=9), summ, now=datetime.fromisoformat(f"{day}T08:55"))
     assert not late["better"] or late["start"] >= datetime.fromisoformat(f"{day}T09:00")  # bez godzin z przeszłości
+
+
+def test_best_start_never_promises_daylight_after_sunset():
+    from datetime import datetime
+    plan = _plan("bike_road")
+    _route(plan, {"mapy": "K"})
+    day = "2026-12-20"
+    plan.update(day=day, start_time="18:00")
+    summ = rp.summary(plan)
+    samples = rp.weather_samples(plan, summ, count=3)
+    hours = [f"{day}T{h:02d}:00" for h in range(24)]
+    items = [{"hourly": {"time": hours, "temperature_2m": [3] * 24, "precipitation_probability": [0] * 24,
+                         "precipitation": [0] * 24, "weather_code": [1] * 24, "wind_speed_10m": [5] * 24,
+                         "wind_direction_10m": [0] * 24, "wind_gusts_10m": [8] * 24}} for _ in samples]
+    result = rp.parse_route_weather(items, samples, rp.all_points(plan))
+    advice = rp.best_start(plan, result, summ, now=datetime.fromisoformat(f"{day}T16:30"))
+    text = rp.best_start_text(advice)
+    assert not advice["better"] and "nie zdążysz przed zmrokiem" in text and "powrót przed zmrokiem" not in text
+    plan["start_time"] = "09:00"  # godzina już minęła, a do zachodu za mało czasu
+    text = rp.best_start_text(rp.best_start(plan, result, rp.summary(plan), now=datetime.fromisoformat(f"{day}T16:30")))
+    assert "już minęła" in text and "nie zdążysz" in text and "dobre" not in text
+    plan["start_time"] = "09:00"
+    morning = rp.best_start(plan, result, rp.summary(plan), now=datetime.fromisoformat(f"{day}T08:00"))
+    assert not morning["better"] and "dobre" in rp.best_start_text(morning)
