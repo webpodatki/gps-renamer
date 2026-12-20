@@ -648,3 +648,97 @@ def test_click_beside_loaded_gpx_keeps_track(monkeypatch):
     dialog._dirty = False
     dialog.map.close_bridge()
     app.processEvents()
+
+
+def test_point_added_while_routing_gets_routed(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {"mapy": "K"})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    jobs = []
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_run", lambda self, name, work: jobs.append((name, work)))
+
+    def fake(plan, number, keys, engine="mapy", fetch=None):
+        a, b = plan["points"][number], plan["points"][number + 1]
+        segment = plan["segments"][number]
+        segment.update(points=[[a["lat"], a["lon"], 0], [b["lat"], b["lon"], 0]], engine="mapy", surfaces=[],
+                       m=1000, steps=[])
+        return segment
+    monkeypatch.setattr(rp, "route_segment", fake)
+    dialog = qt_planner.PlannerDialog(plan=rp.new_plan())
+    dialog._map_click(54.15, 19.40)
+    dialog._map_click(54.36, 19.68)
+    assert len(jobs) == 1  # liczy się start → meta
+    dialog._map_click(54.30, 19.60)  # punkt po drodze w trakcie liczenia
+    assert len(jobs) == 1 and dialog._routing
+    name, work = jobs.pop()
+    dialog._finished(name, work())  # stary wynik nie trafia do nowych odcinków, za to rusza nowe liczenie
+    assert len(jobs) == 1
+    name, work = jobs.pop()
+    dialog._finished(name, work())
+    assert not rp.pending(dialog.plan) and len(dialog.plan["segments"]) == 2
+    assert dialog.plan["segments"][1]["points"][-1][:2] == [54.36, 19.68]
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    app.processEvents()
+
+
+def test_new_route_and_home_button(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication, QPushButton
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_route_pending", lambda self: None)
+    plan = rp.new_plan("bike_road")
+    rp.add_point(plan, 54.15, 19.40, straight_line=True)
+    rp.add_point(plan, 54.36, 19.68)
+    dialog = qt_planner.PlannerDialog(plan=plan)
+    texts = [b.text() for b in dialog.findChildren(QPushButton)]
+    assert "← Ekran główny" in texts and "+ Nowa trasa" in texts
+    dialog._new_route()  # bez zmian = bez pytania
+    assert dialog.plan["points"] == [] and dialog.plan["mode"] == "bike_road" and dialog.point_list.count() == 0
+    dialog.map.close_bridge()
+    app.processEvents()
+
+
+def test_failed_segment_marked_and_new_point_still_routed(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {"mapy": "K"})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    jobs = []
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_run", lambda self, name, work: jobs.append((name, work)))
+    bad = {"lat": 54.36}
+
+    def fake(plan, number, keys, engine="mapy", fetch=None):
+        a, b = plan["points"][number], plan["points"][number + 1]
+        if b["lat"] == bad["lat"] and len(plan["points"]) == 2:
+            raise rp.PlanError("Limit zapytań Mapy.com")
+        segment = plan["segments"][number]
+        segment.update(points=[[a["lat"], a["lon"], 0], [b["lat"], b["lon"], 0]], engine="mapy", surfaces=[],
+                       m=1000, steps=[])
+        return segment
+    monkeypatch.setattr(rp, "route_segment", fake)
+    dialog = qt_planner.PlannerDialog(plan=rp.new_plan())
+    dialog._map_click(54.15, 19.40)
+    dialog._map_click(54.36, 19.68)
+    dialog._map_click(54.30, 19.60)  # w trakcie liczenia
+    name, work = jobs.pop()
+    dialog._finished(name, work())  # start → meta: błąd; nowe odcinki liczą się dalej
+    assert len(jobs) == 1
+    name, work = jobs.pop()
+    dialog._finished(name, work())
+    assert not rp.pending(dialog.plan)
+    dialog.plan["points"].append({"lat": 54.5, "lon": 19.9, "name": "", "straight": False})
+    bad["lat"] = 54.5
+    jobs.clear()
+    rp.pending(dialog.plan)
+    dialog._failed[dialog.plan["segments"][-1]["key"]] = "Limit"
+    dialog._fill_points()
+    assert "nie wyznaczono" in dialog.point_list.item(2).text()
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    app.processEvents()

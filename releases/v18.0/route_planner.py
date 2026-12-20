@@ -273,6 +273,12 @@ def auto_name(town, spot):
     return spot or town
 
 
+def remember_segment(plan, segment):
+    """Wynik z wątku liczącego: do pamięci odcinków po kluczu (start>meta|sposób)."""
+    if segment.get("points"):
+        plan.setdefault("cache", {})[segment["key"]] = dict(segment)
+
+
 def pending(plan):
     """Numery odcinków do wyznaczenia (bez geometrii)."""
     _reset_segments(plan)
