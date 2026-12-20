@@ -23,7 +23,7 @@ PRNG_URL = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/PRNG/WFS/Geographica
 SPOT_LAYERS = ("ms:O1_UrzedoweNazwyObiektowFizjograficznych", "ms:O2_ZestandaryzowaneNazwyObiektowFizjograficznych",
                "ms:O3_PozostaleNazwyObiektowFizjograficznych")
 TOWN_LAYER = "ms:M1_UrzedoweNazwyMiejscowosci"
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.osm.jp/api/interpreter")
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass-api.de/api/interpreter")  # 2. = ponowienie
 USER_AGENT = "GPS_Renamer/18.0 (+https://github.com/webpodatki/gps-renamer)"
 
 # Rodzaje obiektów PRNG: (pierwszeństwo — mniejsze lepsze, największa odległość w metrach)

@@ -18,7 +18,7 @@ from pathlib import Path
 
 ENDPOINTS = (
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.osm.jp/api/interpreter",
+    "https://overpass-api.de/api/interpreter",  # ponowienie (zapasowe serwery publiczne przestały działać)
 )
 CELL_LAT = 0.01      # ok. 1,1 km
 CELL_LON = 0.015     # ok. 1 km na szerokości Polski

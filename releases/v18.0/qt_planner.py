@@ -751,14 +751,21 @@ class PlannerDialog(QDialog):
             self.status.setText(f"Co warto zobaczyć przy trasie: {sights} (zakładka „Co warto zobaczyć”, "
                                 "klik w znaczek na mapie = dodaj do trasy)." if sights else
                                 "Nie znaleziono zabytków ani punktów widokowych przy trasie.")
-        elif name == "names":
-            self._naming = False
+        elif name in ("names", "names_town"):
+            if name == "names":
+                self._naming = False
+            else:
+                self._jobs += 1  # wynik pośredni — zadanie trwa dalej
             if isinstance(result, Exception):
                 result = []
             for lat, lon, found in result:
                 for point in self.plan["points"]:
-                    if not point.get("name") and point["lat"] == lat and point["lon"] == lon and found:
+                    if (not point.get("name") or point.get("auto_name")) and point["lat"] == lat \
+                            and point["lon"] == lon and found:
                         point.update(name=found, auto_name=True)
+            if name == "names_town":
+                self._fill_points()
+                return
             self._fill_points()
             self._draw()
             if not rp.pending(self.plan):
@@ -1044,9 +1051,20 @@ class PlannerDialog(QDialog):
         finder, self._naming = self._finder, True
 
         def work():
+            # najpierw sama miejscowość (szybko, rejestr PRNG), potem dokładniejsza nazwa miejsca:
+            # OpenStreetMap (pomnik przyrody, zamek, park, las…), a gdy tam nic — obiekt z rejestru PRNG
+            towns = [(lat, lon, finder.town(lat, lon)) for lat, lon in todo]
+            self.signals.done.emit("names_town", towns)
             out = []
-            for lat, lon in todo:
-                town, spot = finder.place(lat, lon)
+            for lat, lon, town in towns:
+                key = f"osm:{lat:.4f},{lon:.4f}"
+                spot = finder.cache.get(key)
+                if spot is None:
+                    spot = rp.point_name(lat, lon)
+                    if spot:
+                        finder.cache[key] = spot
+                if not spot:
+                    spot = finder.spot(lat, lon)
                 found = rp.auto_name(town, spot)
                 if not found:
                     self._unnamed.add((lat, lon))  # bez sieci albo pustkowie — zostaje „Punkt N”

@@ -22,10 +22,9 @@ MAPY_URL = "https://api.mapy.com/v1"
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions"  # nowy adres (api.openrouteservice.org wyłączony w 2026)
 METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-# Serwery Overpass: główny (FOSSGIS, Niemcy) i zapasowy (OpenStreetMap Japonia); trzecią próbą jest ponowne
-# zapytanie do głównego po chwili. Bez serwerów, którym nie chcemy przekazywać trasy i adresu IP użytkownika.
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.osm.jp/api/interpreter",
-                 "https://overpass-api.de/api/interpreter")
+# Serwer Overpass FOSSGIS (Niemcy); przy błędzie ponawiamy po chwili. Publiczne serwery zapasowe w XII 2026 nie
+# działały (kumi, private.coffee, osm.jp), a serwerom spoza UE nie przekazujemy trasy i adresu IP użytkownika.
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass-api.de/api/interpreter")
 
 # Sposoby podróży jak w Mapy.com: (napis, typ Mapy.com, profil openrouteservice, km/h, m podejścia na godzinę)
 MODES = {
@@ -813,6 +812,66 @@ def _matches(filter_text, tags):
         if have is None or (op == "=" and have != value) or (op == "~" and not re.fullmatch(value, have)):
             return False
     return True
+
+
+# --------------------------------------------------------------------------- nazwa klikniętego punktu (OSM)
+AREA_PRIORITY = ((("historic", None), 1), (("tourism", "attraction|museum|zoo|theme_park"), 1),
+                 (("leisure", "park|garden|nature_reserve"), 2), (("landuse", "forest|cemetery"), 3),
+                 (("natural", "wood|water|beach"), 3), (("place", "suburb|quarter|neighbourhood|island|locality"), 4),
+                 (("boundary", "protected_area|national_park"), 5))
+
+
+def point_name_query(lat, lon, meters=120):
+    """Overpass: nazwane obszary, w których leży punkt (zamek, park, las…), i nazwane obiekty tuż obok."""
+    areas = "".join(f'area.a["name"]["{k}"{"" if v is None else f"~\"^({v})$\""}];' for (k, v), _r in AREA_PRIORITY)
+    return (f"[out:json][timeout:25];is_in({lat:.6f},{lon:.6f})->.a;({areas});out tags;"
+            f'nwr(around:{meters},{lat:.6f},{lon:.6f})["name"]["denotation"="natural_monument"];out tags center 5;'
+            f'nwr(around:{meters},{lat:.6f},{lon:.6f})["name"][~"^(historic|tourism|natural|man_made)$"~"."];'
+            "out tags center 20;")
+
+
+def parse_point_name(data, lat, lon):
+    """Najlepsza nazwa dla ludzi: pomnik przyrody obok › obszar (zamek, park, las) › nazwany obiekt obok."""
+    best_area, best_near = None, None
+    for element in data.get("elements") or []:
+        tags = element.get("tags") or {}
+        name = tags.get("name")
+        if not name:
+            continue
+        if element.get("type") == "area":
+            for (key, values), rank in AREA_PRIORITY:
+                if key in tags and (values is None or re.fullmatch(values, tags[key])):
+                    if best_area is None or rank < best_area[0]:
+                        best_area = (rank, name)
+                    break
+            continue
+        e_lat = element.get("lat", (element.get("center") or {}).get("lat"))
+        e_lon = element.get("lon", (element.get("center") or {}).get("lon"))
+        off = distance(lat, lon, e_lat, e_lon) if e_lat is not None else 999
+        if tags.get("denotation") == "natural_monument":
+            label, rank = (name if "pomnik" in name.lower() else f"pomnik przyrody {name}"), 0
+        elif tags.get("tourism") in ("information",) or tags.get("natural") in ("tree",) and not tags.get("denotation"):
+            continue
+        else:
+            label, rank = name, 2
+        if best_near is None or (rank, off) < best_near[:2]:
+            best_near = (rank, off, label)
+    if best_near and best_near[0] == 0:
+        return best_near[2]
+    if best_area:
+        return best_area[1]
+    return best_near[2] if best_near and best_near[1] <= 80 else ""
+
+
+def point_name(lat, lon, fetch=_fetch):
+    """Nazwa miejsca z OpenStreetMap ("" gdy nic albo brak sieci)."""
+    data = urllib.parse.urlencode({"data": point_name_query(lat, lon)}).encode()
+    for url in OVERPASS_URLS[:1]:
+        try:
+            return parse_point_name(json.loads(fetch(url, data=data, timeout=30)), lat, lon)
+        except (PlanError, ValueError):
+            return ""
+    return ""
 
 
 def poi_query(points, meters=300, places=True):

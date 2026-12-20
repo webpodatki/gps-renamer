@@ -8,7 +8,7 @@
 - **Lista punktów** po lewej: przeciąganiem zmieniasz kolejność, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
 - **⇄ Odwróć**, **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.
 - **Prostą linią** — przełącznik nad mapą albo menu punktu: odcinek bez drogi (łąka, plaża, przez las), zaznaczony na żółto, liczony do długości i profilu.
-- **Nazwy punktów, nie współrzędne:** kliknięty punkt sam dostaje nazwę (rejestr nazw geograficznych PRNG z Geoportalu, zapas OpenStreetMap), np. „Bażantarnia, Elbląg”. Te same nazwy na liście, w przebiegu, PDF i GPX; nazwy wpisanej ręcznie program nie zmienia.
+- **Nazwy punktów, nie współrzędne:** kliknięty punkt sam dostaje nazwę — najpierw od razu miejscowość, po chwili dokładniej: pomnik przyrody, zamek, park czy las z OpenStreetMap, a gdy tam brak — obiekt z rejestru nazw PRNG (Geoportal), np. „Bażantarnia, Elbląg”, „Zamek w Malborku”, „pomnik przyrody Bartek”. Te same nazwy na liście, w przebiegu, PDF i GPX; nazwy wpisanej ręcznie program nie zmienia.
 - **Szukaj miejsca po nazwie** (np. „Frombork”, „Wieża Kopernika”) — wynik dodaje się jako kolejny punkt.
 - **Mapy** jak w 17.0 (OpenStreetMap, CyclOSM, turystyczna, lotnicza, ortofotomapa) + **szlaki piesze i rowerowe**.
 
@@ -21,7 +21,7 @@
 - **🌦 Pogoda na mapie** (przycisk nad mapą): temperatura i niebo, opady albo wiatr w punktach co kilka km — na godzinę, o której tam będziesz. Przy wietrze trasa ma kolory: czerwony = w twarz, żółty = z boku, zielony = w plecy, a w podsumowaniu „w twarz X% trasy”.
 - **📍 Co warto zobaczyć** (przycisk nad mapą + zakładka): po wyznaczeniu trasy program sam szuka zamków, pałaców i dworów, zabytkowych kościołów i stacji kolejowych, zabytków architektury, muzeów, ruin, pomników przyrody, punktów i wież widokowych do 1 km od trasy. Usługi (parkingi, wiaty, woda, toalety, jedzenie, sklepy) po zaznaczeniu pola. Klik w znaczek albo **+ Dodaj do trasy** = przystanek, trasa przelicza się przez to miejsce.
 - **Przebieg trasy — dwa stopnie** (zakładka): główne punkty (start, większe miejscowości, Twoje punkty, meta) z kilometrem, godziną i 3 najciekawszymi miejscami; **Szczegóły** — mniejsze miejscowości, podejścia/podjazdy i skręty (z openrouteservice). Kopiowanie do schowka (Więcej).
-- Jedno zapytanie do OpenStreetMap na miejsca i miejscowości, trzy serwery na zmianę i pamięć wyników — mniej czekania i mniej błędów „serwer przeciążony”.
+- Jedno zapytanie do OpenStreetMap na miejsca i miejscowości, ponowienie po błędzie i pamięć wyników — mniej czekania i mniej błędów „serwer przeciążony”.
 
 ## Zapis i eksport
 - **Zapisz jako planowaną** — plan trafia na listę „Ostatnie wycieczki” (rodzaj „Planowana …”, linia przerywana). Prawy przycisk na planie › **Edytuj plan…**
@@ -37,7 +37,7 @@
 
 ## Pomoc
 - **Pomoc planowania** (`docs/POMOC_PLANOWANIE.md`): klawisz **F1** i przycisk **Pomoc (F1)** w oknie planowania oraz **Instrukcja krok po kroku** w oknie kluczy. Krok po kroku: założenie konta i klucza Mapy.com, klucz openrouteservice, wpisanie kluczy, planowanie, GPX na zegarek (Garmin, Polar, Suunto, Coros), porównanie, rozwiązywanie problemów.
-- openrouteservice pod nowym adresem api.heigit.org. Ciekawe miejsca: zapasowy serwer i zrozumiały komunikat przy przeciążeniu.
+- openrouteservice pod nowym adresem api.heigit.org. Ciekawe miejsca: ponowienie po błędzie i zrozumiały komunikat przy przeciążeniu. Usunięte niedziałające serwery zapasowe Overpass (także w nazwach miejsc i w trybie Teren).
 
 ## Pozostałe
 - Wersja 18.0 wszędzie (okno, instalator, README, Pomoc, User-Agent).

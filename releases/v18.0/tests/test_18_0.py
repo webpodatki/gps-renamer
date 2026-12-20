@@ -303,7 +303,7 @@ def test_explore_one_query_fallback_and_cache():
             return json.dumps({"elements": [], "remark": "runtime error: open64 failed"}).encode()
         return json.dumps(_osm()).encode()
     found = rp.explore(plan, fetch=fetch)
-    assert len(calls) == 2 and "osm.jp" in calls[1]
+    assert len(calls) == 2 and calls[0] == calls[1]  # ponowienie głównego serwera
     names = [p["name"] for p in found["pois"]]
     assert "Zamek" in names and "Stara stacja" in names and "pomnik przyrody" in names
     assert "zabytek" not in names and "ZAMEK" not in names
@@ -436,11 +436,17 @@ def test_points_get_names_not_coordinates(monkeypatch):
     assert "<name>Start</name>" in gpx and "<name>Wieża</name>" in gpx and "54.38300," not in gpx
 
     class Finder:
-        def place(self, lat, lon):
-            return ("Braniewo", "Park Miejski") if lat < 54.385 else ("Braniewo", "")
+        cache = {}
+
+        def town(self, lat, lon):
+            return "Braniewo"
+
+        def spot(self, lat, lon):
+            return ""
 
         def save(self):
             pass
+    monkeypatch.setattr(rp, "point_name", lambda lat, lon: "Park Miejski" if lat < 54.385 else "")
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
@@ -469,3 +475,23 @@ def test_points_get_names_not_coordinates(monkeypatch):
     dialog.map.close_bridge()
     dialog.close()
     assert app is not None
+
+
+def test_point_name_from_osm_prefers_monument_and_area():
+    lat, lon = 51.5, 20.5
+    data = {"elements": [
+        {"type": "area", "tags": {"name": "Rezerwat Bażantarnia", "boundary": "protected_area"}},
+        {"type": "area", "tags": {"name": "Bażantarnia", "landuse": "forest"}},
+        {"type": "node", "lat": lat + 0.0003, "lon": lon, "tags": {"name": "Kapliczka", "historic": "wayside_shrine"}}]}
+    assert rp.parse_point_name(data, lat, lon) == "Bażantarnia"
+    data["elements"].append({"type": "node", "lat": lat + 0.0005, "lon": lon,
+                             "tags": {"name": "Bartek", "natural": "tree", "denotation": "natural_monument"}})
+    assert rp.parse_point_name(data, lat, lon) == "pomnik przyrody Bartek"
+    castle = {"elements": [{"type": "area", "tags": {"name": "Zamek w Malborku", "historic": "castle"}},
+                           {"type": "area", "tags": {"name": "Malbork", "place": "suburb"}}]}
+    assert rp.parse_point_name(castle, lat, lon) == "Zamek w Malborku"
+    assert rp.parse_point_name({"elements": []}, lat, lon) == ""
+    query = rp.point_name_query(lat, lon)
+    assert "is_in(51.500000,20.500000)" in query and 'area.a["name"]["historic"];' in query
+    assert 'area.a["name"]["leisure"~"^(park|garden|nature_reserve)$"];' in query
+    assert rp.auto_name("Malbork", "Zamek w Malborku") == "Zamek w Malborku"
