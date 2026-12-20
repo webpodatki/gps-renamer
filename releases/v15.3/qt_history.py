@@ -379,7 +379,18 @@ class HistoryDialog(QDialog):
             self._map_file.write_text(self._map_html(), encoding="utf-8")
         except OSError:
             return
-        self.map_view.setUrl(QUrl.fromLocalFile(str(self._map_file)))
+        bridge = getattr(self, "_bridge", None)
+        if bridge is None:  # strona z http://127.0.0.1 — wtedy działa też podkład OpenStreetMap (jak w oknie Sprawdź)
+            try:
+                from map_bridge import MapBridge
+                bridge = self._bridge = MapBridge()
+                bridge.start()
+            except Exception:
+                bridge = self._bridge = False
+        if bridge:
+            self.map_view.setUrl(QUrl(bridge.serve_page(self._map_html())))
+        else:
+            self.map_view.setUrl(QUrl.fromLocalFile(str(self._map_file)))
 
     def _show_map(self):
         html = self._map_html()
@@ -391,3 +402,12 @@ class HistoryDialog(QDialog):
     def _load(self):
         self.selected = self._chosen()
         self.accept()
+
+    def done(self, result):
+        bridge = getattr(self, "_bridge", None)
+        if bridge:
+            try:
+                bridge.stop()
+            except Exception:
+                pass
+        super().done(result)

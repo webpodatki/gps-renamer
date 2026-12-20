@@ -102,6 +102,12 @@ const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services
   {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Zdjęcia &copy; Esri'}});
 const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution',
   {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
+// 15.3: te same podkłady co w projekcie QGIS — ortofoto standardowe (cała Polska) i mapa wód (Geoportal)
+const ortoStd = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',
+  {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
+const water = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/img/guest/HYDRO/MapServer/WMSServer',
+  {{layers: 'Raster', format: 'image/png', transparent: true, version: '1.3.0', maxZoom: 21,
+    attribution: 'Mapa hydrograficzna &copy; GUGiK'}});
 const topo = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/img/guest/TOPO/MapServer/WMSServer',
   {{layers: 'Raster', format: 'image/png', version: '1.1.1', maxZoom: 21, attribution: 'Mapa topograficzna &copy; GUGiK'}});
 const addresses = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/ext/KrajowaIntegracjaNumeracjiAdresowej',
@@ -127,9 +133,10 @@ const inPoland = photos.every(p => p.lat > 48.9 && p.lat < 55.0 && p.lon > 14.0 
 if (inPoland) {{ addresses.addTo(map); buildings.addTo(map); }}
 L.control.layers(
   {{'Mapa ulic (Esri)': streets, 'OpenStreetMap': osm, 'Zdjęcie lotnicze (Esri)': aerial,
-    'Ortofotomapa (Geoportal)': orto, 'Mapa topograficzna (Geoportal)': topo}},
+    'Ortofotomapa standardowa (Geoportal)': ortoStd, 'Ortofotomapa wysokiej rozdz. (Geoportal)': orto,
+    'Mapa topograficzna (Geoportal)': topo}},
   {{'Punkty adresowe PRG (numery)': addresses, 'Budynki (EGiB)': buildings, 'Działki z numerami (EGiB)': parcels,
-   'Lasy – oddziały (BDL)': forest}},
+   'Lasy – oddziały (BDL)': forest, 'Wody – mapa hydrograficzna': water}},
   {{collapsed: true}}).addTo(map);
 const bounds = [];
 const seen = new Set();
