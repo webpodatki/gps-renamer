@@ -16,7 +16,7 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
    2. W **My projects** kliknij **CREATE NEW PROJECT**, wpisz nazwę (np. „GPS Renamer – planowanie”), taryfa **Basic** (darmowa; płatnego zużycia nie włączaj).
    3. Otwórz projekt i w ramce **API keys** kliknij zieloną ikonę kopiowania.
    4. W programie wklej klucz (Ctrl+V) w pole **Klucz Mapy.com** i kliknij **Zapisz**.
-   Klucz openrouteservice (nawierzchnie, niewymagany): https://account.heigit.org/manage/key. **Pełna instrukcja krok po kroku jest w pomocy okna planowania (F1 albo przycisk „Pomoc” w tym oknie).**
+   Klucz openrouteservice (nawierzchnie, niewymagany): https://account.heigit.org/manage/key. **Pełna instrukcja krok po kroku jest w pomocy okna planowania (F1 albo przycisk „Pomoc” w tym oknie). Jest tam też przegląd wszystkich kont i kluczy w programie: Mapy.com, openrouteservice, Intervals.icu, Polar Flow oraz Strava bez klucza.**
 3. Wybierz sposób podróży: **Pieszo**, **Szybki marsz**, **Rower górski** albo **Rower szosowy**.
 4. Klikaj na mapie: pierwszy punkt to start (A), ostatni meta (B). Możesz też wpisać nazwę w polu **Szukaj miejsca**.
 5. Popraw trasę: przeciągnij punkt; kliknij na linii, by dodać punkt pośredni i go przeciągnąć; prawy klik na punkcie — nazwa, prosta linia, usuń. Kolejność zmienisz przeciągając punkty na liście.
@@ -27,6 +27,38 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
 10. Po wycieczce: prawy przycisk na prawdziwej wycieczce › **Porównaj z planem**.
 
 Gotowy ślad od znajomego: **Więcej › Otwórz GPX do poprawki**.
+
+## Konta i klucze w programie, krok po kroku (18.0)
+
+| Serwis | Do czego | Czy potrzebny | Gdzie wpisać |
+| --- | --- | --- | --- |
+| **Mapy.com** | trasy po drogach i szlakach w planowaniu | polecany do planowania | Zaplanuj wycieczkę › Więcej › Klucze serwisów tras |
+| **openrouteservice** | nawierzchnie, zapasowy silnik tras | nie | jak wyżej |
+| **Intervals.icu** | pobieranie tras z zegarka (Garmin, Polar, Suunto, Coros, Wahoo, Huawei, Amazfit) i opis wycieczki do dziennika | tylko jeśli chcesz trasy z konta | Wycieczki › Polar · Intervals (konto), karta Intervals.icu |
+| **Polar Flow** | pobieranie tras prosto z konta Polar | tylko dla zegarków Polar | jak wyżej, karta Polar Flow |
+| Strava, Garmin, Google | trasy z archiwum ZIP (eksport konta) | **bez klucza** | Dodaj wycieczkę › Strava / Garmin / Google (ZIP) |
+| Pogoda, szukanie miejsc, ciekawe miejsca, nazwy miejsc (PRNG), adresy (PRG), mapy | | **bez klucza** | działa samo |
+
+###  Intervals.icu krok po kroku
+1. Załóż konto na **https://intervals.icu/** i połącz w nim swój zegarek (Settings › Connections: Garmin, Polar, Suunto, Coros…). Treningi przesłane do Intervals ze Stravy nie są dostępne dla innych programów.
+2. Wejdź w **https://intervals.icu/settings**, przewiń do **Developer Settings**.
+3. Skopiuj **Athlete ID** (numer zawodnika, np. `i123456`) i kliknij **Generate** (albo skopiuj) przy **API Key**.
+4. W programie: tryb **Wycieczki** › **Polar · Intervals (konto)** › karta **Intervals.icu** › wklej numer zawodnika i klucz API › **Zapisz**.
+5. Wybierz okres od–do i kliknij **Pobierz trasy**.
+
+###  Polar Flow krok po kroku
+1. Wejdź na **https://admin.polaraccesslink.com/** i zaloguj się kontem Polar Flow.
+2. Utwórz nowego klienta (**Create client**). Nazwa dowolna, np. „GPS Renamer”. Jako **adres zwrotny** (redirect URL / callback) wpisz dokładnie: `http://localhost:5000/oauth2_callback`
+3. Skopiuj **Client ID** i **Client secret**.
+4. W programie: **Polar · Intervals (konto)** › karta **Polar Flow** › wklej oba › **Połącz**. Otworzy się przeglądarka. Zaloguj się do Polar Flow i zezwól na dostęp.
+5. **Pobierz trasy.** Polar udostępnia treningi z ostatnich 30 dni, wgrane po połączeniu konta.
+
+###  Strava (bez klucza)
+Dostęp Stravy dla programów jest płatny, dlatego program czyta archiwum: na stronie Strava › Ustawienia › Moje konto › **Pobierz lub usuń konto** › **Poproś o archiwum**. Po e-mailu pobierz ZIP i w programie wybierz **Strava (archiwum ZIP)**.
+
+Wszystkie klucze i hasła są zapisane tylko na tym komputerze i zaszyfrowane. **Rozłącz** w oknie konta usuwa je z komputera.
+
+Klucze Mapy.com i openrouteservice (planowanie) krok po kroku: F1 w oknie **Zaplanuj wycieczkę**.
 
 ## Tryb Wycieczki (17.0)
 

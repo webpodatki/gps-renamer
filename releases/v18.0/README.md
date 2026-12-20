@@ -1,9 +1,11 @@
 # GPS Renamer 18.0
 
-**Zdjęcia, trasy i wspomnienia z wycieczek.** GPS Renamer to aplikacja Windows z dwoma trybami:
+**Od planu wycieczki do porządku w zdjęciach.** Od wersji 18.0 GPS Renamer to nie tylko narzędzie do inwentaryzacji w terenie, ale program dla każdego, kto chodzi, jeździ na rowerze i planuje trasy w serwisach mapowych. Dwa tryby:
 
-- **Wycieczki** — importujesz wycieczkę (Strava ZIP, Polar, Intervals.icu, Garmin/Google, GPX/FIT/TCX albo same zdjęcia z telefonu), program sam znajduje zdjęcia z tego dnia, ustawia je na trasie i nadaje im nazwy w rodzaju `2026-08-14 - Wetlina - Połonina Wetlińska - 001.jpg` (miejsca z urzędowego rejestru nazw PRNG).
-- **Teren** — inwentaryzacja: nazwy zdjęć z adresem budynku (baza punktów adresowych PRG, GUGiK), lista budynków, Excel, QGIS — wszystko jak w 16.1.
+- **Wycieczki** — **planujesz trasę** jak w Mapy.com (pieszo, rowerem; profil wysokości, nawierzchnie, pogoda, godzina powrotu przed zmrokiem, ciekawe miejsca, GPX na zegarek, PDF), a po powrocie importujesz wycieczkę (Strava ZIP, Polar, Intervals.icu, Garmin/Google, GPX/FIT/TCX albo same zdjęcia z telefonu). Program sam znajduje zdjęcia z tego dnia, ustawia je na trasie, porównuje plan z przejściem i nadaje zdjęciom nazwy w rodzaju `2026-08-14 - Wetlina - Połonina Wetlińska - 001.jpg`.
+- **Teren** — inwentaryzacja: nazwy zdjęć z adresem budynku (baza punktów adresowych PRG, GUGiK), lista budynków, Excel, QGIS.
+
+Do tras po drogach potrzebny jest własny, darmowy klucz Mapy.com — instrukcja krok po kroku jest w programie (F1 w oknie planowania) i w [pomocy](docs/POMOC_PLANOWANIE.md).
 
 Nazwy zmieniają się dopiero po zatwierdzeniu i wszystko można cofnąć. Twoje zdjęcia, trasy i notatki zostają na Twoim dysku.
 

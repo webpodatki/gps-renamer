@@ -638,19 +638,21 @@ class TripsPage(QWidget):
         box.addWidget(hello)
         hint = QLabel("Dodaj trasę z zegarka albo telefonu — program sam znajdzie zdjęcia z tego dnia,\n"
                       "ustawi je na trasie i nada im porządne nazwy, np. 2026-08-14 - Wetlina - Połonina Wetlińska - "
-                      "001.jpg.\nNie masz zegarka? Utwórz wycieczkę z samych zdjęć z telefonu (z GPS).")
+                      "001.jpg.\nNie masz zegarka? Utwórz wycieczkę z samych zdjęć z telefonu (z GPS).\n"
+                      "Dopiero planujesz? Ułóż trasę na mapie, sprawdź pogodę i zapisz GPX na zegarek.")
         hint.setObjectName("hint")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(hint)
         row = QHBoxLayout()
         row.addStretch(1)
         for text, slot, name in (("Dodaj trasę (Polar, Intervals, ZIP, GPX)", self._add_track_menu, "accent"),
-                                 ("Utwórz wycieczkę ze zdjęć", self._photo_trip, "")):
+                                 ("Utwórz wycieczkę ze zdjęć", self._photo_trip, ""),
+                                 ("🗺 Zaplanuj wycieczkę", lambda: self.plan_trip(), "")):
             button = QPushButton(text)
             button.setObjectName(name or "big")
             if name:
                 button.setStyleSheet("min-height: 40px; font-size: 10.5pt;")
-            button.setMinimumWidth(300)
+            button.setMinimumWidth(250)
             button.clicked.connect(slot)
             row.addWidget(button)
         row.addStretch(1)

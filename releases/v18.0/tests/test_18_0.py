@@ -259,6 +259,7 @@ def test_planner_help_file_has_key_instructions():
     path = qt_planner.help_path()
     text = path.read_text(encoding="utf-8")
     for needle in ("developer.mapy.com", "CREATE NEW PROJECT", "API keys", "account.heigit.org/manage/key",
-                   "Klucze serwisów tras", "F1", "Garmin Connect"):
+                   "Klucze serwisów tras", "F1", "Garmin Connect", "intervals.icu/settings",
+                   "admin.polaraccesslink.com", "localhost:5000/oauth2_callback"):
         assert needle in text
     assert "POMOC_PLANOWANIE.md" in (Path(__file__).resolve().parents[1] / "build.ps1").read_text(encoding="utf-8")

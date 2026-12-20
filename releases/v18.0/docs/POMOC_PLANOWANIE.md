@@ -1,4 +1,4 @@
-# Planowanie wycieczek: pomoc
+# Planowanie wycieczek, konta i klucze: pomoc
 
 Okno **Zaplanuj wycieczkę** działa jak planer w Mapy.com. Klikasz trasę na mapie, a program liczy długość, czas, podejścia, profil wysokości i nawierzchnie, podaje pogodę i godzinę powrotu, a gotowy plan zapisuje na liście wycieczek albo jako plik GPX na zegarek.
 
@@ -106,5 +106,35 @@ Po wycieczce dodaj prawdziwą trasę (z zegarka, Stravy itp.), kliknij ją na li
 | Linia zamiast drogi | Odcinek jest ustawiony jako prosta linia (żółty). Prawy klik na punkcie › „Następny odcinek po drogach”. |
 | Brak mapy w tle | Brak internetu albo serwer map chwilowo nie odpowiada. Wybierz inną mapę w ikonie warstw. |
 | Brak pogody | Prognoza jest tylko na dziś i 15 kolejnych dni. Sprawdź datę wycieczki. |
+
+## 8. Wszystkie konta i klucze w programie (przegląd)
+
+| Serwis | Do czego | Czy potrzebny | Gdzie wpisać |
+| --- | --- | --- | --- |
+| **Mapy.com** | trasy po drogach i szlakach w planowaniu | polecany do planowania | Zaplanuj wycieczkę › Więcej › Klucze serwisów tras |
+| **openrouteservice** | nawierzchnie, zapasowy silnik tras | nie | jak wyżej |
+| **Intervals.icu** | pobieranie tras z zegarka (Garmin, Polar, Suunto, Coros, Wahoo, Huawei, Amazfit) i opis wycieczki do dziennika | tylko jeśli chcesz trasy z konta | Wycieczki › Polar · Intervals (konto), karta Intervals.icu |
+| **Polar Flow** | pobieranie tras prosto z konta Polar | tylko dla zegarków Polar | jak wyżej, karta Polar Flow |
+| Strava, Garmin, Google | trasy z archiwum ZIP (eksport konta) | **bez klucza** | Dodaj wycieczkę › Strava / Garmin / Google (ZIP) |
+| Pogoda, szukanie miejsc, ciekawe miejsca, nazwy miejsc (PRNG), adresy (PRG), mapy | | **bez klucza** | działa samo |
+
+### 8a. Intervals.icu krok po kroku
+1. Załóż konto na **https://intervals.icu/** i połącz w nim swój zegarek (Settings › Connections: Garmin, Polar, Suunto, Coros…). Treningi przesłane do Intervals ze Stravy nie są dostępne dla innych programów.
+2. Wejdź w **https://intervals.icu/settings**, przewiń do **Developer Settings**.
+3. Skopiuj **Athlete ID** (numer zawodnika, np. `i123456`) i kliknij **Generate** (albo skopiuj) przy **API Key**.
+4. W programie: tryb **Wycieczki** › **Polar · Intervals (konto)** › karta **Intervals.icu** › wklej numer zawodnika i klucz API › **Zapisz**.
+5. Wybierz okres od–do i kliknij **Pobierz trasy**.
+
+### 8b. Polar Flow krok po kroku
+1. Wejdź na **https://admin.polaraccesslink.com/** i zaloguj się kontem Polar Flow.
+2. Utwórz nowego klienta (**Create client**). Nazwa dowolna, np. „GPS Renamer”. Jako **adres zwrotny** (redirect URL / callback) wpisz dokładnie: `http://localhost:5000/oauth2_callback`
+3. Skopiuj **Client ID** i **Client secret**.
+4. W programie: **Polar · Intervals (konto)** › karta **Polar Flow** › wklej oba › **Połącz**. Otworzy się przeglądarka. Zaloguj się do Polar Flow i zezwól na dostęp.
+5. **Pobierz trasy.** Polar udostępnia treningi z ostatnich 30 dni, wgrane po połączeniu konta.
+
+### 8c. Strava (bez klucza)
+Dostęp Stravy dla programów jest płatny, dlatego program czyta archiwum: na stronie Strava › Ustawienia › Moje konto › **Pobierz lub usuń konto** › **Poproś o archiwum**. Po e-mailu pobierz ZIP i w programie wybierz **Strava (archiwum ZIP)**.
+
+Wszystkie klucze i hasła są zapisane tylko na tym komputerze i zaszyfrowane. **Rozłącz** w oknie konta usuwa je z komputera.
 
 Dane: © OpenStreetMap, trasy Mapy.com / openrouteservice (HeiGIT), pogoda Open-Meteo.com.

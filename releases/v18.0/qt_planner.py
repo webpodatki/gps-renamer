@@ -56,7 +56,10 @@ const lay=L.layerGroup().addTo(map),poiLay=L.layerGroup().addTo(map);let hl=null
 function send(t){console.log('GPSR|'+t);}
 map.on('click',e=>{if(busy)return;send('click|'+e.latlng.lat+'|'+e.latlng.lng);});
 function icon(t,c){return L.divIcon({className:'',iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk" style="background:'+c+'">'+t+'</div>'});}
-function draw(D){lay.clearLayers();const b=[];
+let logo=null;const Logo=L.Control.extend({options:{position:'bottomleft'},onAdd:function(){const a=L.DomUtil.create('a');
+a.href='https://mapy.com/';a.target='_blank';a.title='Routing by Mapy.com';a.innerHTML='<img src="https://api.mapy.com/img/api/logo.svg" style="height:30px;display:block">';return a;}});
+function draw(D){if(D.mapy&&!logo){logo=new Logo().addTo(map);}else if(!D.mapy&&logo){map.removeControl(logo);logo=null;}
+lay.clearLayers();const b=[];
  D.segs.forEach((s,i)=>{if(s.p.length<2)return;const col=s.e=='line'?'#e0a100':(s.e=='gpx'?'#2b6cb0':'ACC');
   const pl=L.polyline(s.p,{color:col,weight:5,opacity:.9,dashArray:s.e=='line'?'8 7':null}).addTo(lay);
   L.polyline(s.p,{color:'#000',weight:18,opacity:0}).addTo(lay).on('click',e=>{L.DomEvent.stop(e);send('ins|'+e.latlng.lat+'|'+e.latlng.lng);});
@@ -554,7 +557,7 @@ class PlannerDialog(QDialog):
 
     # ------------------------------------------------------------ mapa i lista
     def _map_data(self):
-        return {"pts": self.plan["points"],
+        return {"pts": self.plan["points"], "mapy": any(s.get("engine") == "mapy" for s in self.plan["segments"]),
                 "segs": [{"p": [[p[0], p[1]] for p in s.get("points") or []], "e": s.get("engine", "")}
                          for s in self.plan["segments"]]}
 
@@ -714,7 +717,8 @@ class PlannerDialog(QDialog):
 
     def _engine_text(self, summ=None):
         if summ and summ["engines"]:
-            return "Trasy: " + ", ".join(summ["engines"]) + " · © OpenStreetMap"
+            text = "Trasy: " + ", ".join(summ["engines"]) + " · © OpenStreetMap"
+            return text.replace("Trasy: Mapy.com", "Routing by Mapy.com")
         if not (self.keys.get("mapy") or self.keys.get("ors")):
             return "Bez klucza serwisu tras — tylko prosta linia (F1: jak zdobyć darmowy klucz)"
         return ""

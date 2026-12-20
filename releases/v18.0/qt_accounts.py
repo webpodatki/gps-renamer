@@ -72,6 +72,9 @@ class AccountsDialog(QDialog):
         self.status = QLabel("")
         self.status.setObjectName("hint")
         row.addWidget(self.status, 1)
+        guide = QPushButton("Instrukcja krok po kroku (F1)")
+        guide.clicked.connect(self._help)
+        row.addWidget(guide)
         close = QPushButton("Zamknij")
         close.clicked.connect(self.reject)
         self.fetch = QPushButton("Pobierz trasy")
@@ -81,8 +84,14 @@ class AccountsDialog(QDialog):
         row.addWidget(self.fetch)
         outer.addLayout(row)
         self.tabs.currentChanged.connect(lambda _i: self._refresh())
+        from PySide6.QtGui import QKeySequence, QShortcut
+        QShortcut(QKeySequence("F1"), self).activated.connect(self._help)
         self.resize(640, 400)
         self._refresh()
+
+    def _help(self):
+        from qt_planner import show_planner_help
+        show_planner_help(self)
 
     # --- karty ---
     def _intervals_tab(self):

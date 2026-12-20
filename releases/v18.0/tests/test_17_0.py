@@ -321,6 +321,7 @@ def test_welcome_wizard_steps(tmp_path):
     wizard._next()
     wizard._next()
     wizard.source_buttons["photos"].setChecked(True)
+    wizard._next()  # 18.0: krok 3 — klucz Mapy.com (niewymagany, puste pole = nic nie zapisuje)
     assert wizard.next.text() == "Zaczynamy →"
     wizard._next()
     assert wizard.result() == 1 and wizard.mode == "trips" and wizard.source == "photos"

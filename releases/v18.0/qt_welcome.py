@@ -4,8 +4,9 @@
 „Pierwsze kroki”). Trzy krótkie kroki: do czego używasz programu, gdzie są zdjęcia, skąd masz trasy."""
 import os
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton,
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from modes import MODES
@@ -78,6 +79,7 @@ class WelcomeWizard(QDialog):
         self.pages.addWidget(self._page_folders(folders))
         self.pages.addWidget(self._page_source())
         self.pages.addWidget(self._page_terrain())
+        self.pages.addWidget(self._page_planner())  # 18.0
         self._update()
 
     # ---------------------------------------------------------------- strony
@@ -119,7 +121,7 @@ class WelcomeWizard(QDialog):
         return page
 
     def _page_folders(self, folders):
-        page, box = self._page("Krok 1 z 2", "Gdzie trzymasz zdjęcia?",
+        page, box = self._page("Krok 1 z 3", "Gdzie trzymasz zdjęcia?",
                                "Wskaż folder (albo kilka), do którego trafiają zdjęcia z aparatu i telefonu — "
                                "np. „Obrazy” albo folder z kopią telefonu. Podfoldery też się liczą.\n"
                                "Program sam znajdzie w nich zdjęcia z każdej wycieczki. Nic nie zmienia bez pytania.")
@@ -149,7 +151,7 @@ class WelcomeWizard(QDialog):
         return page
 
     def _page_source(self):
-        page, box = self._page("Krok 2 z 2", "Skąd masz trasy wycieczek?",
+        page, box = self._page("Krok 2 z 3", "Skąd masz trasy wycieczek?",
                                "Wybierz jedno — od tego zaczniemy. Resztę dodasz później przyciskami po lewej.")
         self.source_buttons = {}
         for key, title, text in SOURCES:
@@ -158,6 +160,47 @@ class WelcomeWizard(QDialog):
             self.source_buttons[key] = button
         box.addStretch(1)
         return page
+
+    def _page_planner(self):
+        """18.0: planowanie wycieczek — darmowy klucz Mapy.com (można pominąć)."""
+        page, box = self._page("Krok 3 z 3", "Planujesz wycieczki?",
+                               "Przyciskiem „🗺 Zaplanuj wycieczkę” ułożysz trasę jak w Mapy.com: po drogach i "
+                               "szlakach, z profilem wysokości, pogodą, godziną powrotu i plikiem GPX na zegarek.\n\n"
+                               "Do tras po drogach potrzebny jest darmowy klucz Mapy.com (zakładasz go raz, ok. 3 minut). "
+                               "Możesz go wkleić tutaj albo później: Zaplanuj wycieczkę › Więcej › Klucze serwisów tras. "
+                               "Bez klucza planujesz prostymi liniami.")
+        row = QHBoxLayout()
+        self.mapy_key = QLineEdit()
+        self.mapy_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.mapy_key.setPlaceholderText("Klucz Mapy.com (niewymagany)")
+        row.addWidget(self.mapy_key, 1)
+        box.addLayout(row)
+        row = QHBoxLayout()
+        guide = QPushButton("Jak zdobyć klucz? Instrukcja krok po kroku")
+        guide.clicked.connect(self._planner_help)
+        site = QPushButton("Otwórz developer.mapy.com ↗")
+        site.setObjectName("link")
+        site.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://developer.mapy.com/")))
+        row.addWidget(guide)
+        row.addWidget(site)
+        row.addStretch(1)
+        box.addLayout(row)
+        box.addStretch(1)
+        return page
+
+    def _planner_help(self):
+        from qt_planner import show_planner_help
+        show_planner_help(self)
+
+    def _save_key(self):
+        key = self.mapy_key.text().strip() if hasattr(self, "mapy_key") else ""
+        if not key:
+            return
+        try:
+            from qt_planner import load_keys, save_keys
+            save_keys({**load_keys(), "mapy": key})
+        except Exception:  # noqa: BLE001 — kreator nie może się wywrócić przez zapis klucza
+            pass
 
     def _page_terrain(self):
         page, box = self._page("Tryb Teren", "Jak pracować w terenie",
@@ -185,7 +228,7 @@ class WelcomeWizard(QDialog):
         return [self.folder_list.item(i).text() for i in range(self.folder_list.count())]
 
     def _order(self):
-        return [0, 1, 2] if self.trips_choice.isChecked() else [0, 3]
+        return [0, 1, 2, 4] if self.trips_choice.isChecked() else [0, 3]
 
     def _update(self):
         order = self._order()
@@ -199,6 +242,8 @@ class WelcomeWizard(QDialog):
         position = order.index(self.pages.currentIndex())
         if position == len(order) - 1:
             self.mode = "trips" if self.trips_choice.isChecked() else "terrain"
+            if self.mode == "trips":
+                self._save_key()
             self.source = next((k for k, b in self.source_buttons.items() if b.isChecked()), "") \
                 if self.mode == "trips" else ""
             self.accept()
