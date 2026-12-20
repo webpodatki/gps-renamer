@@ -353,7 +353,7 @@ class PlannerDialog(QDialog):
         self.keys = load_keys()
         self.straight_tool = False
         self.add_between = True
-        self._routing, self._route_again = False, False
+        self._routing, self._failed = False, {}  # liczenie w tle; odcinki, których serwis nie wyznaczył
         self._jobs, self._dirty, self._loaded = 0, False, False
         self.signals = _Signals()
         self.signals.done.connect(self._finished)
@@ -750,6 +750,8 @@ class PlannerDialog(QDialog):
                 how = {"line": "prostą linią", "gpx": "wczytany ślad", "mapy": "Mapy.com",
                        "ors": "openrouteservice"}.get(segment.get("engine"), "…wyznaczam" if not point.get("straight")
                                                       else "prosta linia")
+                if not metres and segment.get("key") in self._failed:
+                    how = "⚠ nie wyznaczono (prawy klik › Wyznacz ponownie)"
                 km_text = f"{metres / 1000:.1f}".replace(".", ",")
                 text += f"\n      ↓ {km_text} km · {how}" if metres else f"\n      ↓ {how}"
             item = QListWidgetItem(text)
@@ -774,14 +776,15 @@ class PlannerDialog(QDialog):
         if route:
             self._route_pending()
 
-    def _route_pending(self):
-        todo = rp.pending(self.plan)
+    def _route_pending(self, retry=True):
+        if self._routing:  # poprzednie liczenie jeszcze trwa — po nim policzymy, co zostało
+            return
+        if retry:
+            self._failed.clear()
+        todo = [n for n in rp.pending(self.plan) if self.plan["segments"][n]["key"] not in self._failed]
         if not todo:
             return
-        if self._routing:  # poprzednie liczenie jeszcze trwa — po nim policzymy, co zostało
-            self._route_again = True
-            return
-        self._routing, self._route_again = True, False
+        self._routing = True
         # wątek liczy na kopii planu: zmiana punktów w trakcie (np. nowy punkt po drodze) nie miesza odcinków
         plan = {"mode": self.plan["mode"], "points": copy.deepcopy(self.plan["points"]),
                 "segments": [dict(s) for s in self.plan["segments"]]}
@@ -789,15 +792,17 @@ class PlannerDialog(QDialog):
         engine = keys.get("engine", "mapy")
 
         def work():
-            errors, done = [], []
+            errors, done, failed = [], [], {}
             for number in todo:
                 try:
                     done.append(rp.route_segment(plan, number, keys, engine))
                 except rp.PlanError as error:
                     errors.append(str(error))
+                    failed[plan["segments"][number]["key"]] = errors[-1]
                 except Exception as error:  # noqa: BLE001 — nie wywracamy okna przez jeden odcinek
                     errors.append(f"Nieoczekiwany błąd: {error}")
-            return errors, done
+                    failed[plan["segments"][number]["key"]] = errors[-1]
+            return errors, done, failed
         self._run("route", work)
 
     def _run(self, name, work):
@@ -816,13 +821,15 @@ class PlannerDialog(QDialog):
         self._jobs -= 1
         if name == "route":
             self._routing = False
-            result, done = result if isinstance(result, tuple) else ([str(result)], [])
+            result, done, failed = result if isinstance(result, tuple) else ([str(result)], [], {})
+            self._failed.update(failed)
             for segment in done:
                 rp.remember_segment(self.plan, segment)
-            again = self._route_again and not result
             rp.pending(self.plan)  # wyniki z pamięci trafiają do bieżących odcinków
-            if again or (not result and rp.pending(self.plan)):
-                self._route_pending()
+            self._route_pending(retry=False)  # punkty dodane w trakcie; odcinki z błędem czekają na ponowienie
+            if not result:
+                result = [self._failed[s["key"]] for s in self.plan["segments"]
+                          if not s.get("points") and s["key"] in self._failed]
             self._fill_points()
             self._draw()
             self._summary()
@@ -1015,6 +1022,8 @@ class PlannerDialog(QDialog):
         if index < count - 1:
             menu.addAction("↓ Niżej na liście", lambda: self._shift(index, 1))
             menu.addAction("Ustaw jako metę", lambda: self._shift(index, count - 1 - index))
+        if rp.pending(self.plan):
+            menu.addAction("Wyznacz ponownie", self._refresh)
         menu.addAction("Pokaż na mapie", lambda: self.map.run(
             f"go({self.plan['points'][index]['lat']},{self.plan['points'][index]['lon']},15)"))
         menu.addSeparator()
