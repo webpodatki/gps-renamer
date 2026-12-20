@@ -1,0 +1,55 @@
+# Zmiany w wersji 17.0 (względem 16.1)
+
+**GPS Renamer — zdjęcia, trasy i wspomnienia z wycieczek.** Od 17.0 program ma dwa tryby: **Wycieczki** (nowy, dla każdego, kto chodzi, jeździ na rowerze albo pływa kajakiem i robi zdjęcia) i **Teren** (inwentaryzacja — wszystko jak w 16.1). Tylko Polska; zagranica w kolejnych wersjach.
+
+## Dwa tryby: Wycieczki i Teren
+- Przełącznik **Wycieczki | Teren** na górnym pasku, dobrze widoczny. Program pamięta wybrany tryb.
+- Nowa instalacja startuje w trybie **Wycieczki**; aktualizacja z 16.x zostaje w trybie **Teren** (bez zmian w pracy).
+- Tryb zmienia tylko to, co widać. Ustawienia nazwy z trybu Teren (Twój szablon) zostają nienaruszone.
+
+## Ekran Wycieczki
+- **Dodaj wycieczkę:** Strava (archiwum ZIP z eksportu konta), Polar i Intervals.icu (konto, jak w 16.1), Garmin / Google Takeout (ZIP), pojedynczy plik GPX, FIT lub TCX, **Wycieczka ze zdjęć** (bez zegarka: dzień zdjęć z GPS z telefonu staje się wycieczką; linia przerywana pokazuje kolejność zdjęć), **Wszystkie wycieczki…** (Historia: wybór z całego archiwum).
+- Duże archiwum (ponad 10 tras): okno Historii — zaznaczasz wycieczki do dodania.
+- **Pusty stan** przy pierwszym uruchomieniu: dwa duże przyciski „Dodaj trasę” i „Utwórz wycieczkę ze zdjęć” z krótkim wyjaśnieniem.
+- **Lista ostatnich wycieczek** z okładką (ulubione zdjęcie albo mały rysunek śladu), datą, rodzajem, km, liczbą zdjęć i stanem („w toku”, „nazwy nadane”).
+- **Automatyczna nazwa wycieczki:** „14.08.2026 · Połonina Wetlińska” (nazwę można zmienić).
+- **Wycieczki wielodniowe:** zaznacz kilka (Ctrl) › prawy przycisk › **Połącz w jedną wycieczkę**; **Zakres dat…** ustawia początek i koniec ręcznie.
+
+## Zdjęcia na trasie
+- **Foldery ze zdjęciami** (aparat, telefon, z podfolderami) wskazujesz raz. Program prowadzi ich spis (data, GPS, aparat) i przegląda ponownie tylko nowe pliki.
+- **Dodaj zdjęcia z tej wycieczki** — program sam bierze zdjęcia z czasu wycieczki ±2 godziny. Zdjęcia spoza folderów: **Więcej › Dodaj zdjęcia z dysku…**
+- **Mapa wycieczki w oknie** (OpenStreetMap, mapa turystyczna, zdjęcie lotnicze, ortofotomapa Geoportalu): ślad, start i meta, **kropki zdjęć**. Zdjęcie z GPS stoi w swoim miejscu, zdjęcie z aparatu bez GPS — na trasie według godziny.
+- **Pasek miniatur** pod mapą (według czasu). Klik miniatury podświetla kropkę, klik kropki — miniaturę; dwuklik otwiera zdjęcie. Miniatury tworzą się w tle i są zapamiętane.
+- **Przesuwanie zdjęcia po trasie:** złap kropkę myszką i upuść tam, gdzie zdjęcie zrobiono — kropka „przykleja się” do trasy. Domyślnie poprawia tylko to zdjęcie; na dole pasek „Przesunięto o +4 min · **Przesuń wszystkie z tego aparatu** · **Cofnij**”.
+- **Zegar aparatu…** (Więcej) — przesunięcie wszystkich zdjęć danego aparatu o N minut.
+- **Niepewne miejsca** oznaczone: kropka z przerywaną czerwoną obwódką i „?” na miniaturze (dziura w śladzie albo zdjęcie poza trasą).
+
+## Ulubione i okładka
+- **☆ Ulubione** (albo klawisz U) przy zaznaczonej miniaturze — dowolna liczba gwiazdek; okładka wycieczki pokazuje 1 duże i do 4 małych.
+- Gwiazdka zapisuje się od razu w programie, a w pliku zdjęcia dopiero przy nadawaniu nazw: **XMP Rating = 5** i EXIF Rating (widzi to Eksplorator Windows, Lightroom, digiKam).
+
+## Nazwy plików
+- Wzór: `Data - Miejscowość - Miejsce - 001.jpg`, np. `2026-08-14 - Wetlina - Połonina Wetlińska - 001.jpg` (bez ulicy i numeru domu).
+- **Miejsce** z urzędowego **Państwowego Rejestru Nazw Geograficznych** (PRNG, GUGiK — szczyty, przełęcze, połoniny, jeziora, wodospady, polany, uroczyska), potem z OpenStreetMap, a gdy nic w pobliżu — sama miejscowość (bez „Wetlina - Wetlina”). W górach bez miejscowości w pobliżu: samo miejsce, np. `2026-08-14 - Wysokie Berdo - 001.jpg`.
+- **Miejscowość** z lokalnych baz adresów PRG (bez internetu), a w lesie i w górach z nazw miejscowości PRNG.
+- Wyniki zapamiętane (siatka ok. 100 m) — kolejne wycieczki w tych samych miejscach nie pytają serwerów.
+- **+ aparat w nazwie** — przełącznik w podglądzie; podpowiedź, gdy w wycieczce są dwa aparaty.
+- **Podgląd przed zmianą nazw:** pary „stara → nowa”, liczba zdjęć bez miejsca, napis „Wszystko można cofnąć”. Zajęte nazwy (inne pliki w folderze) są pomijane.
+- **Oryginalna nazwa pliku zapisana w zdjęciu** (XMP `xmpMM:PreservedFileName`) — zostaje pierwsza nazwa, także po kolejnych zmianach. Obraz nie jest ponownie kompresowany, data pliku zostaje.
+- **Cofnij nazwy** — przywraca poprzednie nazwy całej wycieczki.
+
+## Eksport i opis
+- **Eksport: KML i GPX** (Więcej) — trasa i pinezki zdjęć (KML z miniaturą i opisem miejsca, ulubione jako gwiazdki) do Google Earth, „Moich map” Google, Mapy.com albo QGIS.
+- **Opis → Intervals.icu** — gdy wycieczka pochodzi z Intervals.icu: opis aktywności dostaje liczbę zdjęć, ulubione i miejsca po kolei; pole „Wysyłaj sam po każdym nadaniu nazw”.
+
+## Inne
+- **Ekran powitalny** przy starcie i okno **O programie**: „Autor i kierownik projektu: Rafał Kotyła · © 2026 Rafał Kotyła, prawa autorskie należą do autora · Programowanie i konsultacje: Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google) · GNU GPL v3 · gps-renamer.kotel.net.pl”.
+- **Prośba o kontakt** dla osób rozwijających kod (README, O programie).
+- **Notatka do zdjęcia** w trybie Wycieczki — opis zapisany w pliku (jak w 16.0).
+- README: jak uruchomić instalator, gdy Windows pokazuje ostrzeżenie SmartScreen.
+
+## Dla programistów
+- Nowe moduły: `modes.py` (tabela trybów), `trips.py` (wycieczki, bez Qt), `place_names.py` (PRNG/OSM), `photo_xmp.py` (Rating, PreservedFileName), `qt_trips.py` (ekran Wycieczki), `qt_about.py` (powitanie, O programie).
+- Pliki danych w `%APPDATA%\GPS_Renamer`: `wycieczki.json`, `indeks_zdjec.json`, `nazwy_miejsc.json`, `miniatury\`.
+- Uruchomienie bez ekranu powitalnego: `GPS_Renamer.exe --bez-powitania`.
+- Testy: `tests/test_17_0.py`.

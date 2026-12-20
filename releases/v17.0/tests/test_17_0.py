@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""17.0: tryb Wycieczki — rdzeń (wycieczki, zdjęcia na trasie, przesuwanie, nazwy, cofanie, ulubione w XMP,
+eksport KML/GPX, opis do Intervals, nazwy miejsc z PRNG) i tryby Wycieczki/Teren."""
+import io
+import json
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import piexif  # noqa: E402
+from PIL import Image  # noqa: E402
+
+import modes  # noqa: E402
+import photo_xmp  # noqa: E402
+import place_names  # noqa: E402
+import trips  # noqa: E402
+
+
+def _gpx(path, start=datetime(2026, 8, 14, 9, 0), steps=60, lat=49.140, lon=22.400):
+    points = "".join(f'<trkpt lat="{lat + i * 0.0005:.5f}" lon="{lon + i * 0.0005:.5f}">'
+                     f"<time>{(start + timedelta(minutes=i)):%Y-%m-%dT%H:%M:%S}</time></trkpt>" for i in range(steps))
+    # czasy bez strefy = czas lokalny (tak jak zapisuje część zegarków) — test nie zależy od strefy komputera
+    path.write_text(f'<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>{points}'
+                    "</trkseg></trk></gpx>", encoding="utf-8")
+    return path
+
+
+def _jpg(path, when, lat=None, lon=None, model="Pixel 8", xmp=None):
+    exif = {"0th": {piexif.ImageIFD.Make: b"Google", piexif.ImageIFD.Model: model.encode()},
+            "Exif": {piexif.ExifIFD.DateTimeOriginal: when.strftime("%Y:%m:%d %H:%M:%S").encode()}, "GPS": {}}
+    if lat is not None:
+        def dms(value):
+            degrees = int(value)
+            minutes = int((value - degrees) * 60)
+            seconds = round(((value - degrees) * 60 - minutes) * 60 * 1000)
+            return ((degrees, 1), (minutes, 1), (seconds, 1000))
+        exif["GPS"] = {piexif.GPSIFD.GPSLatitudeRef: b"N", piexif.GPSIFD.GPSLatitude: dms(lat),
+                       piexif.GPSIFD.GPSLongitudeRef: b"E", piexif.GPSIFD.GPSLongitude: dms(lon)}
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (90, 140, 90)).save(buffer, "JPEG", exif=piexif.dump(exif))
+    data = buffer.getvalue()
+    if xmp:
+        from photo_note_write import XMP_HEADER, _segment, _segments
+        segments, image = _segments(data)
+        segments.insert(1, (0xE1, XMP_HEADER + xmp.encode()))
+        data = b"\xff\xd8" + b"".join(_segment(m, p) for m, p in segments) + image
+    path.write_bytes(data)
+    return path
+
+
+def test_photo_index_and_trip_photos(tmp_path):
+    folder = tmp_path / "zdjecia"
+    (folder / "telefon").mkdir(parents=True)
+    _jpg(folder / "telefon" / "a.jpg", datetime(2026, 8, 14, 9, 10), 49.143, 22.403)
+    _jpg(folder / "b.jpg", datetime(2026, 8, 14, 10, 15), model="EOS R6")
+    _jpg(folder / "c.jpg", datetime(2026, 8, 20, 12, 0))
+    index = trips.PhotoIndex(tmp_path / "indeks.json")
+    assert index.scan([folder]) == 3
+    assert index.scan([folder]) == 0  # bez zmian — nic nie czyta ponownie
+    found = index.between(datetime(2026, 8, 14, 9, 0), datetime(2026, 8, 14, 10, 0))
+    assert [Path(e["path"]).name for e in found] == ["a.jpg", "b.jpg"]  # ±2 h
+    assert found[0]["camera"] == "Google Pixel 8" and found[1]["camera"] == "Google EOS R6"
+    assert list(index.gps_days()) == ["2026-08-14"]
+    (folder / "c.jpg").unlink()
+    index.scan([folder])
+    assert len(index.data) == 2
+
+
+def test_trip_from_track_photos_on_route_drag_and_camera_clock(tmp_path):
+    track_path = _gpx(tmp_path / "Strava - 2026-08-14 - Ride - Połonina Wetlińska (1).gpx")
+    trip = trips.trip_from_tracks([track_path])
+    assert trip["title"] == "Połonina Wetlińska" and trip["kind"] == "rower" and trip["km"] > 3
+    assert trips.auto_name(trip, "Wetlina") == "14.08.2026 · Wetlina"
+    track = trips.load_track(trip)
+    photo = _jpg(tmp_path / "IMG_1.jpg", datetime(2026, 8, 14, 9, 10), model="EOS R6")
+    phone = _jpg(tmp_path / "PXL_2.jpg", datetime(2026, 8, 14, 9, 20), 49.15, 22.41)
+    late = _jpg(tmp_path / "IMG_3.jpg", datetime(2026, 8, 14, 13, 0), model="EOS R6")
+    entries = [trips.photo_entry(p) for p in (photo, phone, late)]
+    trips.add_photos(trip, entries)
+    placed = trips.place_photos(trip, entries, track)
+    by_name = {Path(item["path"]).name: item for item in placed}
+    assert by_name["IMG_1.jpg"]["source"] == "trasa"
+    assert abs(by_name["IMG_1.jpg"]["lat"] - 49.145) < 1e-6
+    assert by_name["PXL_2.jpg"]["source"] == "gps"
+    assert by_name["IMG_3.jpg"]["uncertain"] and by_name["IMG_3.jpg"]["lat"] is None  # poza trasą
+    # przeciągnięcie zdjęcia na punkt trasy z 9:14 → +4 min dla tego zdjęcia
+    seconds, point = trips.drag_offset(trip, entries[0], track, 49.1470, 22.4070)
+    assert seconds == 240 and point == (49.147, 22.407)
+    trip["photo_offsets"][entries[0]["path"]] = seconds
+    assert trips.shift_text(seconds) == "+4 min"
+    # „Przesuń wszystkie z tego aparatu” — poprawka zegara aparatu EOS R6
+    trips.apply_to_camera(trip, entries[0]["path"], entries[0]["camera"])
+    assert trip["offsets"] == {"Google EOS R6": 240} and not trip["photo_offsets"]
+    placed = trips.place_photos(trip, entries, track)
+    assert abs([i for i in placed if i["path"] == entries[0]["path"]][0]["lat"] - 49.147) < 1e-6
+
+
+def test_photo_trip_merge_and_favorites(tmp_path):
+    day1 = [trips.photo_entry(_jpg(tmp_path / f"d1_{i}.jpg", datetime(2026, 8, 14, 9 + i), 49.1 + i / 100, 22.4))
+            for i in range(3)]
+    day2 = [trips.photo_entry(_jpg(tmp_path / "d2.jpg", datetime(2026, 8, 15, 11), 49.2, 22.5))]
+    first, second = trips.trip_from_photos(day1), trips.trip_from_photos(day2)
+    assert first["from_photos"] and len(first["lines"][0]) == 3 and first["km"] > 2
+    merged = trips.merge_trips([second, first])
+    assert merged["start"].startswith("2026-08-14") and merged["end"].startswith("2026-08-15")
+    assert trips.days(merged) == 2 and len(merged["photos"]) == 4
+    assert trips.auto_name(merged, "Wetlina") == "14–15.08.2026 · Wetlina"
+    assert trips.cover(merged) == merged["photos"][:5]
+    assert trips.toggle_favorite(merged, merged["photos"][2]) is True
+    assert trips.cover(merged) == [merged["photos"][2]]
+    store = trips.TripStore(tmp_path / "w.json")
+    store.add(merged)
+    store.add(dict(merged))  # ta sama wycieczka — bez duplikatu
+    store.save()
+    again = trips.TripStore(tmp_path / "w.json")
+    assert len(again.trips) == 1 and again.trips[0]["favorites"] == [merged["photos"][2]]
+
+
+def test_rename_plan_preview_apply_and_undo(tmp_path):
+    a = _jpg(tmp_path / "IMG_1.jpg", datetime(2026, 8, 14, 9, 10))
+    b = _jpg(tmp_path / "IMG_2.jpg", datetime(2026, 8, 14, 9, 20))
+    c = _jpg(tmp_path / "IMG_3.jpg", datetime(2026, 8, 14, 9, 30))
+    (tmp_path / "2026-08-14 - Wetlina - Połonina Wetlińska - 001.jpg").write_bytes(b"inny plik")
+    entries = [trips.photo_entry(p) for p in (a, b, c)]
+    trip = trips._empty(photos=[e["path"] for e in entries], favorites=[str(a)])
+    placed = trips.place_photos(trip, entries)
+    places = {str(a): ("Wetlina", "Połonina Wetlińska"), str(b): ("Wetlina", "Wetlina"), str(c): ("", "")}
+    plan = trips.rename_plan(placed, places)
+    names = [Path(step["new"]).name for step in plan]
+    assert names == ["2026-08-14 - Wetlina - Połonina Wetlińska - 002.jpg",  # 001 zajęte przez inny plik
+                     "2026-08-14 - Wetlina - 001.jpg",                      # bez „Wetlina - Wetlina”
+                     "2026-08-14 - Bez miejsca - 001.jpg"]
+    assert trips.plan_summary(plan) == {"changes": 3, "same": 0, "missing": 1}
+    with_camera = trips.rename_plan(placed, places, with_camera=True)
+    assert Path(with_camera[1]["new"]).name == "2026-08-14 - Wetlina - Google Pixel 8 - 001.jpg"
+    done = trips.apply_plan(plan)
+    trips.remap(trip, done)
+    assert all(Path(p).exists() for p in trip["photos"]) and trip["favorites"] == [plan[0]["new"]]
+    back = trips.undo(done)
+    trips.remap(trip, back)
+    assert sorted(Path(p).name for p in trip["photos"]) == ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]
+
+
+def test_rating_and_original_name_in_xmp_keep_existing_packet(tmp_path):
+    motion = ('<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+              'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" '
+              'xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" GCamera:MotionPhoto="1"/></rdf:RDF>'
+              '</x:xmpmeta><?xpacket end="w"?>')
+    path = _jpg(tmp_path / "PXL_1.jpg", datetime(2026, 8, 14, 9), xmp=motion)
+    before = path.stat().st_mtime_ns
+    assert photo_xmp.write_tags(path, rating=5, original="PXL_1.jpg")
+    assert photo_xmp.read_tags(path) == {"rating": 5, "original": "PXL_1.jpg"}
+    assert path.stat().st_mtime_ns == before
+    data = path.read_bytes()
+    assert b'GCamera:MotionPhoto="1"' in data
+    assert piexif.load(data)["0th"][piexif.ImageIFD.Rating] == 5
+    assert not photo_xmp.write_tags(path, rating=5, original="inna.jpg")  # pierwsza nazwa zostaje
+    assert photo_xmp.write_tags(path, rating=0)
+    assert photo_xmp.read_tags(path) == {"rating": None, "original": "PXL_1.jpg"}
+    ET.fromstring(data[data.find(b"<x:xmpmeta"):data.find(b"</x:xmpmeta>") + 12])  # poprawny XML
+    plain = _jpg(tmp_path / "IMG_2.jpg", datetime(2026, 8, 14, 9))
+    assert photo_xmp.write_tags(plain, original="IMG_2.jpg")
+    assert photo_xmp.read_tags(plain)["original"] == "IMG_2.jpg"
+    Image.open(plain).load()  # plik nadal otwiera się jako JPG
+
+
+def test_export_kml_gpx_and_description(tmp_path):
+    track_path = _gpx(tmp_path / "Intervals - 2026-08-14 - Ride - Wetlina (i123).gpx")
+    trip = trips.trip_from_tracks([track_path])
+    photo = _jpg(tmp_path / "IMG_1.jpg", datetime(2026, 8, 14, 9, 10))
+    entries = [trips.photo_entry(photo)]
+    trips.add_photos(trip, entries)
+    trip["favorites"] = [str(photo)]
+    track = trips.load_track(trip)
+    placed = trips.place_photos(trip, entries, track)
+    places = {str(photo): ("Wetlina", "Połonina Wetlińska")}
+    kml = ET.parse(trips.export_kml(trip, placed, tmp_path / "w.kml", places)).getroot()
+    ns = {"k": "http://www.opengis.net/kml/2.2"}
+    assert len(kml.findall(".//k:LineString", ns)) == 1 and len(kml.findall(".//k:Point", ns)) == 1
+    gpx = ET.parse(trips.export_gpx(trip, placed, tmp_path / "w.gpx", track)).getroot()
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    assert len(gpx.findall(".//g:wpt", ns)) == 1 and len(gpx.findall(".//g:trkpt", ns)) == 60
+    text = trips.trip_description(trip, placed, places)
+    assert "Zdjęć: 1 (ulubione: 1)" in text and "Wetlina → Połonina Wetlińska" in text
+    from track_accounts import activity_id
+    assert activity_id(trip["tracks"][0]) == "i123"
+    assert trips.thumbnail(str(photo), tmp_path / "min").is_file()
+
+
+PRNG_SAMPLE = """<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2"
+xmlns:ms="http://mapserver.gis.umn.edu/mapserver">
+<wfs:member><ms:X><gml:boundedBy><gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326"><gml:lowerCorner>49.10 22.40</gml:lowerCorner>
+<gml:upperCorner>49.20 22.60</gml:upperCorner></gml:Envelope></gml:boundedBy><ms:msGeometry><gml:Point><gml:pos>49.17 22.55</gml:pos></gml:Point></ms:msGeometry>
+<ms:NAZWAGLOWNA>Połonina Wetlińska</ms:NAZWAGLOWNA><ms:RODZAJOBIEKTU>pasmo górskie</ms:RODZAJOBIEKTU></ms:X></wfs:member>
+<wfs:member><ms:X><ms:msGeometry><gml:Point><gml:pos>49.1505 22.5405</gml:pos></gml:Point></ms:msGeometry>
+<ms:NAZWAGLOWNA>Roh</ms:NAZWAGLOWNA><ms:RODZAJOBIEKTU>góra, szczyt</ms:RODZAJOBIEKTU></ms:X></wfs:member>
+<wfs:member><ms:X><ms:msGeometry><gml:Point><gml:pos>49.1502 22.5401</gml:pos></gml:Point></ms:msGeometry>
+<ms:NAZWAGLOWNA>Łan</ms:NAZWAGLOWNA><ms:RODZAJOBIEKTU>łąka</ms:RODZAJOBIEKTU></ms:X></wfs:member>
+<wfs:member><ms:X><ms:msGeometry><gml:Point><gml:pos>49.16 22.44</gml:pos></gml:Point></ms:msGeometry>
+<ms:NAZWAGLOWNA>Bieszczady</ms:NAZWAGLOWNA><ms:RODZAJOBIEKTU>region naturalny</ms:RODZAJOBIEKTU></ms:X></wfs:member>
+</wfs:FeatureCollection>"""
+TOWNS = PRNG_SAMPLE.replace("Roh", "Wetlina").replace("góra, szczyt", "wieś").replace("Łan", "Stare Sioło") \
+    .replace("łąka", "część wsi")
+
+
+def test_place_names_prng_then_cache(tmp_path):
+    calls = []
+
+    def fetch(url, data=None):
+        calls.append(url)
+        return TOWNS.encode() if "M1_" in url else PRNG_SAMPLE.encode()
+    finder = place_names.PlaceFinder(tmp_path / "miejsca.json", fetch=fetch)
+    assert finder.place(49.150, 22.540) == ("Wetlina", "Roh")  # szczyt przed łąką; region pominięty
+    finder.save()
+    again = place_names.PlaceFinder(tmp_path / "miejsca.json", fetch=lambda *a: 1 / 0)
+    assert again.place(49.1502, 22.5402) == ("Wetlina", "Roh")  # z pamięci podręcznej, bez internetu
+    offline = place_names.PlaceFinder(None, fetch=lambda *a: 1 / 0)
+    assert offline.place(50.0, 20.0) == ("", "")
+    assert "Połonina" in place_names.best_spot(place_names.parse_prng(PRNG_SAMPLE.replace("Roh", "x").replace(
+        "góra, szczyt", "region").replace("Łan", "y")), 49.15, 22.54)
+
+
+def test_modes_new_install_trips_upgrade_terrain_and_template_kept(tmp_path):
+    assert modes.initial_mode({}) == "trips"
+    assert modes.initial_mode({"name_order": "date_place", "last_photo_folder": "D:/x"}) == "terrain"
+    assert modes.initial_mode({"app_mode": "trips", "name_order": "date_place"}) == "trips"
+    settings = {"name_order": "date_place", "name_camera": False}
+    switched = modes.switch(settings, "trips")
+    assert switched["app_mode"] == "trips" and switched["name_order"] == "date_place"
+    back = modes.switch(switched, "terrain")
+    assert back["name_camera"] is False and back["app_mode"] == "terrain"
+    assert modes.MODES["trips"]["accent"] != modes.MODES["terrain"]["accent"]
+    json.dumps(modes.MODES)
+
+
+def test_mode_switch_in_window_keeps_terrain_template(tmp_path, monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    import GPS_Renamer as G
+    from PySide6.QtWidgets import QApplication, QWidget
+    settings_file = tmp_path / "GPS_Renamer" / "settings.json"
+    settings_file.parent.mkdir()
+    settings_file.write_text(json.dumps({"name_order": "date_place", "name_camera": False}), encoding="utf-8")
+    monkeypatch.setattr(G, "USER_SETTINGS_FILE", settings_file)
+    monkeypatch.setattr(G, "USER_CONFIG_DIR", settings_file.parent)
+    app = QApplication.instance() or QApplication([])
+    root = QWidget()
+    controller = G.GPSRenamerApp(root)
+    assert controller.app_mode == "terrain"  # aktualizacja z 16.x zostaje w trybie Teren
+    assert controller.mode_stack.currentWidget() is controller.terrain_page
+    controller.set_mode("trips")
+    assert controller.mode_stack.currentWidget() is controller.trips_page
+    assert not controller.start_btn.isVisibleTo(root)  # kontrolki Terenu schowane
+    controller.set_mode("terrain")
+    saved = json.loads(settings_file.read_text(encoding="utf-8"))
+    assert saved["app_mode"] == "terrain" and saved["name_order"] == "date_place" and saved["name_camera"] is False
+    controller.trips_page.shutdown()
+    root.close()
+    app.processEvents()
