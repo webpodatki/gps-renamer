@@ -339,6 +339,7 @@ class PlannerDialog(QDialog):
             self.plan["day"] = (date.today() + timedelta(days=1)).isoformat()
         self.history, self.pois, self.places, self.weather_info = [], [], [], None
         self.route_wx, self.wx_kind, self.stops, self._explored, self.shown_pois = None, "", [], None, []
+        self._naming, self._unnamed, self._finder = False, set(), None
         self.keys = load_keys()
         self.straight_tool = False
         self._jobs, self._dirty, self._loaded = 0, False, False
@@ -652,7 +653,7 @@ class PlannerDialog(QDialog):
         count = len(self.plan["points"])
         for number, point in enumerate(self.plan["points"]):
             mark = "A" if number == 0 else ("B" if number == count - 1 and count > 1 else str(number))
-            label = point.get("name") or f"{point['lat']:.5f}, {point['lon']:.5f}"
+            label = point.get("name") or ("szukam nazwy…" if self._naming else rp.point_label(point, number, count))
             text = f"{mark}   {label}"
             if number < count - 1 and number < len(self.plan["segments"]):
                 segment = self.plan["segments"][number]
@@ -675,6 +676,7 @@ class PlannerDialog(QDialog):
         self._dirty = True
 
     def _refresh(self, route=True):
+        self._name_points()
         self._fill_points()
         self._draw()
         self._summary()
@@ -749,6 +751,20 @@ class PlannerDialog(QDialog):
             self.status.setText(f"Co warto zobaczyć przy trasie: {sights} (zakładka „Co warto zobaczyć”, "
                                 "klik w znaczek na mapie = dodaj do trasy)." if sights else
                                 "Nie znaleziono zabytków ani punktów widokowych przy trasie.")
+        elif name == "names":
+            self._naming = False
+            if isinstance(result, Exception):
+                result = []
+            for lat, lon, found in result:
+                for point in self.plan["points"]:
+                    if not point.get("name") and point["lat"] == lat and point["lon"] == lon and found:
+                        point.update(name=found, auto_name=True)
+            self._fill_points()
+            self._draw()
+            if not rp.pending(self.plan):
+                self._fill_itinerary()
+            if any(not p.get("name") and (p["lat"], p["lon"]) not in self._unnamed for p in self.plan["points"]):
+                self._name_points()
         elif name == "search":
             self._search_results(result)
 
@@ -818,7 +834,8 @@ class PlannerDialog(QDialog):
             return
         self._remember()
         rp.move_point(self.plan, index, lat, lon)
-        self.plan["points"][index]["name"] = ""
+        if self.plan["points"][index].get("auto_name"):  # nazwę wpisaną ręcznie zostawiamy
+            self.plan["points"][index]["name"] = ""
         self._refresh()
 
     def _map_insert(self, lat, lon):
@@ -858,7 +875,7 @@ class PlannerDialog(QDialog):
         text, ok = QInputDialog.getText(self, "Nazwa punktu", "Nazwa (np. Wieża widokowa):",
                                         text=self.plan["points"][index].get("name", ""))
         if ok:
-            self.plan["points"][index]["name"] = text.strip()
+            self.plan["points"][index].update(name=text.strip(), auto_name=False)
             self._fill_points()
 
     def _remove(self, index):
@@ -1006,6 +1023,45 @@ class PlannerDialog(QDialog):
         self._explored = key
         self.itinerary_info.setText("Szukam miejscowości i miejsc wartych zobaczenia…")
         self._run("poi", lambda: rp.explore(plan))
+
+    def _name_points(self):
+        """Nazwy punktów z rejestru nazw geograficznych (PRNG, Geoportal) i OpenStreetMap — w tle, bez klucza."""
+        if self._naming:
+            return
+        todo = [(p["lat"], p["lon"]) for p in self.plan["points"]
+                if not p.get("name") and (p["lat"], p["lon"]) not in self._unnamed]
+        if not todo:
+            return
+        if self._finder is None:
+            try:
+                from place_names import PlaceFinder
+                from trips import config_dir
+                self._finder = PlaceFinder(config_dir() / "nazwy_miejsc.json")
+            except Exception:  # noqa: BLE001
+                self._finder = False
+        if not self._finder:
+            return
+        finder, self._naming = self._finder, True
+
+        def work():
+            out = []
+            for lat, lon in todo:
+                town, spot = finder.place(lat, lon)
+                found = rp.auto_name(town, spot)
+                if not found:
+                    self._unnamed.add((lat, lon))  # bez sieci albo pustkowie — zostaje „Punkt N”
+                out.append((lat, lon, found))
+            finder.save()
+            return out
+        self._jobs += 1
+
+        def runner():
+            try:
+                result = work()
+            except Exception as error:  # noqa: BLE001
+                result = error
+            self.signals.done.emit("names", result)
+        Thread(target=runner, daemon=True).start()
 
     def _visible_pois(self):
         services = self.services_box.isChecked()
@@ -1342,7 +1398,7 @@ def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, de
         mark = "A" if number == 0 else ("B" if number == count - 1 else str(number))
         segment = plan["segments"][number] if number < len(plan["segments"]) else None
         how = {"line": "prostą linią", "gpx": "ślad GPX"}.get(segment.get("engine"), "po drogach") if segment else ""
-        label = point.get("name") or f"{point['lat']:.5f}, {point['lon']:.5f}"
+        label = rp.point_label(point, number, count)
         out.append(f"<tr><td>{mark}</td><td>{e(label)}</td><td>{km:.1f}</td><td>{e(how)}</td></tr>")
         km += (segment.get("m") or 0) / 1000 if segment else 0
     out.append("</table>")

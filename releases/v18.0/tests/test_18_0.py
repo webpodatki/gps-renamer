@@ -223,6 +223,7 @@ def test_pdf_html_and_window_smoke(monkeypatch):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
     saved = []
     dialog = qt_planner.PlannerDialog(plan=plan, on_save=saved.append, version="18.0")
     assert dialog.point_list.count() == 3 and "km" in dialog.stat_labels["km"].text()
@@ -400,6 +401,7 @@ def test_pdf_checklist_and_window_tabs(monkeypatch):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
     dialog = qt_planner.PlannerDialog(plan=plan, version="18.0")
     dialog._finished("poi", {"pois": pois, "places": places})
     assert dialog.route_tree.topLevelItemCount() == len(stops) and "(" in dialog.tabs.tabText(2)
@@ -414,6 +416,55 @@ def test_pdf_checklist_and_window_tabs(monkeypatch):
     dialog._finished("weather", ({"code": 3, "text": "", "icon": "", "hours": [], "advice": []}, wx))
     dialog._set_wx("wind")
     assert dialog.wx_btn.isChecked() and "w twarz" in dialog.status.text()
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    dialog.close()
+    assert app is not None
+
+
+def test_points_get_names_not_coordinates(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import qt_planner
+    assert rp.auto_name("Elbląg", "Bażantarnia") == "Bażantarnia, Elbląg"
+    assert rp.auto_name("Elbląg", "") == "Elbląg" and rp.auto_name("", "Dąb Bartek") == "Dąb Bartek"
+    assert rp.auto_name("Frombork", "Wzgórze Katedralne we Fromborku") == "Wzgórze Katedralne we Fromborku"
+    plan = _plan()
+    assert [rp.point_label(p, i, 3) for i, p in enumerate(plan["points"])] == ["Start", "Punkt 1", "Meta"]
+    plan["points"][1]["name"] = "Wieża"
+    gpx = rp.to_gpx(plan, "x")
+    assert "<name>Start</name>" in gpx and "<name>Wieża</name>" in gpx and "54.38300," not in gpx
+
+    class Finder:
+        def place(self, lat, lon):
+            return ("Braniewo", "Park Miejski") if lat < 54.385 else ("Braniewo", "")
+
+        def save(self):
+            pass
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    plan["points"][1]["name"] = ""
+    _route(plan, {"mapy": "K"})
+    import place_names
+    monkeypatch.setattr(place_names, "PlaceFinder", lambda *a, **k: Finder())
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_ask_keys", lambda self, message: None)
+    dialog = qt_planner.PlannerDialog(plan=plan, version="18.0")
+    for _ in range(100):
+        if not dialog._naming:
+            break
+        loop = QEventLoop()
+        QTimer.singleShot(20, loop.quit)
+        loop.exec()
+    names = [p.get("name") for p in dialog.plan["points"]]
+    assert names[0] == "Park Miejski, Braniewo" and names[1] == "Braniewo"
+    texts = [dialog.point_list.item(i).text() for i in range(dialog.point_list.count())]
+    assert not any("54.3" in t for t in texts)
+    dialog.plan["points"][0]["auto_name"] = True
+    dialog._finder = False
+    dialog._map_move(0, 54.3831, 19.8241)
+    assert dialog.plan["points"][0]["name"] == ""  # nazwa automatyczna znika przy przesunięciu
     dialog._dirty = False
     dialog.map.close_bridge()
     dialog.close()

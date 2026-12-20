@@ -228,6 +228,23 @@ def _reset_segments(plan):
         plan["segments"].append(segment or {"key": key, "points": [], "engine": "", "surfaces": []})
 
 
+def point_label(point, number, count):
+    """Nazwa punktu dla ludzi — nigdy współrzędne: nazwa (wpisana albo znaleziona), inaczej Start / Meta / Punkt N."""
+    if point.get("name"):
+        return point["name"]
+    if number == 0:
+        return "Start"
+    return "Meta" if number == count - 1 else f"Punkt {number}"
+
+
+def auto_name(town, spot):
+    """Nazwa z rejestru nazw: „Bażantarnia, Elbląg”, „Elbląg” albo sama nazwa miejsca."""
+    town, spot = (town or "").strip(), (spot or "").strip()
+    if spot and town and town.lower() not in spot.lower():
+        return f"{spot}, {town}"
+    return spot or town
+
+
 def pending(plan):
     """Numery odcinków do wyznaczenia (bez geometrii)."""
     _reset_segments(plan)
@@ -1077,8 +1094,7 @@ def to_gpx(plan, name="", with_waypoints=True):
            f"<metadata><name>{title}</name></metadata>"]
     if with_waypoints:
         for number, point in enumerate(plan["points"]):
-            label = point.get("name") or ("Start" if number == 0 else "Meta" if number == len(plan["points"]) - 1
-                                          else f"Punkt {number}")
+            label = point_label(point, number, len(plan["points"]))
             out.append(f'<wpt lat="{point["lat"]:.6f}" lon="{point["lon"]:.6f}"><name>{escape(label)}</name></wpt>')
     out.append(f"<trk><name>{title}</name><type>{escape(MODES[plan['mode']]['label'])}</type><trkseg>")
     for lat, lon, ele in all_points(plan):

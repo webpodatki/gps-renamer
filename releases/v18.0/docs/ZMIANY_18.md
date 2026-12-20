@@ -8,6 +8,7 @@
 - **Lista punktów** po lewej: przeciąganiem zmieniasz kolejność, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
 - **⇄ Odwróć**, **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.
 - **Prostą linią** — przełącznik nad mapą albo menu punktu: odcinek bez drogi (łąka, plaża, przez las), zaznaczony na żółto, liczony do długości i profilu.
+- **Nazwy punktów, nie współrzędne:** kliknięty punkt sam dostaje nazwę (rejestr nazw geograficznych PRNG z Geoportalu, zapas OpenStreetMap), np. „Bażantarnia, Elbląg”. Te same nazwy na liście, w przebiegu, PDF i GPX; nazwy wpisanej ręcznie program nie zmienia.
 - **Szukaj miejsca po nazwie** (np. „Frombork”, „Wieża Kopernika”) — wynik dodaje się jako kolejny punkt.
 - **Mapy** jak w 17.0 (OpenStreetMap, CyclOSM, turystyczna, lotnicza, ortofotomapa) + **szlaki piesze i rowerowe**.
 
