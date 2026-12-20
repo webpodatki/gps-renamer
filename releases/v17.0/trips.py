@@ -14,7 +14,8 @@ import json
 import math
 import os
 import re
-from datetime import datetime, timedelta
+import shutil
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -121,6 +122,8 @@ class PhotoIndex:
     def __init__(self, path=None):
         self.path = Path(path) if path else config_dir() / "indeks_zdjec.json"
         self.data = {}
+        self.skipped = 0  # HEIC/HEIF (iPhone) — 17.0 czyta tylko JPG
+        self._scanning, self._moved = False, []
         try:
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -131,15 +134,32 @@ class PhotoIndex:
         return f"{stat.st_size}:{int(stat.st_mtime)}"
 
     def scan(self, folders, progress=None, cancelled=lambda: False):
-        """Przegląda foldery (z podfolderami). Zwraca liczbę nowych/zmienionych zdjęć."""
-        changed, seen = 0, set()
+        """Przegląda foldery (z podfolderami). Zwraca liczbę nowych/zmienionych zdjęć.
+        Pracuje na kopii spisu (okno może w tym czasie czytać self.data) i podmienia go na końcu."""
+        self._scanning, self._moved = True, []
+        try:
+            data, changed = self._scan(dict(self.data), folders, progress, cancelled)
+        finally:
+            self._scanning = False
+        for old, new in self._moved:  # zmiany nazw zrobione w trakcie przeglądu
+            item = data.pop(old, None)
+            if item:
+                data[new] = item
+        self.data = data
+        return changed
+
+    def _scan(self, data, folders, progress, cancelled):
+        changed, seen, skipped = 0, set(), 0
         roots = [Path(folder) for folder in folders if folder and Path(folder).is_dir()]
         for root in roots:
             for folder, _dirs, files in os.walk(root):
                 for name in files:
                     if cancelled():
-                        return changed
-                    if Path(name).suffix.casefold() not in PHOTO_SUFFIXES:
+                        self.skipped = skipped
+                        return data, changed
+                    suffix = Path(name).suffix.casefold()
+                    if suffix not in PHOTO_SUFFIXES:
+                        skipped += suffix in (".heic", ".heif")
                         continue
                     path = os.path.join(folder, name)
                     seen.add(path)
@@ -147,21 +167,22 @@ class PhotoIndex:
                         stamp = self._stamp(os.stat(path))
                     except OSError:
                         continue
-                    entry = self.data.get(path)
+                    entry = data.get(path)
                     if entry and entry.get("stamp") == stamp:
                         continue
                     try:
                         meta = read_photo_meta(path)
                     except Exception:
                         meta = {"time": None, "lat": None, "lon": None, "camera": ""}
-                    self.data[path] = {"stamp": stamp, "time": _iso(meta["time"]), "lat": meta["lat"],
+                    data[path] = {"stamp": stamp, "time": _iso(meta["time"]), "lat": meta["lat"],
                                        "lon": meta["lon"], "camera": meta["camera"]}
                     changed += 1
                     if progress and changed % 50 == 0:
                         progress(changed)
-        for path in [p for p in self.data if p not in seen and any(_inside(p, root) for root in roots)]:
-            del self.data[path]
-        return changed
+        for path in [p for p in data if p not in seen and any(_inside(p, root) for root in roots)]:
+            del data[path]
+        self.skipped = skipped
+        return data, changed
 
     def entry(self, path):
         item = self.data.get(str(path))
@@ -191,6 +212,8 @@ class PhotoIndex:
         self.data.pop(str(path), None)
 
     def rename(self, old, new):
+        if self._scanning:
+            self._moved.append((str(old), str(new)))
         item = self.data.pop(str(old), None)
         if item:
             try:
@@ -266,14 +289,15 @@ def trip_from_photos(entries):
     if not entries:
         raise ValueError("Brak zdjęć z datą.")
     line = [(round(e["lat"], 5), round(e["lon"], 5)) for e in entries if e.get("lat") is not None]
-    return _empty(id=trip_id("zdjecia|" + entries[0]["time"][:10] + "|" + entries[0]["path"]),
+    return _empty(id=trip_id("zdjecia|" + entries[0]["time"][:10]),
                   start=entries[0]["time"], end=entries[-1]["time"], km=round(line_km(line), 2),
                   lines=[line] if line else [], source="zdjęcia", kind="zdjęcia", from_photos=True,
                   photos=[e["path"] for e in entries])
 
 
-def merge_trips(trips):
-    """17.0: wycieczka wielodniowa — kilka tras/dni w jedną."""
+def merge_trips(trips, camera_of=None):
+    """17.0: wycieczka wielodniowa — kilka tras/dni w jedną. camera_of(ścieżka) → aparat: wtedy poprawka zegara
+    z jednego dnia nie przechodzi na inne dni (różnica trafia do poprawek pojedynczych zdjęć)."""
     trips = sorted(trips, key=lambda t: t["start"])
     first = trips[0]
     merged = _empty(id=trip_id("+".join(t["id"] for t in trips)), title=first.get("title", ""),
@@ -285,8 +309,22 @@ def merge_trips(trips):
         merged["lines"] += trip.get("lines") or []
         for key in ("tracks", "photos", "favorites"):
             merged[key] += [p for p in trip.get(key) or [] if p not in merged[key]]
-        merged["offsets"].update(trip.get("offsets") or {})
         merged["photo_offsets"].update(trip.get("photo_offsets") or {})
+        merged["renamed"] += trip.get("renamed") or []
+        merged.setdefault("renamed_ratings", {}).update(trip.get("renamed_ratings") or {})
+    for trip in trips:
+        for camera, seconds in (trip.get("offsets") or {}).items():
+            merged["offsets"].setdefault(camera, seconds)
+    if camera_of:
+        for trip in trips:
+            own = trip.get("offsets") or {}
+            for path in trip.get("photos") or []:
+                camera = camera_of(path) or ""
+                delta = own.get(camera, 0) - merged["offsets"].get(camera, 0)
+                if delta:
+                    merged["photo_offsets"][path] = merged["photo_offsets"].get(path, 0) + delta
+                    if not merged["photo_offsets"][path]:
+                        del merged["photo_offsets"][path]
     return merged
 
 
@@ -318,11 +356,21 @@ class TripStore:
     def __init__(self, path=None):
         self.path = Path(path) if path else config_dir() / "wycieczki.json"
         self.trips = []
+        self.damaged = ""  # uszkodzony plik odłożony obok (nie nadpisujemy go pustą listą)
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             self.trips = [_empty(**trip) for trip in data.get("trips", []) if isinstance(trip, dict)]
-        except (OSError, ValueError, AttributeError):
+        except FileNotFoundError:
             self.trips = []
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.trips = []
+            if self.path.is_file():
+                spare = self.path.with_name(f"{self.path.stem}_uszkodzony_{datetime.now():%Y-%m-%d_%H-%M-%S}.json")
+                try:
+                    os.replace(self.path, spare)
+                    self.damaged = str(spare)
+                except OSError:
+                    self.damaged = str(self.path)
         self.sort()
 
     def sort(self):
@@ -352,6 +400,8 @@ class TripStore:
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps({"version": 1, "trips": self.trips}, ensure_ascii=False, indent=1),
                                  encoding="utf-8")
+            if self.path.is_file():  # kopia poprzedniej wersji listy
+                shutil.copy2(self.path, self.path.with_suffix(".bak"))
             os.replace(temporary, self.path)
         except OSError:
             pass
@@ -453,8 +503,7 @@ def drag_offset(trip, entry, track, lat, lon):
 def shift_text(seconds):
     sign = "+" if seconds >= 0 else "−"
     seconds = abs(int(seconds))
-    hours, rest = divmod(seconds, 3600)
-    minutes = round(rest / 60)
+    hours, minutes = divmod(round(seconds / 60), 60)
     if hours:
         return f"{sign}{hours} h {minutes:02d} min"
     return f"{sign}{minutes} min" if minutes else f"{sign}{seconds} s"
@@ -507,43 +556,129 @@ class RenameError(OSError):
     """Zmiana nazw przerwana; wszystkie pliki wróciły do nazw sprzed próby."""
 
 
+RAW_SUFFIXES = (".dng", ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw", ".x3f")
+
+
+def companions(path, listing=None):
+    """Pliki z parą: RAW o tej samej nazwie i opisy .xmp (IMG_1.CR3, IMG_1.xmp, IMG_1.jpg.xmp). Zwraca [(plik, końcówka)]
+    — końcówka to to, co zostaje po nowej nazwie (np. „.cr3”, „.xmp”, „.jpg.xmp”)."""
+    path = Path(path)
+    names = listing if listing is not None else _listing(path.parent)
+    stem, out = path.stem.casefold(), []
+    for name in names.get(stem, []):
+        other = path.with_name(name)
+        if _path_key(other) == _path_key(path):
+            continue
+        rest = name[len(path.stem):]
+        if rest.casefold() in RAW_SUFFIXES + (".xmp",) or rest.casefold() == path.suffix.casefold() + ".xmp":
+            out.append((other, rest.lower()))
+    return out
+
+
+def _listing(folder):
+    """{nazwa bez końcówki (małymi): [nazwy plików]} — „IMG_1.jpg.xmp” trafia pod „img_1”."""
+    names = {}
+    try:
+        for name in os.listdir(folder):
+            for key in {name.split(".", 1)[0].casefold(), name.rsplit(".", 1)[0].casefold()}:
+                names.setdefault(key, []).append(name)
+    except OSError:
+        pass
+    return names
+
+
 def rename_plan(placed, places, with_camera=False):
-    """Plan zmiany nazw: [{old, new, missing}]; places — ścieżka → (miejscowość, miejsce).
-    Licznik 001, 002… biegnie osobno dla każdej nazwy; zajęte nazwy (inne pliki w folderze) są pomijane."""
-    sources = {_path_key(item["path"]) for item in placed}
-    counters, taken, plan = {}, set(), []
+    """Plan zmiany nazw: [{old, new, missing, companion}]; places — ścieżka → (miejscowość, miejsce).
+    Licznik 001, 002… biegnie osobno dla każdej nazwy; zajęte nazwy (inne pliki w folderze) są pomijane.
+    Pliki z parą (RAW, .xmp) dostają tę samą nową nazwę co zdjęcie."""
+    listings = {}
+    pairs = []
     for item in placed:
         old = Path(item["path"])
+        if old.parent not in listings:
+            listings[old.parent] = _listing(old.parent)
+        pairs.append((item, old, companions(old, listings[old.parent])))
+    sources = {_path_key(item["path"]) for item in placed}
+    sources |= {_path_key(other) for _i, _o, extra in pairs for other, _rest in extra}
+    counters, taken, plan = {}, set(), []
+    for item, old, extra in pairs:
         town, spot = places.get(item["path"], ("", ""))
         if not town:  # w górach i w lesie: samo miejsce (np. szczyt), a gdy nic — „Bez miejsca”
             town, spot = spot or "Bez miejsca", ""
         stem = file_stem(item["time"], town, spot, item.get("camera") if with_camera else "")
         while True:
             counters[(old.parent, stem)] = counters.get((old.parent, stem), 0) + 1
-            new = old.with_name(f"{stem}{SEP}{counters[(old.parent, stem)]:03d}{old.suffix.lower()}")
-            key = _path_key(new)
-            if key in taken:
+            base = f"{stem}{SEP}{counters[(old.parent, stem)]:03d}"
+            new = old.with_name(base + old.suffix.lower())
+            targets = [new] + [old.with_name(base + rest) for _other, rest in extra]
+            keys = [_path_key(target) for target in targets]
+            if any(key in taken for key in keys):
                 continue
-            if new.exists() and key not in sources:
+            if any(target.exists() and key not in sources for target, key in zip(targets, keys)):
                 continue
             break
-        taken.add(key)
-        plan.append({"old": str(old), "new": str(new), "missing": town == "Bez miejsca"})
+        taken.update(keys)
+        missing = town == "Bez miejsca"
+        plan.append({"old": str(old), "new": str(new), "missing": missing, "companion": False})
+        for (other, _rest), target in zip(extra, targets[1:]):
+            plan.append({"old": str(other), "new": str(target), "missing": missing, "companion": True})
     return plan
 
 
 def plan_summary(plan):
-    changes = [step for step in plan if fold(step["old"]) != fold(step["new"])]
-    return {"changes": len(changes), "same": len(plan) - len(changes),
-            "missing": sum(1 for step in plan if step["missing"])}
+    photos = [step for step in plan if not step.get("companion")]
+    changes = [step for step in photos if step["old"] != step["new"]]
+    return {"changes": len(changes), "same": len(photos) - len(changes),
+            "missing": sum(1 for step in photos if step["missing"]),
+            "companions": sum(1 for step in plan if step.get("companion") and step["old"] != step["new"])}
 
 
-def apply_plan(plan):
+def journal_path():
+    return config_dir() / "zmiana_nazw_w_toku.json"
+
+
+def recover_journal(path=None):
+    """Po nagłym wyłączeniu komputera w trakcie zmiany nazw: wszystkie pliki wracają do nazw sprzed próby.
+    Zwraca liczbę przywróconych plików."""
+    path = Path(path) if path else journal_path()
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    restored = 0
+    for old, middle, new in rows:
+        for current in (middle, new):
+            if Path(current).is_file() and not Path(old).exists():
+                try:
+                    os.replace(current, old)
+                    restored += 1
+                except OSError:
+                    pass
+                break
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    return restored
+
+
+def apply_plan(plan, journal=None):
     """Zmienia nazwy w dwóch krokach (przez nazwy tymczasowe), więc zamiana nazw w kółko też działa.
     Nigdy nie nadpisuje cudzego pliku. Gdy coś się nie uda (plik zajęty, brak miejsca), wszystko wraca
     do nazw sprzed próby i leci RenameError. Zwraca [[stara, nowa]] wykonanych zmian (do cofnięcia)."""
     steps = [step for step in plan if step["old"] != step["new"] and Path(step["old"]).is_file()]
     temporary, done = [], []
+    if not steps:
+        return done
+    journal = Path(journal) if journal else journal_path()
+    middles = [Path(step["old"]).with_name(f".gpsr_{os.getpid()}_{number}{Path(step['old']).suffix}")
+               for number, step in enumerate(steps)]
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with open(journal, "w", encoding="utf-8") as handle:  # dziennik przed pierwszą zmianą
+        json.dump([[step["old"], str(middle), step["new"]] for step, middle in zip(steps, middles)], handle,
+                  ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
 
     def roll_back():
         for old, new in reversed(done):
@@ -560,8 +695,7 @@ def apply_plan(plan):
                     pass
 
     try:
-        for number, step in enumerate(steps):
-            middle = Path(step["old"]).with_name(f".gpsr_{os.getpid()}_{number}{Path(step['old']).suffix}")
+        for step, middle in zip(steps, middles):
             os.replace(step["old"], middle)
             temporary.append((step, middle))
         for step, middle in temporary:
@@ -571,8 +705,40 @@ def apply_plan(plan):
             done.append([step["old"], step["new"]])
     except OSError as exc:
         roll_back()
+        _drop(journal)
         raise RenameError(f"{exc}\nNic nie zostało zmienione — nazwy wróciły do poprzednich.") from exc
+    _drop(journal)
     return done
+
+
+def _drop(path):
+    try:
+        Path(path).unlink()
+    except OSError:
+        pass
+
+
+def record_renames(trip, done):
+    """Historia do „Cofnij nazwy”: zawsze [[pierwotna, obecna]], także po kilku zatwierdzeniach."""
+    history = [list(pair) for pair in trip.get("renamed") or []]
+    where = {_path_key(current): pair for pair in history for current in [pair[1]]}
+    for old, new in done:
+        pair = where.pop(_path_key(old), None)
+        if pair:
+            pair[1] = new
+        else:
+            pair = [old, new]
+            history.append(pair)
+        where[_path_key(new)] = pair
+    trip["renamed"] = [pair for pair in history if pair[0] != pair[1]]
+    return trip["renamed"]
+
+
+def original_of(trip, path):
+    for original, current in trip.get("renamed") or []:
+        if _path_key(current) == _path_key(path):
+            return original
+    return path
 
 
 def undo(done):
@@ -590,6 +756,11 @@ def remap(trip, pairs):
 
 
 # --------------------------------------------------------------------------- eksport i opis
+def _gpx_time(moment):
+    """GPX wymaga UTC: czas lokalny (bez strefy) → „2026-08-14T07:00:00Z”."""
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def export_gpx(trip, placed, path, track=None):
     """Trasa (wszystkie punkty) + pinezki zdjęć (nazwa, czas, ścieżka) w jednym pliku GPX."""
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -598,7 +769,7 @@ def export_gpx(trip, placed, path, track=None):
     for item in placed:
         if item["lat"] is None:
             continue
-        when = f"<time>{item['time']:%Y-%m-%dT%H:%M:%S}</time>" if item["time"] else ""
+        when = f"<time>{_gpx_time(item['time'])}</time>" if item["time"] else ""
         out.append(f'<wpt lat="{item["lat"]:.6f}" lon="{item["lon"]:.6f}">{when}'
                    f"<name>{escape(Path(item['path']).stem)}</name>"
                    f"<link href=\"{escape(Path(item['path']).as_uri())}\"/><sym>Photo</sym></wpt>")
@@ -606,7 +777,7 @@ def export_gpx(trip, placed, path, track=None):
     parts = getattr(track, "parts", None) or ([("", track)] if track else [])
     if parts:
         for _file, part in parts:
-            out.append("<trkseg>" + "".join(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}"><time>{when:%Y-%m-%dT%H:%M:%S}'
+            out.append("<trkseg>" + "".join(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}"><time>{_gpx_time(when)}'
                                             f"</time></trkpt>" for when, lat, lon in part.points) + "</trkseg>")
     else:
         for line in trip.get("lines", []):

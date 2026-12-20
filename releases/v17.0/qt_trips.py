@@ -501,7 +501,7 @@ class TripsPage(QWidget):
         self.trip, self.track, self.entries, self.placed = None, None, [], []
         self._last_shift = None
         self._thumbs = {}
-        self._busy = False
+        self._jobs = 0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 12, 14, 6)
         outer.setSpacing(10)
@@ -522,6 +522,12 @@ class TripsPage(QWidget):
         copyright_label.setObjectName("muted")
         foot.addWidget(copyright_label)
         outer.addLayout(foot)
+        restored = core.recover_journal()  # zmiana nazw przerwana np. wyłączeniem komputera
+        if restored:
+            self.status.setText(f"Poprzednia zmiana nazw została przerwana — przywrócono nazwy {restored} plików.")
+        if self.store.damaged:
+            self.status.setText(f"Lista wycieczek była uszkodzona — odłożono ją jako {Path(self.store.damaged).name} "
+                                "(kopia poprzedniej wersji: wycieczki.bak).")
         self._thumb_timer = QTimer(self)
         self._thumb_timer.timeout.connect(self._apply_thumbs)
         self.refresh_list()
@@ -953,7 +959,8 @@ class TripsPage(QWidget):
 
     def _merge(self):
         chosen = [self.store.get(i.data(Qt.ItemDataRole.UserRole)) for i in self.list.selectedItems()]
-        merged = core.merge_trips([t for t in chosen if t])
+        merged = core.merge_trips([t for t in chosen if t],
+                                  camera_of=lambda path: (self.index.entry(path) or {}).get("camera", ""))
         for trip in chosen:
             self.store.remove(trip["id"])
         self.store.add(merged)
@@ -1036,7 +1043,10 @@ class TripsPage(QWidget):
         def done(result, _error):
             self.index.save()
             self.status.setText(f"Zdjęcia w folderach: {len(self.index.data)}" + (f" (nowe: {result})" if result
-                                                                                    else ""))
+                                                                                    else "")
+                                + (f" · pominięte zdjęcia HEIC (iPhone): {self.index.skipped} — ta wersja czyta "
+                                   "tylko JPG; w iPhonie: Ustawienia › Aparat › Formaty › Najbardziej zgodne"
+                                   if self.index.skipped else ""))
             if then:
                 then()
         self._background(lambda: self.index.scan(folders), done)
@@ -1321,7 +1331,7 @@ class TripsPage(QWidget):
     def _approve(self):
         if not self.placed or self._busy:
             return
-        placed = list(self.placed)
+        placed, trip = list(self.placed), self.trip
         finder = self._finder()
         progress = {"done": 0}
 
@@ -1346,6 +1356,9 @@ class TripsPage(QWidget):
             if error:
                 QMessageBox.warning(self, "Nazwy miejsc", f"Nie udało się znaleźć nazw miejsc:\n{error}")
                 return
+            if self.trip is not trip:  # w międzyczasie otwarto inną wycieczkę
+                self.status.setText("Otwarto inną wycieczkę — nazwy miejsc są zapamiętane, kliknij „Zatwierdź” jeszcze raz.")
+                return
             if finder.errors and not any(spot for _town, spot in places.values()):
                 self.status.setText("Brak internetu albo serwer nazw nie odpowiada — w nazwach będzie miejscowość.")
             self._places = places
@@ -1367,31 +1380,20 @@ class TripsPage(QWidget):
         self.save_setting("trip_name_camera", dialog.camera.isChecked())
         self.save_setting("trip_write_xmp", dialog.xmp.isChecked())
         plan = dialog.plan
-        if dialog.xmp.isChecked():
-            from photo_xmp import read_tags, write_tags
-            favorites = set(self.trip["favorites"])
-            ratings = {}
-            for step in plan:
-                try:
-                    if step["old"] in favorites:  # oceny innych zdjęć (np. z Lightrooma) zostają bez zmian
-                        ratings[step["new"]] = read_tags(step["old"])["rating"]
-                    write_tags(step["old"], rating=5 if step["old"] in favorites else None,
-                               original=Path(step["old"]).name)
-                except Exception:
-                    pass
-            self.trip["renamed_ratings"] = ratings
         try:
             done = core.apply_plan(plan)
         except OSError as exc:
             QMessageBox.warning(self, "Zmiana nazw", f"Nie udało się zmienić nazw:\n{exc}")
             return
+        if dialog.xmp.isChecked():
+            self._write_ratings(plan, done)
         for old, new in done:
             self.index.rename(old, new)
             if old in self._thumbs:
                 self._thumbs[new] = self._thumbs.pop(old)
         self.index.save()
         core.remap(self.trip, done)
-        self.trip["renamed"] = done
+        core.record_renames(self.trip, done)
         self.trip["named"] = True
         spots = [places.get(step["old"], ("", ""))[1] for step in plan]
         towns = [places.get(step["old"], ("", ""))[0] for step in plan]
@@ -1406,6 +1408,31 @@ class TripsPage(QWidget):
         if self.settings().get("trip_auto_intervals"):
             self._intervals(auto=True)
 
+    def _write_ratings(self, plan, done):
+        """Ulubione: 5 gwiazdek (poprzednia ocena zapamiętana do „Cofnij”); zdjęcie, które przestało być ulubione,
+        wraca do swojej oceny; oceny pozostałych zdjęć (np. z Lightrooma) zostają bez zmian. Plus pierwotna nazwa."""
+        from photo_xmp import read_tags, write_tags
+        moved = {old: new for old, new in done}
+        favorites = set(self.trip["favorites"])  # jeszcze stare ścieżki (remap później)
+        ratings = self.trip.setdefault("renamed_ratings", {})
+        for step in plan:
+            if step.get("companion"):
+                continue
+            now = moved.get(step["old"], step["old"])
+            original = core.original_of(self.trip, step["old"])
+            try:
+                if step["old"] in favorites:
+                    if original not in ratings:
+                        ratings[original] = read_tags(now)["rating"]
+                    rating = 5
+                elif original in ratings:
+                    rating = ratings.pop(original) or 0
+                else:
+                    rating = None
+                write_tags(now, rating=rating, original=Path(original).name)
+            except Exception:
+                pass
+
     def _undo_names(self):
         if not self.trip or not self.trip.get("renamed"):
             return
@@ -1415,10 +1442,9 @@ class TripsPage(QWidget):
             QMessageBox.warning(self, "Cofnij nazwy", f"Nie udało się cofnąć:\n{exc}")
             return
         from photo_xmp import write_tags
-        restore = {current: restored for current, restored in back}
         for path, rating in (self.trip.pop("renamed_ratings", None) or {}).items():
-            try:
-                write_tags(restore.get(path, path), rating=rating or 0)
+            try:  # po cofnięciu pliki mają pierwotne nazwy
+                write_tags(path, rating=rating or 0)
             except Exception:
                 pass
         for old, new in back:
@@ -1487,9 +1513,13 @@ class TripsPage(QWidget):
         self._background(lambda: [intervals_describe(account["api_key"], i, text) for i in ids], done)
 
     # ---------------------------------------------------------------- praca w tle
+    @property
+    def _busy(self):
+        return self._jobs > 0
+
     def _background(self, work, finished):
         state = {}
-        self._busy = True
+        self._jobs += 1
 
         def run():
             try:
@@ -1501,7 +1531,7 @@ class TripsPage(QWidget):
 
         def poll():
             if "result" in state or "error" in state:
-                self._busy = False
+                self._jobs -= 1
                 finished(state.get("result"), state.get("error"))
             else:
                 QTimer.singleShot(150, poll)

@@ -44,6 +44,15 @@
 - **Eksport: KML i GPX** (Więcej) — trasa i pinezki zdjęć (KML z miniaturą i opisem miejsca, ulubione jako gwiazdki) do Google Earth, „Moich map” Google, Mapy.com albo QGIS.
 - **Opis → Intervals.icu** — gdy wycieczka pochodzi z Intervals.icu: opis aktywności dostaje liczbę zdjęć, ulubione i miejsca po kolei; pole „Wysyłaj sam po każdym nadaniu nazw”.
 
+## Bezpieczeństwo zdjęć
+- **Zmiana nazw „wszystko albo nic”**: gdy plik jest zajęty albo brakuje miejsca, wszystkie zdjęcia wracają do poprzednich nazw. Dziennik zmian (`zmiana_nazw_w_toku.json`) pozwala przywrócić nazwy także po nagłym wyłączeniu komputera — przy następnym starcie.
+- Program **nigdy nie nadpisuje** innego pliku; „Łąka” i „Laka” to różne nazwy.
+- **Oceny**: 5 gwiazdek dostają tylko ulubione; oceny innych zdjęć (np. z Lightrooma) zostają. „Cofnij nazwy” przywraca pierwotne nazwy i oceny, także po kilku zatwierdzeniach.
+- **RAW + JPG**: plik RAW (CR3, NEF, ARW, DNG…) i opis `.xmp` o tej samej nazwie dostają nową nazwę razem ze zdjęciem.
+- **HEIC (iPhone)**: ta wersja czyta tylko JPG — program mówi, ile zdjęć HEIC pominął, i podpowiada ustawienie iPhone’a „Najbardziej zgodne”.
+- Uszkodzona lista wycieczek jest odkładana obok (`wycieczki_uszkodzony_….json`), a przy każdym zapisie powstaje kopia `wycieczki.bak`.
+- Eksport GPX zapisuje czas w UTC (zgodnie ze standardem). Łączenie dni nie przenosi poprawki zegara z jednego dnia na inne.
+
 ## Inne
 - **Ekran powitalny** przy starcie i okno **O programie**: „Autor i kierownik projektu: Rafał Kotyła · © 2026 Rafał Kotyła, prawa autorskie należą do autora · Programowanie i konsultacje: Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google) · GNU GPL v3 · gps-renamer.kotel.net.pl”.
 - **Prośba o kontakt** dla osób rozwijających kod (README, O programie).

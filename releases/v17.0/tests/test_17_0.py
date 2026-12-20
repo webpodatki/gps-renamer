@@ -139,7 +139,7 @@ def test_rename_plan_preview_apply_and_undo(tmp_path):
     assert names == ["2026-08-14 - Wetlina - Połonina Wetlińska - 002.jpg",  # 001 zajęte przez inny plik
                      "2026-08-14 - Wetlina - 001.jpg",                      # bez „Wetlina - Wetlina”
                      "2026-08-14 - Bez miejsca - 001.jpg"]
-    assert trips.plan_summary(plan) == {"changes": 3, "same": 0, "missing": 1}
+    assert trips.plan_summary(plan) == {"changes": 3, "same": 0, "missing": 1, "companions": 0}
     with_camera = trips.rename_plan(placed, places, with_camera=True)
     assert Path(with_camera[1]["new"]).name == "2026-08-14 - Wetlina - Google Pixel 8 - 001.jpg"
     done = trips.apply_plan(plan)
@@ -318,3 +318,81 @@ def test_welcome_wizard_steps(tmp_path):
     other._next()
     other._next()  # Teren: jedna strona z krótką instrukcją
     assert other.mode == "terrain" and other.source == ""
+
+
+@pytest.fixture
+def appdata(tmp_path, monkeypatch):
+    folder = tmp_path / "appdata"
+    folder.mkdir()
+    monkeypatch.setenv("APPDATA", str(folder))
+    return folder
+
+
+def test_raw_pair_history_journal_and_store_backup(tmp_path, appdata):
+    photos = tmp_path / "foto"
+    photos.mkdir()
+    a = _jpg(photos / "IMG_1.jpg", datetime(2026, 8, 14, 9, 10))
+    (photos / "IMG_1.CR3").write_bytes(b"raw")
+    (photos / "IMG_1.xmp").write_bytes(b"<x/>")
+    entry = trips.photo_entry(a)
+    trip = trips._empty(photos=[str(a)])
+    placed = trips.place_photos(trip, [entry])
+    plan = trips.rename_plan(placed, {str(a): ("Wetlina", "")})
+    assert sorted(Path(step["new"]).name for step in plan) == [
+        "2026-08-14 - Wetlina - 001.cr3", "2026-08-14 - Wetlina - 001.jpg", "2026-08-14 - Wetlina - 001.xmp"]
+    assert trips.plan_summary(plan)["companions"] == 2
+    done = trips.apply_plan(plan)
+    trips.remap(trip, done)
+    trips.record_renames(trip, done)
+    assert not trips.journal_path().exists()
+    # druga zmiana nazw (np. inne miejsce) — „Cofnij” i tak wraca do pierwotnych nazw
+    entry = trips.photo_entry(trip["photos"][0])
+    plan = trips.rename_plan(trips.place_photos(trip, [entry]), {trip["photos"][0]: ("Cisna", "")})
+    done = trips.apply_plan(plan)
+    trips.remap(trip, done)
+    trips.record_renames(trip, done)
+    assert trips.original_of(trip, trip["photos"][0]) == str(a)
+    back = trips.undo(trip["renamed"])
+    assert sorted(p.name for p in photos.iterdir()) == ["IMG_1.CR3", "IMG_1.jpg", "IMG_1.xmp"]
+    assert len(back) == 3
+    # nagłe wyłączenie w połowie: dziennik zostaje, przy starcie wszystko wraca
+    middle = photos / ".gpsr_1_0.jpg"
+    os.replace(a, middle)
+    trips.journal_path().write_text(json.dumps([[str(a), str(middle), str(photos / "x.jpg")]]), encoding="utf-8")
+    assert trips.recover_journal() == 1 and a.exists() and not trips.journal_path().exists()
+    # uszkodzona lista wycieczek nie jest nadpisywana pustą
+    store_file = appdata / "GPS_Renamer" / "wycieczki.json"
+    store_file.write_text("{zepsute", encoding="utf-8")
+    store = trips.TripStore()
+    assert store.trips == [] and "uszkodzony" in store.damaged and Path(store.damaged).read_text() == "{zepsute"
+    store.add(trip)
+    store.save()
+    store.save()
+    assert (appdata / "GPS_Renamer" / "wycieczki.bak").exists()
+
+
+def test_gpx_utc_shift_text_merge_offsets_and_place_misses(tmp_path):
+    from datetime import timezone
+    when = datetime(2026, 8, 14, 9, 0)
+    placed = [{"path": str(tmp_path / "a.jpg"), "time": when, "lat": 49.1, "lon": 22.4}]
+    text = Path(trips.export_gpx(trips._empty(), placed, tmp_path / "t.gpx")).read_text(encoding="utf-8")
+    assert when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") in text
+    assert trips.shift_text(3599) == "+1 h 00 min" and trips.shift_text(7170) == "+2 h 00 min"
+    day1 = trips._empty(id="a", start="2026-08-14T09:00:00", end="2026-08-14T12:00:00", photos=["p1", "q1"],
+                        offsets={"Pixel": 3600}, renamed=[["o1", "p1"]])
+    day2 = trips._empty(id="b", start="2026-08-15T09:00:00", end="2026-08-15T12:00:00", photos=["p2"])
+    merged = trips.merge_trips([day1, day2], camera_of=lambda path: "Pixel" if path.startswith("p") else "Sony")
+    assert merged["offsets"] == {"Pixel": 3600} and merged["photo_offsets"] == {"p2": -3600}
+    assert merged["renamed"] == [["o1", "p1"]]
+    first = trips.trip_from_photos([{"path": "/a/IMG_1.jpg", "time": "2026-08-14T09:00:00", "lat": 1, "lon": 1}])
+    again = trips.trip_from_photos([{"path": "/a/2026-08-14 - X - 001.jpg", "time": "2026-08-14T09:00:00",
+                                     "lat": 1, "lon": 1}])
+    assert first["id"] == again["id"]
+    calls = []
+    finder = place_names.PlaceFinder(fetch=lambda url, data=None: calls.append(url) or b"<x/>")
+    finder.cache[finder._key("o", 49.1, 22.4)] = "\x002020-01-01"  # stary pusty wynik — pytamy znowu
+    finder.spot(49.1, 22.4)
+    assert calls
+    calls.clear()
+    finder.spot(49.1, 22.4)  # świeży pusty wynik — bez pytania
+    assert not calls

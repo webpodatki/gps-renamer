@@ -11,6 +11,7 @@ Wyniki zapamiętywane w pliku podręcznym (siatka ok. 100 m), więc kolejne wyci
 nie pytają serwerów ponownie.
 """
 import json
+from datetime import datetime
 import math
 import re
 import urllib.parse
@@ -193,6 +194,29 @@ class PlaceFinder:
             except (OSError, ValueError):
                 self.cache = {}
 
+    MISS_DAYS = 30  # „nic tu nie ma” pamiętamy miesiąc, potem pytamy znowu
+
+    def _cached(self, key):
+        """(jest w pamięci, nazwa). Pusty wynik ma datę i po MISS_DAYS dniach jest pytany ponownie."""
+        if key not in self.cache:
+            return False, ""
+        value = self.cache[key]
+        if isinstance(value, str) and value.startswith("\x00"):
+            try:
+                age = (datetime.now() - datetime.strptime(value[1:], "%Y-%m-%d")).days
+            except ValueError:
+                age = self.MISS_DAYS
+            return (age < self.MISS_DAYS or not self.online), ""
+        if value == "":  # stary zapis pustego wyniku (sprzed 17.0 końcowej) — pytamy ponownie
+            return not self.online, ""
+        return True, value
+
+    def _remember(self, key, name):
+        if name:
+            self.cache[key] = name
+        elif self.online:
+            self.cache[key] = "\x00" + datetime.now().strftime("%Y-%m-%d")
+
     @staticmethod
     def _key(kind, lat, lon):
         return f"{kind}:{lat:.3f},{lon:.3f}"
@@ -206,8 +230,9 @@ class PlaceFinder:
 
     def town(self, lat, lon):
         key = self._key("m", lat, lon)
-        if key in self.cache:
-            return self.cache[key]
+        known, cached = self._cached(key)
+        if known:
+            return cached
         name = ""
         if self.databases:
             try:
@@ -225,13 +250,14 @@ class PlaceFinder:
                 name = best_town(features, lat, lon)
                 if name:
                     break
-        self.cache[key] = name
+        self._remember(key, name)
         return name
 
     def spot(self, lat, lon):
         key = self._key("o", lat, lon)
-        if key in self.cache:
-            return self.cache[key]
+        known, cached = self._cached(key)
+        if known:
+            return cached
         if not self.online:
             return ""
         found = self._prng(",".join(SPOT_LAYERS), lat, lon, 900)  # trzy warstwy w jednym zapytaniu
@@ -249,7 +275,7 @@ class PlaceFinder:
                     failed = True
         if failed and not name:
             return ""  # nie zapamiętujemy błędu sieci — następnym razem spróbujemy ponownie
-        self.cache[key] = name
+        self._remember(key, name)
         return name
 
     def place(self, lat, lon):
