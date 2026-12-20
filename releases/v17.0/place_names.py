@@ -60,8 +60,16 @@ def _fetch(url, data=None, timeout=25):
         context = ssl.create_default_context(cafile=certifi.where())
     except Exception:
         pass
-    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
-        return response.read()
+    import time
+    import urllib.error
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:  # serwer przeciążony — chwila przerwy i jeszcze raz
+            if exc.code not in (429, 502, 503, 504) or attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
 
 
 def prng_url(layer, lat, lon, meters, count=200):

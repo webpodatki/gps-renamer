@@ -50,6 +50,10 @@
 - **Oceny**: 5 gwiazdek dostają tylko ulubione; oceny innych zdjęć (np. z Lightrooma) zostają. „Cofnij nazwy” przywraca pierwotne nazwy i oceny, także po kilku zatwierdzeniach.
 - **RAW + JPG**: plik RAW (CR3, NEF, ARW, DNG…) i opis `.xmp` o tej samej nazwie dostają nową nazwę razem ze zdjęciem.
 - **HEIC (iPhone)**: ta wersja czyta tylko JPG — program mówi, ile zdjęć HEIC pominął, i podpowiada ustawienie iPhone’a „Najbardziej zgodne”.
+- Zdjęcia, dla których nic nie znaleziono („bez miejsca”), **zostają ze starą nazwą**.
+- Pliki OneDrive „tylko w chmurze” są pomijane (program ich nie pobiera) i liczone w komunikacie.
+- Gdy danych w zdjęciu nie da się bezpiecznie zapisać (nietypowy zapis albo ponad 64 KB), zdjęcie zostaje nietknięte, a program mówi, ile takich było.
+- Szukanie nazw: dwa zapytania naraz i ponowna próba, gdy serwer jest przeciążony. „Wyślij opis do dziennika treningów (Intervals.icu)” widać tylko przy połączonym koncie.
 - Uszkodzona lista wycieczek jest odkładana obok (`wycieczki_uszkodzony_….json`), a przy każdym zapisie powstaje kopia `wycieczki.bak`.
 - Eksport GPX zapisuje czas w UTC (zgodnie ze standardem). Łączenie dni nie przenosi poprawki zegara z jednego dnia na inne.
 

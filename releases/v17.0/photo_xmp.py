@@ -82,6 +82,10 @@ def _exif_rating(data, rating):
     return out.getvalue()
 
 
+class XmpSkipped(Exception):
+    """Zdjęcie pominięte — zapis mógłby uszkodzić jego dane (plik bez zmian)."""
+
+
 def write_tags(path, rating=None, original=None):
     """Zapisuje ocenę (0 = bez oceny) i/lub oryginalną nazwę. Oryginalnej nazwy zapisanej wcześniej nie nadpisuje.
     Zwraca True, gdy plik się zmienił."""
@@ -110,7 +114,12 @@ def write_tags(path, rating=None, original=None):
     packet = packet[:match.end()] + description + packet[match.end():]
     payload = XMP_HEADER + packet.encode("utf-8")
     if len(payload) > 65533:
-        return False  # pakiet XMP nie zmieści się w jednym segmencie — nie ryzykujemy
+        raise XmpSkipped("dane w zdjęciu przekraczają 64 KB")  # jeden segment — nie ryzykujemy
+    try:  # dopisujemy tekstowo (cudze dane zostają bajt w bajt), ale wynik musi być poprawnym XML
+        import xml.etree.ElementTree as ET
+        ET.fromstring(re.sub(r"<\?xpacket[^>]*\?>", "", packet).strip())
+    except ET.ParseError as exc:
+        raise XmpSkipped("nietypowy zapis danych XMP w zdjęciu") from exc
     if index is not None:
         segments[index] = (0xE1, payload)
     else:

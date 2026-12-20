@@ -360,14 +360,14 @@ class PreviewDialog(QDialog):
         self.head.setText(f"Nowe nazwy: {summary['changes']} "
                           f"{_plural(summary['changes'], 'zdjęcie', 'zdjęcia', 'zdjęć')}"
                           + (f" · bez zmian: {summary['same']}" if summary["same"] else "")
-                          + (f" · bez miejsca: {summary['missing']}" if summary["missing"] else "")
+                          + (f" · bez miejsca (stara nazwa): {summary['missing']}" if summary["missing"] else "")
                           + (f" · folderów: {cameras}" if cameras > 1 else ""))
         lines = [f"{Path(s['old']).name}  →  {Path(s['new']).name}" for s in self.plan if s["old"] != s["new"]]
         missing = [Path(s["old"]).name for s in self.plan if s["missing"]]
         text = "\n".join(lines[:12]) + (f"\n… i {len(lines) - 12} więcej" if len(lines) > 12 else "")
         if missing:
-            text += ("\n\nBez miejsca (zdjęcie poza trasą i bez GPS — dostaną „Bez miejsca”; możesz je przeciągnąć "
-                     "na trasę):\n" + ", ".join(missing[:15]))
+            text += ("\n\nBez miejsca — zostają ze starą nazwą (brak GPS i trasy albo brak internetu; możesz je "
+                     "przeciągnąć na trasę):\n" + ", ".join(missing[:15]))
         self.text.setPlainText(text or "Wszystkie zdjęcia mają już takie nazwy.")
         self.ok.setEnabled(bool(lines))
 
@@ -683,7 +683,8 @@ class TripsPage(QWidget):
         menu.addAction("Zmień nazwę wycieczki…", self._rename_trip)
         menu.addSeparator()
         menu.addAction("Eksport: KML (Google Earth) i GPX…", self._export)
-        menu.addAction("Opis → Intervals.icu…", self._intervals)
+        self.intervals_action = menu.addAction("Wyślij opis do dziennika treningów (Intervals.icu)…", self._intervals)
+        menu.aboutToShow.connect(lambda: self.intervals_action.setVisible("Intervals" in self.connected()))
         menu.addSeparator()
         menu.addAction("Usuń zdjęcie z wycieczki", self._remove_photo)
         more.setMenu(menu)
@@ -1044,6 +1045,8 @@ class TripsPage(QWidget):
             self.index.save()
             self.status.setText(f"Zdjęcia w folderach: {len(self.index.data)}" + (f" (nowe: {result})" if result
                                                                                     else "")
+                                + (f" · pominięte pliki tylko w chmurze (OneDrive): {self.index.cloud} — "
+                                   "„Zawsze zachowuj na tym urządzeniu”, by je dodać" if self.index.cloud else "")
                                 + (f" · pominięte zdjęcia HEIC (iPhone): {self.index.skipped} — ta wersja czyta "
                                    "tylko JPG; w iPhonie: Ustawienia › Aparat › Formaty › Najbardziej zgodne"
                                    if self.index.skipped else ""))
@@ -1342,7 +1345,7 @@ class TripsPage(QWidget):
                 result = finder.place(item["lat"], item["lon"]) if item["lat"] is not None else ("", "")
                 progress["done"] += 1
                 return item["path"], result
-            with ThreadPoolExecutor(max_workers=4) as pool:  # kilka zapytań naraz — szybciej przy 300 zdjęciach
+            with ThreadPoolExecutor(max_workers=2) as pool:  # dwa zapytania naraz — szybciej, a nie obciąża Geoportalu
                 places = {path: result for path, result in pool.map(one, placed) if any(result)}
             finder.save()
             return places
@@ -1385,8 +1388,7 @@ class TripsPage(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, "Zmiana nazw", f"Nie udało się zmienić nazw:\n{exc}")
             return
-        if dialog.xmp.isChecked():
-            self._write_ratings(plan, done)
+        not_written = self._write_ratings(plan, done) if dialog.xmp.isChecked() else 0
         for old, new in done:
             self.index.rename(old, new)
             if old in self._thumbs:
@@ -1404,15 +1406,18 @@ class TripsPage(QWidget):
         self.store.save()
         self.refresh_list()
         self._show()
-        self.status.setText(f"Zmieniono nazwy: {len(done)} · można cofnąć („Cofnij nazwy”).")
+        self.status.setText(f"Zmieniono nazwy: {len(done)} · można cofnąć („Cofnij nazwy”)."
+                            + (f" Gwiazdek i pierwotnej nazwy nie zapisano w {not_written} zdjęciach (nietypowe "
+                               "albo zbyt duże dane w pliku — zdjęcia są nienaruszone)." if not_written else ""))
         if self.settings().get("trip_auto_intervals"):
             self._intervals(auto=True)
 
     def _write_ratings(self, plan, done):
         """Ulubione: 5 gwiazdek (poprzednia ocena zapamiętana do „Cofnij”); zdjęcie, które przestało być ulubione,
         wraca do swojej oceny; oceny pozostałych zdjęć (np. z Lightrooma) zostają bez zmian. Plus pierwotna nazwa."""
-        from photo_xmp import read_tags, write_tags
+        from photo_xmp import XmpSkipped, read_tags, write_tags
         moved = {old: new for old, new in done}
+        skipped = 0
         favorites = set(self.trip["favorites"])  # jeszcze stare ścieżki (remap później)
         ratings = self.trip.setdefault("renamed_ratings", {})
         for step in plan:
@@ -1430,8 +1435,11 @@ class TripsPage(QWidget):
                 else:
                     rating = None
                 write_tags(now, rating=rating, original=Path(original).name)
+            except XmpSkipped:
+                skipped += 1
             except Exception:
-                pass
+                skipped += 1
+        return skipped
 
     def _undo_names(self):
         if not self.trip or not self.trip.get("renamed"):

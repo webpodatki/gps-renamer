@@ -138,8 +138,8 @@ def test_rename_plan_preview_apply_and_undo(tmp_path):
     names = [Path(step["new"]).name for step in plan]
     assert names == ["2026-08-14 - Wetlina - Połonina Wetlińska - 002.jpg",  # 001 zajęte przez inny plik
                      "2026-08-14 - Wetlina - 001.jpg",                      # bez „Wetlina - Wetlina”
-                     "2026-08-14 - Bez miejsca - 001.jpg"]
-    assert trips.plan_summary(plan) == {"changes": 3, "same": 0, "missing": 1, "companions": 0}
+                     "IMG_3.jpg"]                                           # bez miejsca: stara nazwa
+    assert trips.plan_summary(plan) == {"changes": 2, "same": 0, "missing": 1, "companions": 0}
     with_camera = trips.rename_plan(placed, places, with_camera=True)
     assert Path(with_camera[1]["new"]).name == "2026-08-14 - Wetlina - Google Pixel 8 - 001.jpg"
     done = trips.apply_plan(plan)
@@ -396,3 +396,43 @@ def test_gpx_utc_shift_text_merge_offsets_and_place_misses(tmp_path):
     calls.clear()
     finder.spot(49.1, 22.4)  # świeży pusty wynik — bez pytania
     assert not calls
+
+
+def test_journal_kept_when_files_locked_and_xmp_too_big(tmp_path, appdata, monkeypatch):
+    photos = tmp_path / "f"
+    photos.mkdir()
+    a = _jpg(photos / "A.jpg", datetime(2026, 8, 14, 9))
+    middle = photos / ".gpsr_1_0.jpg"
+    os.replace(a, middle)
+    trips.journal_path().parent.mkdir(parents=True, exist_ok=True)
+    trips.journal_path().write_text(json.dumps([[str(a), str(middle), str(photos / "x.jpg")]]), encoding="utf-8")
+    real = os.replace
+    monkeypatch.setattr(trips.os, "replace", lambda *_: (_ for _ in ()).throw(PermissionError("zajęty")))
+    assert trips.recover_journal() == 0 and trips.journal_path().exists()  # dziennik zostaje do następnego razu
+    monkeypatch.setattr(trips.os, "replace", real)
+    assert trips.recover_journal() == 1 and a.exists() and not trips.journal_path().exists()
+    big = _jpg(photos / "B.jpg", datetime(2026, 8, 14, 9), xmp='<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/">'
+               '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="">'
+               + "<!--" + "x" * 65150 + "-->" + '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>')
+    before = big.read_bytes()
+    with pytest.raises(photo_xmp.XmpSkipped):
+        photo_xmp.write_tags(big, rating=5, original="B.jpg")
+    assert big.read_bytes() == before
+
+
+def test_cloud_only_files_are_skipped(tmp_path, monkeypatch):
+    a = _jpg(tmp_path / "A.jpg", datetime(2026, 8, 14, 9))
+    _jpg(tmp_path / "B.jpg", datetime(2026, 8, 14, 10))
+    real_stat = os.stat
+
+    class Cloud:
+        def __init__(self, st):
+            self._st = st
+            self.st_file_attributes = 0x00400000
+
+        def __getattr__(self, name):
+            return getattr(self._st, name)
+    monkeypatch.setattr(trips.os, "stat", lambda p, *a, **k: Cloud(real_stat(p)) if str(p).endswith("B.jpg")
+                        else real_stat(p, *a, **k))
+    index = trips.PhotoIndex(tmp_path / "i.json")
+    assert index.scan([tmp_path]) == 1 and index.cloud == 1 and list(index.data) == [str(a)]

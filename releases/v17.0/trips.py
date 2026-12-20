@@ -20,6 +20,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 PHOTO_SUFFIXES = (".jpg", ".jpeg")
+CLOUD_ONLY = 0x00400000 | 0x00040000 | 0x00001000  # RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN, OFFLINE (Windows)
 MARGIN = timedelta(hours=2)          # zdjęcia z czasu wycieczki ±2 h
 SEP = " - "
 DAYS = ("pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz.")
@@ -123,6 +124,7 @@ class PhotoIndex:
         self.path = Path(path) if path else config_dir() / "indeks_zdjec.json"
         self.data = {}
         self.skipped = 0  # HEIC/HEIF (iPhone) — 17.0 czyta tylko JPG
+        self.cloud = 0  # pliki tylko w chmurze (OneDrive „na żądanie”) — pomijane
         self._scanning, self._moved = False, []
         try:
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -149,13 +151,13 @@ class PhotoIndex:
         return changed
 
     def _scan(self, data, folders, progress, cancelled):
-        changed, seen, skipped = 0, set(), 0
+        changed, seen, skipped, cloud = 0, set(), 0, 0
         roots = [Path(folder) for folder in folders if folder and Path(folder).is_dir()]
         for root in roots:
             for folder, _dirs, files in os.walk(root):
                 for name in files:
                     if cancelled():
-                        self.skipped = skipped
+                        self.skipped, self.cloud = skipped, cloud
                         return data, changed
                     suffix = Path(name).suffix.casefold()
                     if suffix not in PHOTO_SUFFIXES:
@@ -164,9 +166,13 @@ class PhotoIndex:
                     path = os.path.join(folder, name)
                     seen.add(path)
                     try:
-                        stamp = self._stamp(os.stat(path))
+                        stat = os.stat(path)
                     except OSError:
                         continue
+                    if getattr(stat, "st_file_attributes", 0) & CLOUD_ONLY:
+                        cloud += 1  # OneDrive/Dysk Google „tylko w chmurze” — czytanie pobrałoby plik z internetu
+                        continue  # (wpis sprzed wysłania do chmury zostaje w spisie)
+                    stamp = self._stamp(stat)
                     entry = data.get(path)
                     if entry and entry.get("stamp") == stamp:
                         continue
@@ -181,7 +187,7 @@ class PhotoIndex:
                         progress(changed)
         for path in [p for p in data if p not in seen and any(_inside(p, root) for root in roots)]:
             del data[path]
-        self.skipped = skipped
+        self.skipped, self.cloud = skipped, cloud
         return data, changed
 
     def entry(self, path):
@@ -603,8 +609,12 @@ def rename_plan(placed, places, with_camera=False):
     counters, taken, plan = {}, set(), []
     for item, old, extra in pairs:
         town, spot = places.get(item["path"], ("", ""))
-        if not town:  # w górach i w lesie: samo miejsce (np. szczyt), a gdy nic — „Bez miejsca”
-            town, spot = spot or "Bez miejsca", ""
+        if not town:  # w górach i w lesie: samo miejsce (np. szczyt)
+            town, spot = spot, ""
+        if not town:  # nic nie znaleziono — zdjęcie (i jego para) zostaje ze starą nazwą
+            plan.append({"old": str(old), "new": str(old), "missing": True, "companion": False})
+            taken.add(_path_key(old))
+            continue
         stem = file_stem(item["time"], town, spot, item.get("camera") if with_camera else "")
         while True:
             counters[(old.parent, stem)] = counters.get((old.parent, stem), 0) + 1
@@ -618,18 +628,18 @@ def rename_plan(placed, places, with_camera=False):
                 continue
             break
         taken.update(keys)
-        missing = town == "Bez miejsca"
-        plan.append({"old": str(old), "new": str(new), "missing": missing, "companion": False})
+        plan.append({"old": str(old), "new": str(new), "missing": False, "companion": False})
         for (other, _rest), target in zip(extra, targets[1:]):
-            plan.append({"old": str(other), "new": str(target), "missing": missing, "companion": True})
+            plan.append({"old": str(other), "new": str(target), "missing": False, "companion": True})
     return plan
 
 
 def plan_summary(plan):
     photos = [step for step in plan if not step.get("companion")]
     changes = [step for step in photos if step["old"] != step["new"]]
-    return {"changes": len(changes), "same": len(photos) - len(changes),
-            "missing": sum(1 for step in photos if step["missing"]),
+    missing = sum(1 for step in photos if step["missing"])
+    return {"changes": len(changes), "same": len(photos) - len(changes) - missing,
+            "missing": missing,
             "companions": sum(1 for step in plan if step.get("companion") and step["old"] != step["new"])}
 
 
@@ -645,20 +655,21 @@ def recover_journal(path=None):
         rows = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
-    restored = 0
-    for old, middle, new in rows:
+    restored, left = 0, []
+    for row in rows:
+        old, middle, new = row
         for current in (middle, new):
             if Path(current).is_file() and not Path(old).exists():
                 try:
                     os.replace(current, old)
                     restored += 1
                 except OSError:
-                    pass
+                    left.append(row)  # spróbujemy przy następnym starcie
                 break
-    try:
-        path.unlink()
-    except OSError:
-        pass
+    if left:
+        path.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
+    else:
+        _drop(path)
     return restored
 
 
@@ -681,18 +692,21 @@ def apply_plan(plan, journal=None):
         os.fsync(handle.fileno())
 
     def roll_back():
+        """True, gdy wszystkie pliki wróciły do starych nazw."""
+        ok = True
         for old, new in reversed(done):
             try:
                 os.replace(new, old)
             except OSError:
-                pass
+                ok = False
         finished = {_path_key(old) for old, _new in done}
         for step, middle in reversed(temporary):
             if _path_key(step["old"]) not in finished and middle.exists():
                 try:
                     os.replace(middle, step["old"])
                 except OSError:
-                    pass
+                    ok = False
+        return ok
 
     try:
         for step, middle in zip(steps, middles):
@@ -704,9 +718,11 @@ def apply_plan(plan, journal=None):
             os.replace(middle, step["new"])
             done.append([step["old"], step["new"]])
     except OSError as exc:
-        roll_back()
-        _drop(journal)
-        raise RenameError(f"{exc}\nNic nie zostało zmienione — nazwy wróciły do poprzednich.") from exc
+        if roll_back():
+            _drop(journal)
+            raise RenameError(f"{exc}\nNic nie zostało zmienione — nazwy wróciły do poprzednich.") from exc
+        raise RenameError(f"{exc}\nNie wszystkie pliki udało się od razu przywrócić (plik zajęty). Program dokończy "
+                          "to przy następnym uruchomieniu — zamknij inne programy, które używają tych zdjęć.") from exc
     _drop(journal)
     return done
 
