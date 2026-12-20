@@ -8,6 +8,7 @@
 - Tryb zmienia tylko to, co widać. Ustawienia nazwy z trybu Teren (Twój szablon) zostają nienaruszone.
 
 ## Ekran Wycieczki
+- **⚙ Ustawienia** (u góry, zawsze pod ręką): źródła tras ze stanem połączenia (Intervals.icu, Polar Flow, Strava ZIP, Garmin/Google ZIP, plik), foldery ze zdjęciami, opcje nazw (internet, aparat, zapis XMP, opis do Intervals) i ponowne uruchomienie kreatora. Przycisk konta po lewej pokazuje „● Polar · Intervals (połączone)”.
 - **Kreator „Pierwsze kroki”** przy pierwszym uruchomieniu (i z przycisku u góry): do czego używasz programu (Wycieczki / Teren), gdzie trzymasz zdjęcia, skąd masz trasy — i od razu pierwszy import.
 - **Dodaj wycieczkę:** Strava (archiwum ZIP z eksportu konta), Polar i Intervals.icu (konto, jak w 16.1), Garmin / Google Takeout (ZIP), pojedynczy plik GPX, FIT lub TCX, **Wycieczka ze zdjęć** (bez zegarka: dzień zdjęć z GPS z telefonu staje się wycieczką; linia przerywana pokazuje kolejność zdjęć), **Wszystkie wycieczki…** (Historia: wybór z całego archiwum).
 - Duże archiwum (ponad 10 tras): okno Historii — zaznaczasz wycieczki do dodania.

@@ -372,6 +372,119 @@ class PreviewDialog(QDialog):
         self.ok.setEnabled(bool(lines))
 
 
+class TripSettingsDialog(QDialog):
+    """17.0: Ustawienia trybu Wycieczki — zawsze pod ręką (po kreatorze): źródła tras, foldery, nazwy."""
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.setWindowTitle("Ustawienia — Wycieczki")
+        self.setMinimumWidth(680)
+        settings = page.settings()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 16, 20, 14)
+        layout.setSpacing(12)
+
+        def card(title):
+            frame = QFrame()
+            frame.setObjectName("card")
+            box = QVBoxLayout(frame)
+            box.setContentsMargins(14, 10, 14, 12)
+            label = QLabel(title)
+            label.setObjectName("cardTitle")
+            box.addWidget(label)
+            layout.addWidget(frame)
+            return box
+
+        box = card("Źródła tras")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        self.status = {}
+        rows = (("Intervals.icu", "Intervals", "Garmin, Suunto, Coros, Huawei…", page._accounts),
+                ("Polar Flow", "Polar", "zegarki Polar", page._accounts),
+                ("Strava", "", "archiwum ZIP z konta", page._import_archive),
+                ("Garmin / Google", "", "archiwum ZIP z konta", page._import_archive),
+                ("Plik trasy", "", "GPX, FIT, TCX", page._import_files))
+        for number, (title, key, text, slot) in enumerate(rows):
+            name = QLabel(f"<b>{title}</b>")
+            grid.addWidget(name, number, 0)
+            info = QLabel(text)
+            info.setObjectName("muted")
+            grid.addWidget(info, number, 1)
+            state = QLabel()
+            grid.addWidget(state, number, 2)
+            if key:
+                self.status[key] = state
+            button = QPushButton("Połącz…" if key else "Wczytaj…")
+            button.clicked.connect(lambda _c=False, f=slot: (f(), self._refresh()))
+            grid.addWidget(button, number, 3)
+        grid.setColumnStretch(1, 1)
+        box.addLayout(grid)
+
+        box = card("Foldery ze zdjęciami")
+        self.folders = QListWidget()
+        self.folders.addItems(settings.get("photo_folders") or [])
+        self.folders.setMaximumHeight(90)
+        box.addWidget(self.folders)
+        row = QHBoxLayout()
+        add = QPushButton("+ Dodaj folder…")
+        add.clicked.connect(self._add_folder)
+        remove = QPushButton("Usuń z listy")
+        remove.clicked.connect(lambda: [self.folders.takeItem(self.folders.row(i))
+                                        for i in self.folders.selectedItems()])
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch(1)
+        box.addLayout(row)
+
+        box = card("Nazwy plików i opis")
+        self.checks = {}
+        for key, text, default in (
+                ("trip_online", "Szukaj nazw miejsc w internecie (rejestr nazw PRNG, OpenStreetMap)", True),
+                ("trip_name_camera", "Dodawaj aparat do nazwy pliku", False),
+                ("trip_write_xmp", "Zapisuj w zdjęciu ulubione (5 gwiazdek) i oryginalną nazwę pliku", True),
+                ("trip_auto_intervals", "Po nadaniu nazw wysyłaj opis wycieczki do Intervals.icu", False)):
+            check = QCheckBox(text)
+            check.setChecked(bool(settings.get(key, default)))
+            box.addWidget(check)
+            self.checks[key] = check
+
+        row = QHBoxLayout()
+        wizard = QPushButton("Pierwsze kroki (kreator)…")
+        wizard.clicked.connect(lambda: (self._save(), self.accept(), page.run_welcome()))
+        row.addWidget(wizard)
+        row.addStretch(1)
+        close = QPushButton("Zapisz i zamknij")
+        close.setObjectName("accent")
+        close.clicked.connect(lambda: (self._save(), self.accept()))
+        row.addWidget(close)
+        layout.addLayout(row)
+        self._refresh()
+
+    def _refresh(self):
+        names = self.page.connected()
+        for key, label in self.status.items():
+            on = key in names
+            label.setText("● połączone" if on else "niepołączone")
+            label.setStyleSheet(f"color: {ACC}; font-weight: 600;" if on else "color: #8a9298;")
+
+    def _add_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Folder ze zdjęciami")
+        if folder:
+            folder = os.path.normpath(folder)
+            if folder not in [self.folders.item(i).text() for i in range(self.folders.count())]:
+                self.folders.addItem(folder)
+
+    def _save(self):
+        folders = [self.folders.item(i).text() for i in range(self.folders.count())]
+        changed = folders != (self.page.settings().get("photo_folders") or [])
+        self.page.save_setting("photo_folders", folders)
+        for key, check in self.checks.items():
+            self.page.save_setting(key, check.isChecked())
+        if changed:
+            self.page.rescan()
+
+
 # --------------------------------------------------------------------------- ekran Wycieczki
 class TripsPage(QWidget):
     """Ekran startowy trybu Wycieczki. settings() → dict, save_setting(klucz, wartość), prg_databases() → bazy,
@@ -429,9 +542,11 @@ class TripsPage(QWidget):
         row.addStretch(1)
         row.addWidget(mode_pill("trips", self.switch_mode))
         row.addStretch(1)
-        for text, slot in (("Pierwsze kroki", self.run_welcome), ("Konta", self._accounts),
-                           ("Foldery ze zdjęciami", self._folders),
-                           ("Pomoc", self.show_help), ("O programie", self.show_about)):
+        settings = QPushButton("⚙ Ustawienia")
+        settings.setToolTip("Źródła tras (Strava, Polar, Intervals, Garmin, Google), foldery ze zdjęciami, nazwy plików")
+        settings.clicked.connect(self._settings_dialog)
+        row.addWidget(settings)
+        for text, slot in (("Pomoc", self.show_help), ("O programie", self.show_about)):
             button = QPushButton(text)
             button.setObjectName("link")
             button.clicked.connect(slot)
@@ -452,18 +567,21 @@ class TripsPage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(8)
         buttons = (("Strava (archiwum ZIP)", self._import_archive, "accent"),
-                   ("Polar · Intervals (konto)", self._accounts, ""),
+                   ("Polar · Intervals (konto)", self._accounts, "account"),
                    ("Garmin / Google (ZIP)", self._import_archive, ""),
                    ("Plik trasy GPX, FIT, TCX…", self._import_files, ""),
                    ("Wycieczka ze zdjęć…", self._photo_trip, ""),
                    ("Wszystkie wycieczki…", self._history, ""))
         for number, (text, slot, name) in enumerate(buttons):
             button = QPushButton(text)
-            if name:
+            if name == "account":
+                self.account_btn = button
+            elif name:
                 button.setObjectName(name)
             button.clicked.connect(slot)
             grid.addWidget(button, number // 2, number % 2)
         box.addLayout(grid)
+        self._refresh_accounts()
         column.addWidget(card)
         card = QFrame()
         card.setObjectName("card")
@@ -780,8 +898,31 @@ class TripsPage(QWidget):
     def _accounts(self):
         from qt_accounts import AccountsDialog
         dialog = AccountsDialog(self, TRIPS_STYLE)
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.added:
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        self._refresh_accounts()
+        if accepted and dialog.added:
             self._add_trips([[p] for p in dialog.added])
+
+    @staticmethod
+    def connected():
+        """Połączone konta: [„Polar”, „Intervals”]."""
+        try:
+            from track_accounts import load_accounts
+            return [name for name, data in load_accounts().items() if data]
+        except Exception:
+            return []
+
+    def _refresh_accounts(self):
+        names = self.connected()
+        self.account_btn.setText("● " + " · ".join(names) + " (połączone)" if names else "Polar · Intervals (konto)")
+        self.account_btn.setStyleSheet(f"color: {ACC}; font-weight: 600;" if names else "")
+        self.account_btn.setToolTip("Pobierz nowe trasy z połączonego konta" if names else
+                                    "Połącz konto Polar Flow albo Intervals.icu (Garmin, Suunto, Coros, Huawei…)")
+
+    def _settings_dialog(self):
+        dialog = TripSettingsDialog(self)
+        dialog.exec()
+        self._refresh_accounts()
 
     def _photo_trip(self):
         days = self.index.gps_days()
