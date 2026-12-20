@@ -1057,12 +1057,14 @@ class PlannerDialog(QDialog):
             self.signals.done.emit("names_town", towns)
             out = []
             for lat, lon, town in towns:
-                key = f"osm:{lat:.4f},{lon:.4f}"
-                spot = finder.cache.get(key)
-                if spot is None:
-                    spot = rp.point_name(lat, lon, town)
+                key = f"osm2:{lat:.4f},{lon:.4f}"
+                cached = finder.cache.get(key)
+                if isinstance(cached, list):
+                    town, spot = cached
+                else:
+                    town, spot = rp.point_place(lat, lon, town)
                     if spot:
-                        finder.cache[key] = spot
+                        finder.cache[key] = [town, spot]
                 if not spot:
                     spot = finder.spot(lat, lon, osm=False)  # rejestr PRNG; Overpass bywa zbyt wolny
                 found = rp.auto_name(town, spot)

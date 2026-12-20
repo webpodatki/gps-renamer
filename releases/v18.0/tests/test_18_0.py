@@ -447,7 +447,7 @@ def test_points_get_names_not_coordinates(monkeypatch):
 
         def save(self):
             pass
-    monkeypatch.setattr(rp, "point_name", lambda lat, lon, town="": "Park Miejski" if lat < 54.385 else "")
+    monkeypatch.setattr(rp, "point_place", lambda lat, lon, town="": (town, "Park Miejski" if lat < 54.385 else ""))
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
@@ -500,8 +500,8 @@ def test_point_name_from_nominatim():
         if "layer=natural" in url:
             return json.dumps({"error": "Unable to geocode"}).encode()
         return json.dumps({"name": "Bażantarnia", "category": "place", "type": "suburb",
-                           "addresstype": "suburb"}).encode()
-    assert rp.point_name(54.177, 19.446, "Elbląg", fetch2) == "Bażantarnia"
+                           "addresstype": "suburb", "address": {"suburb": "Bażantarnia", "city": "Elbląg"}}).encode()
+    assert rp.point_place(54.177, 19.446, "Dębice", fetch2) == ("Elbląg", "Bażantarnia")
     assert rp.auto_name("Elbląg", "Bażantarnia") == "Bażantarnia, Elbląg"
     assert rp.parse_reverse_area({"name": "UTC+01:00", "category": "boundary", "type": "timezone"}) == ""
     assert rp.parse_reverse_area({"name": "Centrum", "category": "place", "addresstype": "suburb"}) == ""

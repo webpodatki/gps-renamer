@@ -53,7 +53,7 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
 
 ## 2. Planowanie trasy
 
-**Nazwy zamiast współrzędnych.** Każdy kliknięty punkt sam dostaje nazwę z urzędowego rejestru nazw geograficznych (Geoportal), a gdy tam jej brakuje, z OpenStreetMap. Przykłady: „Bażantarnia, Elbląg”, „Malbork”. Gdy przesuniesz punkt, nazwa się zmieni. Nazwy wpisanej ręcznie (dwuklik na liście) program nie zmienia. Bez internetu zobaczysz „Start”, „Punkt 1”, „Meta”.
+**Nazwy zamiast współrzędnych.** Każdy kliknięty punkt sam dostaje nazwę z urzędowego rejestru nazw geograficznych (Geoportal), a gdy tam jej brakuje, z OpenStreetMap. Przykłady: „Bażantarnia, Elbląg”, „Malbork”. Gdy przesuniesz punkt, nazwa się zmieni. Nazwy wpisanej ręcznie (dwuklik na liście) program nie zmienia. Bez internetu zobaczysz „Start”, „Punkt 1”, „Meta”. Gdy nazwa nie pasuje (np. przy dużym zamku program poda czasem pobliski obiekt), kliknij punkt na liście dwa razy i wpisz swoją nazwę albo dodaj miejsce przez pole **Szukaj** (np. „Zamek w Malborku”).
 
 1. Wybierz **sposób podróży**:
    - **Pieszo**: szlaki i ścieżki turystyczne,

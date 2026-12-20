@@ -872,12 +872,25 @@ def _reverse(lat, lon, layer, zoom, fetch):
         return {}
 
 
-def point_name(lat, lon, town="", fetch=_fetch):
-    """Nazwa miejsca z OpenStreetMap (Nominatim): obiekt w punkcie, a gdy brak — okolica. "" gdy nic."""
-    found = parse_reverse_poi(_reverse(lat, lon, "natural,poi,manmade", 18, fetch), lat, lon)
+def _town_of(item):
+    address = (item or {}).get("address") or {}
+    return address.get("city") or address.get("town") or address.get("village") or ""
+
+
+def point_place(lat, lon, town="", fetch=_fetch):
+    """(miejscowość, miejsce) z OpenStreetMap (Nominatim): obiekt w punkcie, a gdy brak — okolica.
+    Miejscowość z adresu Nominatim (np. „Elbląg” dla Bażantarni), a gdy jej brak — podana `town`."""
+    item = _reverse(lat, lon, "natural,poi,manmade", 18, fetch)
+    found = parse_reverse_poi(item, lat, lon)
     if found:
-        return found
-    return parse_reverse_area(_reverse(lat, lon, "address", 14, fetch), town)
+        return _town_of(item) or town, found
+    item = _reverse(lat, lon, "address", 14, fetch)
+    better = _town_of(item) or town
+    return better, parse_reverse_area(item, better)
+
+
+def point_name(lat, lon, town="", fetch=_fetch):
+    return point_place(lat, lon, town, fetch)[1]
 
 
 def poi_query(points, meters=300, places=True):
