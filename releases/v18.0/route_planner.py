@@ -21,7 +21,7 @@ MAPY_URL = "https://api.mapy.com/v1"
 ORS_URL = "https://api.openrouteservice.org/v2/directions"
 METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
 # Sposoby podróży jak w Mapy.com: (napis, typ Mapy.com, profil openrouteservice, km/h, m podejścia na godzinę)
 MODES = {
@@ -701,13 +701,12 @@ def points_of_interest(plan, meters=300, fetch=_fetch):
     if len(points) < 2:
         return []
     data = urllib.parse.urlencode({"data": poi_query(points, meters)}).encode()
-    last = None
     for url in OVERPASS_URLS:
         try:
             return parse_poi(json.loads(fetch(url, data=data, timeout=60)), points, meters)
-        except PlanError as error:
-            last = error
-    raise last
+        except (PlanError, ValueError):  # ValueError: serwer odesłał stronę HTML z błędem zamiast danych
+            continue
+    raise PlanError("Serwis ciekawych miejsc (OpenStreetMap) jest przeciążony — spróbuj za chwilę.")
 
 
 # --------------------------------------------------------------------------- GPX

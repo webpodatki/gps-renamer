@@ -234,3 +234,21 @@ def test_pdf_html_and_window_smoke(monkeypatch):
     dialog.map.close_bridge()
     dialog.close()
     assert app is not None
+
+
+def test_poi_html_error_falls_back_and_explains():
+    plan = _plan()
+    rp.set_straight(plan, 0)
+    rp.set_straight(plan, 1)
+    for number in rp.pending(plan):
+        rp.route_segment(plan, number, {}, "mapy", fake_fetch([]))
+    calls = []
+
+    def broken(url, data=None, headers=None, timeout=25, method=None):
+        calls.append(url)
+        if len(calls) == 1:
+            return b"<html>database error</html>"
+        return json.dumps({"elements": []}).encode()
+    assert rp.points_of_interest(plan, fetch=broken) == [] and len(calls) == 2
+    with pytest.raises(rp.PlanError, match="przeciążony"):
+        rp.points_of_interest(plan, fetch=lambda *a, **k: b"<html>")
