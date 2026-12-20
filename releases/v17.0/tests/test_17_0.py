@@ -345,7 +345,7 @@ def test_raw_pair_history_journal_and_store_backup(tmp_path, appdata):
     done = trips.apply_plan(plan)
     trips.remap(trip, done)
     trips.record_renames(trip, done)
-    assert not trips.journal_path().exists()
+    assert not trips.journal_path().exists() and not list(trips.journal_dir().glob("*.json"))
     # druga zmiana nazw (np. inne miejsce) — „Cofnij” i tak wraca do pierwotnych nazw
     entry = trips.photo_entry(trip["photos"][0])
     plan = trips.rename_plan(trips.place_photos(trip, [entry]), {trip["photos"][0]: ("Cisna", "")})
@@ -485,3 +485,23 @@ def test_unfinished_journal_blocks_next_rename_and_occupied_old_name(tmp_path, a
     a.write_bytes(b"nowy plik pod stara nazwa")
     assert trips.recover_journal() == 1 and not journal.exists() and not middle.exists()
     assert (tmp_path / "A (odzyskane).jpg").exists() and a.read_bytes() == b"nowy plik pod stara nazwa"
+
+
+def test_journal_waits_for_unplugged_disk_and_survives_truncation(tmp_path, appdata):
+    card = tmp_path / "karta" / "DCIM"
+    trips.journal_dir().mkdir(parents=True)
+    pending = trips.journal_dir() / "x.json"
+    pending.write_text(json.dumps([[str(card / "A.jpg"), str(card / ".gpsr_x_0.jpg"), str(card / "N.jpg")]]),
+                       encoding="utf-8")
+    broken = trips.journal_dir() / "y.json"
+    broken.write_text('[["C:/a.jpg", "C:/', encoding="utf-8")  # ucięty przy wyłączeniu
+    assert trips.recover_journal() == 0
+    assert pending.exists() and not broken.exists() and broken.with_suffix(".uszkodzony").exists()
+    other = tmp_path / "dysk"
+    other.mkdir()
+    b = _jpg(other / "B.jpg", datetime(2026, 8, 14, 10))
+    done = trips.apply_plan([{"old": str(b), "new": str(other / "C.jpg"), "missing": False}])  # inny folder: działa
+    assert done and (other / "C.jpg").exists() and pending.exists()
+    card.mkdir(parents=True)  # karta znowu w czytniku
+    (card / ".gpsr_x_0.jpg").write_bytes(b"zdjecie")
+    assert trips.recover_journal() == 1 and (card / "A.jpg").read_bytes() == b"zdjecie" and not pending.exists()

@@ -672,20 +672,66 @@ def _free_name(path, mark):
 
 
 def journal_path():
+    """Dziennik z wersji próbnej (jeden plik) — nadal czytany przy naprawie."""
     return config_dir() / "zmiana_nazw_w_toku.json"
+
+
+def journal_dir():
+    """Osobny dziennik dla każdej zmiany nazw — zaległy dziennik (np. odłączony dysk) nie blokuje innych folderów."""
+    return config_dir() / "zmiana_nazw_dzienniki"
+
+
+def _journals():
+    found = [journal_path()] if journal_path().is_file() else []
+    folder = journal_dir()
+    if folder.is_dir():
+        found += sorted(folder.glob("*.json"))
+    return found
+
+
+def _read_journal(path):
+    """Wiersze dziennika; nieczytelny (np. ucięty przy wyłączeniu, zanim ruszył pierwszy plik) odkładamy na bok."""
+    try:
+        rows = json.loads(Path(path).read_text(encoding="utf-8"))
+        if isinstance(rows, list) and all(isinstance(r, list) and len(r) == 3 for r in rows):
+            return rows
+    except OSError:
+        return None
+    except ValueError:
+        pass
+    try:
+        os.replace(path, Path(path).with_suffix(".uszkodzony"))
+    except OSError:
+        pass
+    return []
+
+
+def _write_journal(path, rows):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(rows, handle, ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)  # dziennik zawsze cały albo wcale
 
 
 def recover_journal(path=None):
     """Po nagłym wyłączeniu komputera w trakcie zmiany nazw: wszystkie pliki wracają do nazw sprzed próby.
-    Zwraca liczbę przywróconych plików."""
-    path = Path(path) if path else journal_path()
-    try:
-        rows = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    Bez path — wszystkie zaległe dzienniki. Zwraca liczbę przywróconych plików."""
+    if path is None:
+        return sum(recover_journal(one) for one in _journals())
+    path = Path(path)
+    rows = _read_journal(path)
+    if rows is None:
         return 0
     restored, left = 0, []
     for row in rows:
         old, middle, new = row
+        if not Path(old).parent.is_dir():
+            left.append(row)  # karta / dysk USB / sieć odłączone — poczekamy, aż wrócą
+            continue
         for current in (middle, new):
             if not Path(current).is_file():
                 continue
@@ -701,10 +747,19 @@ def recover_journal(path=None):
                 left.append(row)  # spróbujemy przy następnym starcie
             break
     if left:
-        path.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
+        _write_journal(path, left)
     else:
         _drop(path)
     return restored
+
+
+def pending_folders():
+    """Foldery z niedokończoną zmianą nazw (po naprawie)."""
+    folders = set()
+    for path in _journals():
+        for row in _read_journal(path) or []:
+            folders.add(_path_key(Path(row[0]).parent))
+    return folders
 
 
 def apply_plan(plan, journal=None):
@@ -715,24 +770,20 @@ def apply_plan(plan, journal=None):
     temporary, done = [], []
     if not steps:
         return done
-    journal = Path(journal) if journal else journal_path()
-    if journal.exists():  # poprzednia zmiana nazw nie jest dokończona — najpierw ją naprawiamy
-        recover_journal(journal)
-        if journal.exists():
-            rows = json.loads(journal.read_text(encoding="utf-8"))
-            raise RenameError("Poprzednia zmiana nazw nie jest dokończona (pliki zajęte):\n"
-                              + "\n".join(Path(row[0]).name for row in rows[:10])
-                              + "\nZamknij programy, które ich używają, i spróbuj jeszcze raz.")
     import uuid
     run = uuid.uuid4().hex[:10]  # losowa nazwa robocza — nie trafi na plik z poprzedniej próby
+    recover_journal()  # najpierw zaległe zmiany nazw
+    busy = pending_folders() & {_path_key(Path(step["old"]).parent) for step in steps}
+    if busy:
+        rows = [row for path in _journals() for row in _read_journal(path) or []
+                if _path_key(Path(row[0]).parent) in busy]
+        raise RenameError("Poprzednia zmiana nazw w tym folderze nie jest dokończona (pliki zajęte):\n"
+                          + "\n".join(Path(row[0]).name for row in rows[:10])
+                          + "\nZamknij programy, które ich używają, i spróbuj jeszcze raz.")
+    journal = Path(journal) if journal else journal_dir() / f"{run}.json"
     middles = [Path(step["old"]).with_name(f".gpsr_{run}_{number}{Path(step['old']).suffix}")
                for number, step in enumerate(steps)]
-    journal.parent.mkdir(parents=True, exist_ok=True)
-    with open(journal, "w", encoding="utf-8") as handle:  # dziennik przed pierwszą zmianą
-        json.dump([[step["old"], str(middle), step["new"]] for step, middle in zip(steps, middles)], handle,
-                  ensure_ascii=False)
-        handle.flush()
-        os.fsync(handle.fileno())
+    _write_journal(journal, [[step["old"], str(middle), step["new"]] for step, middle in zip(steps, middles)])
 
     def roll_back():
         """True, gdy wszystkie pliki wróciły do starych nazw."""
