@@ -498,10 +498,19 @@ def file_stem(when, town, spot, camera=""):
     return SEP.join(part for part in parts if part)
 
 
+def _path_key(path):
+    """Klucz ścieżki jak w Windows: wielkość liter bez znaczenia, ale „Łąka” ≠ „Laka”."""
+    return os.path.normpath(str(path)).casefold()
+
+
+class RenameError(OSError):
+    """Zmiana nazw przerwana; wszystkie pliki wróciły do nazw sprzed próby."""
+
+
 def rename_plan(placed, places, with_camera=False):
     """Plan zmiany nazw: [{old, new, missing}]; places — ścieżka → (miejscowość, miejsce).
     Licznik 001, 002… biegnie osobno dla każdej nazwy; zajęte nazwy (inne pliki w folderze) są pomijane."""
-    sources = {fold(item["path"]) for item in placed}
+    sources = {_path_key(item["path"]) for item in placed}
     counters, taken, plan = {}, set(), []
     for item in placed:
         old = Path(item["path"])
@@ -512,13 +521,13 @@ def rename_plan(placed, places, with_camera=False):
         while True:
             counters[(old.parent, stem)] = counters.get((old.parent, stem), 0) + 1
             new = old.with_name(f"{stem}{SEP}{counters[(old.parent, stem)]:03d}{old.suffix.lower()}")
-            key = fold(new)
+            key = _path_key(new)
             if key in taken:
                 continue
             if new.exists() and key not in sources:
                 continue
             break
-        taken.add(fold(new))
+        taken.add(key)
         plan.append({"old": str(old), "new": str(new), "missing": town == "Bez miejsca"})
     return plan
 
@@ -531,17 +540,38 @@ def plan_summary(plan):
 
 def apply_plan(plan):
     """Zmienia nazwy w dwóch krokach (przez nazwy tymczasowe), więc zamiana nazw w kółko też działa.
-    Zwraca [[stara, nowa]] wykonanych zmian (do cofnięcia)."""
+    Nigdy nie nadpisuje cudzego pliku. Gdy coś się nie uda (plik zajęty, brak miejsca), wszystko wraca
+    do nazw sprzed próby i leci RenameError. Zwraca [[stara, nowa]] wykonanych zmian (do cofnięcia)."""
     steps = [step for step in plan if step["old"] != step["new"] and Path(step["old"]).is_file()]
-    temporary = []
-    for number, step in enumerate(steps):
-        middle = Path(step["old"]).with_name(f".gpsr_{os.getpid()}_{number}{Path(step['old']).suffix}")
-        os.replace(step["old"], middle)
-        temporary.append((step, middle))
-    done = []
-    for step, middle in temporary:
-        os.replace(middle, step["new"])
-        done.append([step["old"], step["new"]])
+    temporary, done = [], []
+
+    def roll_back():
+        for old, new in reversed(done):
+            try:
+                os.replace(new, old)
+            except OSError:
+                pass
+        finished = {_path_key(old) for old, _new in done}
+        for step, middle in reversed(temporary):
+            if _path_key(step["old"]) not in finished and middle.exists():
+                try:
+                    os.replace(middle, step["old"])
+                except OSError:
+                    pass
+
+    try:
+        for number, step in enumerate(steps):
+            middle = Path(step["old"]).with_name(f".gpsr_{os.getpid()}_{number}{Path(step['old']).suffix}")
+            os.replace(step["old"], middle)
+            temporary.append((step, middle))
+        for step, middle in temporary:
+            if Path(step["new"]).exists():  # nasze pliki mają już nazwy tymczasowe, więc to plik spoza planu
+                raise FileExistsError(f"Plik już istnieje: {step['new']}")
+            os.replace(middle, step["new"])
+            done.append([step["old"], step["new"]])
+    except OSError as exc:
+        roll_back()
+        raise RenameError(f"{exc}\nNic nie zostało zmienione — nazwy wróciły do poprzednich.") from exc
     return done
 
 

@@ -1,3 +1,5 @@
+import os
+import pytest
 # SPDX-License-Identifier: GPL-3.0-or-later
 """17.0: tryb Wycieczki — rdzeń (wycieczki, zdjęcia na trasie, przesuwanie, nazwy, cofanie, ulubione w XMP,
 eksport KML/GPX, opis do Intervals, nazwy miejsc z PRNG) i tryby Wycieczki/Teren."""
@@ -146,6 +148,34 @@ def test_rename_plan_preview_apply_and_undo(tmp_path):
     back = trips.undo(done)
     trips.remap(trip, back)
     assert sorted(Path(p).name for p in trip["photos"]) == ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]
+
+
+def test_rename_never_overwrites_and_rolls_back(tmp_path, monkeypatch):
+    a = _jpg(tmp_path / "IMG_1.jpg", datetime(2026, 8, 14, 9, 10))
+    b = _jpg(tmp_path / "IMG_2.jpg", datetime(2026, 8, 14, 9, 20))
+    outsider = tmp_path / "2026-08-14 - Łąka - 001.jpg"
+    outsider.write_bytes(b"cudze")
+    laka = tmp_path / "2026-08-14 - Laka - 001.jpg"
+    a.rename(laka)  # zdjęcie z wycieczki ma nazwę bez polskich liter
+    entries = [trips.photo_entry(p) for p in (laka, b)]
+    placed = trips.place_photos(trips._empty(photos=[e["path"] for e in entries]), entries)
+    plan = trips.rename_plan(placed, {str(laka): ("Łąka", ""), str(b): ("Łąka", "")})
+    assert str(outsider) not in [step["new"] for step in plan]  # „Łąka” ≠ „Laka”: cudzy plik nie jest nasz
+    real = os.replace
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 4:  # druga zmiana z nazwy tymczasowej na docelową: plik zajęty
+            raise PermissionError("plik zajęty")
+        return real(src, dst)
+
+    monkeypatch.setattr(trips.os, "replace", flaky)
+    with pytest.raises(trips.RenameError):
+        trips.apply_plan(plan)
+    monkeypatch.setattr(trips.os, "replace", real)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([laka.name, b.name, outsider.name])
+    assert outsider.read_bytes() == b"cudze"
 
 
 def test_rating_and_original_name_in_xmp_keep_existing_packet(tmp_path):

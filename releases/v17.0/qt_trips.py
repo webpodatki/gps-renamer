@@ -1368,14 +1368,18 @@ class TripsPage(QWidget):
         self.save_setting("trip_write_xmp", dialog.xmp.isChecked())
         plan = dialog.plan
         if dialog.xmp.isChecked():
-            from photo_xmp import write_tags
+            from photo_xmp import read_tags, write_tags
             favorites = set(self.trip["favorites"])
+            ratings = {}
             for step in plan:
                 try:
-                    write_tags(step["old"], rating=5 if step["old"] in favorites else 0,
+                    if step["old"] in favorites:  # oceny innych zdjęć (np. z Lightrooma) zostają bez zmian
+                        ratings[step["new"]] = read_tags(step["old"])["rating"]
+                    write_tags(step["old"], rating=5 if step["old"] in favorites else None,
                                original=Path(step["old"]).name)
                 except Exception:
                     pass
+            self.trip["renamed_ratings"] = ratings
         try:
             done = core.apply_plan(plan)
         except OSError as exc:
@@ -1410,6 +1414,13 @@ class TripsPage(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, "Cofnij nazwy", f"Nie udało się cofnąć:\n{exc}")
             return
+        from photo_xmp import write_tags
+        restore = {current: restored for current, restored in back}
+        for path, rating in (self.trip.pop("renamed_ratings", None) or {}).items():
+            try:
+                write_tags(restore.get(path, path), rating=rating or 0)
+            except Exception:
+                pass
         for old, new in back:
             self.index.rename(old, new)
             if old in self._thumbs:
