@@ -21,7 +21,8 @@ MAPY_URL = "https://api.mapy.com/v1"
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions"  # nowy adres (api.openrouteservice.org wyłączony w 2026)
 METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                 "https://overpass.private.coffee/api/interpreter")
 
 # Sposoby podróży jak w Mapy.com: (napis, typ Mapy.com, profil openrouteservice, km/h, m podejścia na godzinę)
 MODES = {
@@ -44,24 +45,37 @@ SURFACE_LABELS = {"asfalt": "asfalt / beton", "kostka": "kostka / bruk", "szuter
 SURFACE_COLORS = {"asfalt": "#5b6770", "kostka": "#8e7cc3", "szuter": "#b5894e", "gruntowa": "#7fae6a",
                   "nieznana": "#c9ced2", "prosta": "#e0a100"}
 
-# Ciekawe miejsca przy trasie (OpenStreetMap)
+# Ciekawe miejsca przy trasie (OpenStreetMap): (filtr Overpass, rodzaj, znaczek, grupa, promień m, ważność)
+# grupa "zobacz" = warte odwiedzenia (szukane do 1 km od trasy), "usługi" = przydatne po drodze (300 m)
 POI_KINDS = (
-    ('["tourism"="viewpoint"]', "punkt widokowy", "👁"),
-    ('["man_made"="tower"]["tower:type"="observation"]', "wieża widokowa", "🗼"),
-    ('["tourism"~"alpine_hut|wilderness_hut"]', "schronisko / chatka", "🏠"),
-    ('["amenity"="shelter"]', "wiata", "⛺"),
-    ('["leisure"="picnic_table"]', "stół piknikowy", "🪑"),
-    ('["tourism"="picnic_site"]', "miejsce piknikowe", "🧺"),
-    ('["amenity"="parking"]', "parking", "🅿"),
-    ('["amenity"="drinking_water"]', "woda pitna", "💧"),
-    ('["natural"="spring"]', "źródło", "💧"),
-    ('["natural"="peak"]', "szczyt", "⛰"),
-    ('["amenity"="toilets"]', "toaleta", "🚻"),
-    ('["tourism"="attraction"]', "atrakcja", "★"),
-    ('["historic"~"castle|ruins|monument|memorial|wayside_shrine|church"]', "zabytek", "🏛"),
-    ('["amenity"~"restaurant|cafe|pub|fast_food"]', "jedzenie", "🍴"),
-    ('["shop"~"supermarket|convenience"]', "sklep", "🛒"),
+    ('["tourism"="viewpoint"]', "punkt widokowy", "👁", "zobacz", 1000, 8),
+    ('["man_made"="tower"]["tower:type"="observation"]', "wieża widokowa", "🗼", "zobacz", 1000, 8),
+    ('["tourism"~"alpine_hut|wilderness_hut"]', "schronisko / chatka", "🏠", "usługi", 300, 0),
+    ('["amenity"="shelter"]', "wiata", "⛺", "usługi", 300, 0),
+    ('["leisure"="picnic_table"]', "stół piknikowy", "🪑", "usługi", 300, 0),
+    ('["tourism"="picnic_site"]', "miejsce piknikowe", "🧺", "usługi", 300, 0),
+    ('["amenity"="parking"]', "parking", "🅿", "usługi", 300, 0),
+    ('["amenity"="drinking_water"]', "woda pitna", "💧", "usługi", 300, 0),
+    ('["natural"="spring"]', "źródło", "💧", "zobacz", 300, 3),
+    ('["natural"="peak"]', "szczyt", "⛰", "zobacz", 300, 5),
+    ('["amenity"="toilets"]', "toaleta", "🚻", "usługi", 300, 0),
+    ('["tourism"="attraction"]', "atrakcja", "★", "zobacz", 1000, 7),
+    ('["tourism"="museum"]', "muzeum", "🏛", "zobacz", 1000, 9),
+    ('["historic"~"castle|manor|palace|fort|city_gate|tower"]', "zamek / pałac / dwór", "🏰", "zobacz", 1000, 10),
+    ('["historic"~"ruins|archaeological_site"]', "ruiny", "🏚", "zobacz", 1000, 7),
+    ('["historic"~"church|monastery|chapel"]', "zabytkowy kościół", "⛪", "zobacz", 1000, 8),
+    ('["building"~"church|chapel|cathedral"]["heritage"]', "zabytkowy kościół", "⛪", "zobacz", 1000, 8),
+    ('["railway"="station"]["heritage"]', "zabytkowa stacja kolejowa", "🚉", "zobacz", 1000, 7),
+    ('["railway"="station"]["historic"]', "zabytkowa stacja kolejowa", "🚉", "zobacz", 1000, 7),
+    ('["historic"~"monument|memorial|wayside_shrine|wayside_cross|building|mill|windmill"]', "zabytek", "🏛",
+     "zobacz", 1000, 4),
+    ('["heritage"]["building"]', "zabytek architektury", "🏛", "zobacz", 1000, 6),
+    ('["denotation"="natural_monument"]', "pomnik przyrody", "🌳", "zobacz", 1000, 6),
+    ('["amenity"~"restaurant|cafe|pub|fast_food"]', "jedzenie", "🍴", "usługi", 300, 0),
+    ('["shop"~"supermarket|convenience"]', "sklep", "🛒", "usługi", 300, 0),
 )
+PLACE_RANKS = {"city": 4, "town": 3, "village": 2, "hamlet": 1}
+PLACE_LABELS = {"city": "miasto", "town": "miasto", "village": "wieś", "hamlet": "osada"}
 
 # Kody pogody WMO (Open-Meteo) → opis i znaczek
 WEATHER_CODES = {0: ("bezchmurnie", "☀"), 1: ("prawie bezchmurnie", "🌤"), 2: ("częściowe zachmurzenie", "⛅"),
@@ -315,10 +329,11 @@ def _fill(points, known):
             point[2] = round(known[before] + (known[after] - known[before]) * share, 1)
 
 
-def ors_route(a, b, mode, key, fetch=_fetch):
-    """openrouteservice: geometria z wysokościami + nawierzchnie [(metry, grupa)]."""
+def ors_route(a, b, mode, key, fetch=_fetch, steps=None):
+    """openrouteservice: geometria z wysokościami + nawierzchnie [(metry, grupa)].
+    Gdy podano listę `steps`, dopisuje do niej skręty [{m od początku odcinka, text}] (po polsku)."""
     body = json.dumps({"coordinates": [[a["lon"], a["lat"]], [b["lon"], b["lat"]]], "elevation": True,
-                       "extra_info": ["surface"], "instructions": False, "language": "pl"}).encode()
+                       "extra_info": ["surface"], "instructions": steps is not None, "language": "pl"}).encode()
     data = json.loads(fetch(f"{ORS_URL}/{MODES[mode]['ors']}/geojson", data=body,
                             headers={"Authorization": key, "Content-Type": "application/json"}))
     features = data.get("features") or []
@@ -331,6 +346,14 @@ def ors_route(a, b, mode, key, fetch=_fetch):
                              .get("values") or []):
         part = points[start:end + 1]
         surfaces.append([round(line_m(part)), surface_group(code)])
+    if steps is not None:
+        cumulative = _along(points)
+        for part in features[0].get("properties", {}).get("segments") or []:
+            for step in part.get("steps") or []:
+                if step.get("type") in (10, 11) or not step.get("instruction"):  # 10 meta, 11 start
+                    continue
+                first = (step.get("way_points") or [0])[0]
+                steps.append({"m": round(cumulative[min(first, len(cumulative) - 1)]), "text": step["instruction"]})
     return points, surfaces
 
 
@@ -380,13 +403,15 @@ def route_segment(plan, number, keys, engine="mapy", fetch=_fetch):
                         except PlanError:
                             surfaces = []
                 else:
-                    geometry, surfaces = ors_route(a, b, plan["mode"], keys["ors"], fetch)
+                    steps = []
+                    geometry, surfaces = ors_route(a, b, plan["mode"], keys["ors"], fetch, steps)
                 break
             except PlanError as error:
                 last_error = error
         else:
             raise last_error
-    segment.update(points=geometry, engine=used, surfaces=surfaces, m=round(line_m(geometry)))
+    segment.update(points=geometry, engine=used, surfaces=surfaces, m=round(line_m(geometry)),
+                   steps=steps if used == "ors" else [])
     return segment
 
 
@@ -608,6 +633,125 @@ def weather_text(info):
     return " · ".join(parts)
 
 
+# --------------------------------------------------------------------------- pogoda wzdłuż trasy (na mapie)
+WIND_COLORS = {"twarz": "#d64545", "bok": "#e0a100", "plecy": "#2f9e44"}
+WIND_LABELS = {"twarz": "wiatr w twarz", "bok": "wiatr z boku", "plecy": "wiatr w plecy"}
+
+
+def bearing(lat1, lon1, lat2, lon2):
+    """Kierunek marszu w stopniach (0 = północ, 90 = wschód)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    x = math.sin(dl) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(x, y)) + 360) % 360
+
+
+def wind_relation(wind_from, heading):
+    """Wiatr wiejący Z kierunku `wind_from` przy marszu NA `heading`: twarz / bok / plecy."""
+    diff = abs((wind_from - heading + 180) % 360 - 180)
+    return "twarz" if diff <= 60 else ("plecy" if diff >= 120 else "bok")
+
+
+def weather_samples(plan, summ=None, count=None):
+    """Punkty co kilka km z godziną przejścia: [{lat, lon, km, time, heading, i}] (i = indeks punktu trasy)."""
+    summ = summ or summary(plan)
+    points = all_points(plan)
+    info = day_plan(plan, summ)
+    if len(points) < 2 or not info or summ["km"] <= 0:
+        return []
+    count = count or max(3, min(12, round(summ["km"] / 3) + 1))
+    cumulative = _along(points)
+    total = cumulative[-1] or 1
+    out, j = [], 0
+    for n in range(count):
+        target = total * n / (count - 1)
+        while j < len(points) - 1 and cumulative[j] < target:
+            j += 1
+        a, b = points[max(0, j - 3)], points[min(len(points) - 1, j + 3)]
+        out.append({"lat": points[j][0], "lon": points[j][1], "km": round(cumulative[j] / 1000, 1),
+                    "time": info["start"] + timedelta(hours=summ["hours"] * cumulative[j] / total),
+                    "heading": bearing(a[0], a[1], b[0], b[1]), "i": j})
+    return out
+
+
+def route_weather(plan, summ=None, fetch=_fetch, count=None):
+    """Prognoza w punktach trasy na godzinę przejścia (Open-Meteo, jedno zapytanie dla wszystkich punktów).
+    Zwraca {"points": [...], "lines": [{p, c}] (kolor wiatru), "share": {twarz/bok/plecy: %}}."""
+    samples = weather_samples(plan, summ, count)
+    if not samples:
+        return {"points": [], "lines": [], "share": {}}
+    day = samples[0]["time"].date()
+    if (day - date.today()).days > 15:
+        raise PlanError("Prognoza pogody jest dostępna najwyżej 16 dni naprzód.")
+    if day < date.today():
+        raise PlanError("Ten dzień już minął — prognoza jest tylko na dziś i kolejne dni.")
+    last = samples[-1]["time"].date()
+    params = {"latitude": ",".join(f"{s['lat']:.4f}" for s in samples),
+              "longitude": ",".join(f"{s['lon']:.4f}" for s in samples), "timezone": "Europe/Warsaw",
+              "start_date": day.isoformat(), "end_date": max(day, last).isoformat(),
+              "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,"
+                        "wind_direction_10m,wind_gusts_10m"}
+    data = json.loads(fetch(f"{METEO_URL}?{urllib.parse.urlencode(params)}"))
+    return parse_route_weather(data if isinstance(data, list) else [data], samples, all_points(plan))
+
+
+def parse_route_weather(items, samples, points):
+    out = []
+    for sample_point, item in zip(samples, items):
+        hourly = item.get("hourly") or {}
+        stamps = hourly.get("time") or []
+        wanted = sample_point["time"].replace(minute=0, second=0, microsecond=0)
+        if sample_point["time"].minute >= 30:
+            wanted += timedelta(hours=1)
+        index = next((i for i, t in enumerate(stamps) if datetime.fromisoformat(t) == wanted), None)
+        if index is None:
+            continue
+
+        def value(name):
+            values = hourly.get(name) or []
+            return values[index] if index < len(values) else None
+        text, icon = WEATHER_CODES.get(value("weather_code"), ("", ""))
+        wind_from = value("wind_direction_10m")
+        relation = wind_relation(wind_from, sample_point["heading"]) if wind_from is not None and \
+            (value("wind_speed_10m") or 0) >= 5 else "bok"
+        out.append({"lat": sample_point["lat"], "lon": sample_point["lon"], "km": sample_point["km"],
+                    "time": sample_point["time"].strftime("%H:%M"), "i": sample_point["i"],
+                    "temp": value("temperature_2m"), "rain_prob": value("precipitation_probability"),
+                    "rain": value("precipitation"), "wind": value("wind_speed_10m"), "gusts": value("wind_gusts_10m"),
+                    "dir": wind_from, "rel": relation, "text": text, "icon": icon})
+    lines, share = [], {}
+    for n, point in enumerate(out):
+        a = (out[n - 1]["i"] + point["i"]) // 2 if n else 0
+        b = (point["i"] + out[n + 1]["i"]) // 2 if n + 1 < len(out) else len(points) - 1
+        part = [[p[0], p[1]] for p in points[a:b + 1]]
+        if len(part) > 1:
+            lines.append({"p": part, "c": WIND_COLORS[point["rel"]]})
+            share[point["rel"]] = share.get(point["rel"], 0) + line_m(part)
+    total = sum(share.values()) or 1
+    return {"points": out, "lines": lines, "share": {k: round(100 * v / total) for k, v in share.items()}}
+
+
+def route_weather_text(result):
+    if not result or not result.get("points"):
+        return ""
+    temps = [p["temp"] for p in result["points"] if p["temp"] is not None]
+    rain = max((p["rain_prob"] or 0) for p in result["points"])
+    winds = [p["wind"] for p in result["points"] if p["wind"] is not None]
+    parts = []
+    if temps:
+        parts.append(f"na trasie {min(temps):.0f}…{max(temps):.0f} °C")
+    parts.append(f"opady do {rain:.0f}%")
+    if winds:
+        parts.append(f"wiatr do {max(winds):.0f} km/h")
+    share = result.get("share") or {}
+    if share.get("twarz"):
+        parts.append(f"w twarz {share['twarz']}% trasy")
+    if share.get("plecy"):
+        parts.append(f"w plecy {share['plecy']}%")
+    return " · ".join(parts)
+
+
 # --------------------------------------------------------------------------- szukanie miejsca po nazwie
 def geocode(query, keys=None, fetch=_fetch, near=None):
     """[{name, label, lat, lon}] — Mapy.com (z kluczem) albo OpenStreetMap Nominatim (bez klucza)."""
@@ -638,19 +782,51 @@ def geocode(query, keys=None, fetch=_fetch, near=None):
 
 
 # --------------------------------------------------------------------------- ciekawe miejsca przy trasie
-def poi_query(points, meters=300):
+_FILTER = re.compile(r'\["([^"]+)"(?:([=~])"([^"]*)")?\]')
+_EXPLORED = {}  # pamięć wyników OpenStreetMap w tej sesji (ta sama trasa = bez ponownego pytania serwera)
+
+
+def _matches(filter_text, tags):
+    for key, op, value in _FILTER.findall(filter_text):
+        have = tags.get(key)
+        if have is None or (op == "=" and have != value) or (op == "~" and not re.fullmatch(value, have)):
+            return False
+    return True
+
+
+def poi_query(points, meters=300, places=True):
+    """Jedno zapytanie Overpass: miejsca warte zobaczenia (do 1 km), usługi (300 m) i miejscowości (1,5 km)."""
     chosen = [points[i] for i in sample(points, 120)]
     polyline = ",".join(f"{p[0]:.5f},{p[1]:.5f}" for p in chosen)
-    body = "".join(f"nwr{tags}(around:{meters},{polyline});" for tags, _n, _i in POI_KINDS)
-    return f"[out:json][timeout:40];({body});out center 400;"
+    body = "".join(f"nwr{tags}(around:{meters if group == 'usługi' else max(meters, radius)},{polyline});"
+                   for tags, _n, _i, group, radius, _w in POI_KINDS)
+    if places:
+        body += f'node["place"~"city|town|village|hamlet"]["name"](around:1500,{polyline});'
+    return f"[out:json][timeout:50];({body});out center tags 1500;"
 
 
-def parse_poi(data, points, meters=300):
-    """[{name, kind, icon, lat, lon, km, off}] posortowane wzdłuż trasy, bez dubli."""
+def _along(points):
     cumulative, total = [0.0], 0.0
     for a, b in zip(points, points[1:]):
         total += distance(a[0], a[1], b[0], b[1])
         cumulative.append(total)
+    return cumulative
+
+
+def _locate(lat, lon, points, cumulative):
+    best, at = math.inf, 0
+    for index, point in enumerate(points):
+        d = distance(lat, lon, point[0], point[1])
+        if d < best:
+            best, at = d, index
+    best = min(best, distance_to_line(lat, lon, points[max(0, at - 1):at + 2]))
+    return best, round(cumulative[at] / 1000, 1)
+
+
+def parse_poi(data, points, meters=300, places=None):
+    """[{name, kind, icon, group, rank, lat, lon, km, off}] wzdłuż trasy, bez dubli.
+    Gdy podano listę `places`, dopisuje do niej miejscowości [{name, place, rank, label, lat, lon, km, off}]."""
+    cumulative = _along(points)
     out, seen = [], set()
     for element in data.get("elements") or []:
         lat = element.get("lat", (element.get("center") or {}).get("lat"))
@@ -658,55 +834,222 @@ def parse_poi(data, points, meters=300):
         if lat is None:
             continue
         tags = element.get("tags") or {}
-        kind, icon = _poi_kind(tags)
-        if not kind:
+        if tags.get("place") in PLACE_RANKS and tags.get("name"):
+            if places is not None:
+                off, km = _locate(lat, lon, points, cumulative)
+                if off <= 1600:
+                    places.append({"name": tags["name"], "place": tags["place"], "rank": PLACE_RANKS[tags["place"]],
+                                   "label": PLACE_LABELS[tags["place"]], "lat": lat, "lon": lon, "km": km,
+                                   "off": round(off)})
             continue
-        best, at = math.inf, 0
-        for index, point in enumerate(points):
-            d = distance(lat, lon, point[0], point[1])
-            if d < best:
-                best, at = d, index
-        best = min(best, distance_to_line(lat, lon, points[max(0, at - 1):at + 2]))
-        if best > meters * 1.5:
+        found = _poi_kind(tags)
+        if not found:
+            continue
+        kind, icon, group, radius, rank = found
+        off, km = _locate(lat, lon, points, cumulative)
+        if off > (meters if group == "usługi" else max(meters, radius)) * 1.5:
             continue
         name = tags.get("name") or kind
         mark = (name, kind, round(lat, 3), round(lon, 3))
         if mark in seen:
             continue
         seen.add(mark)
-        out.append({"name": name, "kind": kind, "icon": icon, "lat": lat, "lon": lon,
-                    "km": round(cumulative[at] / 1000, 1), "off": round(best)})
+        out.append({"name": name, "kind": kind, "icon": icon, "group": group,
+                    "rank": rank + (2 if tags.get("name") else 0) + (2 if tags.get("heritage") else 0)
+                    + (1 if tags.get("wikipedia") or tags.get("wikidata") else 0),
+                    "lat": lat, "lon": lon, "km": km, "off": round(off)})
     return sorted(out, key=lambda p: (p["km"], p["off"]))
 
 
 def _poi_kind(tags):
-    checks = ((tags.get("tourism") == "viewpoint", 0), (tags.get("man_made") == "tower"
-              and tags.get("tower:type") == "observation", 1), (tags.get("tourism") in ("alpine_hut", "wilderness_hut"), 2),
-              (tags.get("amenity") == "shelter", 3), (tags.get("leisure") == "picnic_table", 4),
-              (tags.get("tourism") == "picnic_site", 5), (tags.get("amenity") == "parking", 6),
-              (tags.get("amenity") == "drinking_water", 7), (tags.get("natural") == "spring", 8),
-              (tags.get("natural") == "peak", 9), (tags.get("amenity") == "toilets", 10),
-              (tags.get("tourism") == "attraction", 11),
-              (tags.get("historic") in ("castle", "ruins", "monument", "memorial", "wayside_shrine", "church"), 12),
-              (tags.get("amenity") in ("restaurant", "cafe", "pub", "fast_food"), 13),
-              (tags.get("shop") in ("supermarket", "convenience"), 14))
-    for ok, index in checks:
-        if ok:
-            return POI_KINDS[index][1], POI_KINDS[index][2]
-    return "", ""
+    """(rodzaj, znaczek, grupa, promień, ważność) najważniejszego pasującego rodzaju albo None."""
+    best = None
+    for filter_text, kind, icon, group, radius, rank in POI_KINDS:
+        if _matches(filter_text, tags) and (best is None or rank > best[4]):
+            best = (kind, icon, group, radius, rank)
+    return best
 
 
-def points_of_interest(plan, meters=300, fetch=_fetch):
+def explore(plan, meters=300, fetch=_fetch):
+    """Ciekawe miejsca i miejscowości przy trasie — jedno zapytanie, kilka serwerów, pamięć wyników."""
     points = all_points(plan)
     if len(points) < 2:
-        return []
+        return {"pois": [], "places": []}
+    key = (plan.get("mode"), meters, tuple((round(p[0], 4), round(p[1], 4)) for p in
+                                          (points[i] for i in sample(points, 60))))
+    if fetch is _fetch and key in _EXPLORED:
+        return _EXPLORED[key]
     data = urllib.parse.urlencode({"data": poi_query(points, meters)}).encode()
     for url in OVERPASS_URLS:
         try:
-            return parse_poi(json.loads(fetch(url, data=data, timeout=60)), points, meters)
+            raw = json.loads(fetch(url, data=data, timeout=70))
         except (PlanError, ValueError):  # ValueError: serwer odesłał stronę HTML z błędem zamiast danych
             continue
+        if not raw.get("elements") and "error" in str(raw.get("remark", "")).lower():
+            continue  # przeciążony serwer odsyła pustą odpowiedź z uwagą o błędzie
+        places = []
+        result = {"pois": parse_poi(raw, points, meters, places), "places": places}
+        if fetch is _fetch:
+            if len(_EXPLORED) > 12:
+                _EXPLORED.clear()
+            _EXPLORED[key] = result
+        return result
     raise PlanError("Serwis ciekawych miejsc (OpenStreetMap) jest przeciążony — spróbuj za chwilę.")
+
+
+def points_of_interest(plan, meters=300, fetch=_fetch):
+    return explore(plan, meters, fetch)["pois"]
+
+
+# --------------------------------------------------------------------------- przebieg trasy (dwa poziomy)
+def climbs(prof, minimum=None, mode="foot_hiking"):
+    """Większe podjazdy/podejścia: [{km_from, km_to, up, grade}] (zjazdy do 15 m nie przerywają)."""
+    minimum = minimum or (40 if mode.startswith("foot") else 50)
+    out, low, high, low_km, high_km = [], None, None, 0.0, 0.0
+    for km, elevation in prof:
+        if low is None:
+            low, high, low_km, high_km = elevation, elevation, km, km
+            continue
+        if elevation > high:
+            high, high_km = elevation, km
+        elif high - elevation > 15:
+            if high - low >= minimum:
+                out.append(_climb(low_km, high_km, high - low))
+            low, high, low_km, high_km = elevation, elevation, km, km
+        if elevation < low:
+            low, high, low_km, high_km = elevation, elevation, km, km
+    if low is not None and high - low >= minimum:
+        out.append(_climb(low_km, high_km, high - low))
+    return out
+
+
+def _climb(km_from, km_to, up):
+    run = max(0.05, km_to - km_from) * 1000
+    return {"km_from": round(km_from, 1), "km_to": round(km_to, 1), "up": round(up), "grade": round(up / run * 100)}
+
+
+def turn_steps(plan):
+    """Skręty (tylko odcinki wyznaczone przez openrouteservice): [{km, text}]."""
+    out, offset = [], 0.0
+    for segment in plan.get("segments") or []:
+        for step in segment.get("steps") or []:
+            out.append({"km": round((offset + step["m"]) / 1000, 2), "text": step["text"]})
+        offset += segment.get("m") or 0
+    return out
+
+
+def itinerary(plan, places=(), pois=(), summ=None):
+    """Przebieg trasy dwustopniowo: [{km, time, name, what, main, sights, details}].
+    main=True — główne punkty (start, meta, Twoje punkty, miasta, a przy długich lukach większe wsie);
+    details — mniejsze miejscowości, podjazdy i skręty na odcinku do następnego głównego punktu;
+    sights — miejsca warte zobaczenia przy danym punkcie (od najciekawszych)."""
+    summ = summ or summary(plan)
+    if not plan["points"] or summ["km"] <= 0:
+        return []
+    info = day_plan(plan, summ)
+    total_km, hours = summ["km"], summ["hours"]
+
+    def at(km):
+        return info["start"] + timedelta(hours=hours * min(1.0, km / total_km)) if info else None
+
+    # Twoje punkty: kilometr wzdłuż trasy
+    stops, km = [], 0.0
+    count = len(plan["points"])
+    near = sorted(places, key=lambda p: p["off"])
+    for number, point in enumerate(plan["points"]):
+        what = "start" if number == 0 else ("meta" if number == count - 1 else "punkt")
+        name = point.get("name") or ""
+        if not name:
+            reach = 800 if what == "punkt" else 2500
+            close = [p for p in near if distance(p["lat"], p["lon"], point["lat"], point["lon"]) < reach]
+            name = max(close, key=lambda p: (p["rank"], -p["off"]))["name"] if close else \
+                {"start": "Start", "meta": "Meta"}.get(what, f"Punkt {number}")
+        stops.append({"km": round(km, 1), "name": name, "what": what, "main": True, "rank": 9})
+        if number < len(plan["segments"]):
+            km += (plan["segments"][number].get("m") or 0) / 1000
+    if count > 1 and plan["points"][0]["lat"] == plan["points"][-1]["lat"] \
+            and plan["points"][0]["lon"] == plan["points"][-1]["lon"]:
+        stops[-1]["name"] = stops[0]["name"]
+    taken = {s["name"] for s in stops}
+    best = {}
+    for place in places:
+        if place["name"] in taken:
+            continue
+        if place["name"] not in best or place["off"] < best[place["name"]]["off"]:
+            best[place["name"]] = place
+    for place in best.values():
+        if place["rank"] >= 2 and place["off"] > 900:
+            continue  # wieś z boku trasy nie jest „po drodze”
+        if place["rank"] == 1 and place["off"] > 400:
+            continue
+        stops.append({"km": place["km"], "name": place["name"], "what": place["label"], "main": place["rank"] >= 3,
+                      "rank": place["rank"], "lat": place["lat"], "lon": place["lon"]})
+    stops.sort(key=lambda s: (s["km"], -s["rank"]))
+    # długie luki między głównymi punktami wypełnia największa wieś w pobliżu środka luki
+    limit = max(8.0, total_km / 7)
+    for _round in range(30):
+        mains = [s for s in stops if s["main"]]
+        changed = False
+        for a, b in zip(mains, mains[1:]):
+            if b["km"] - a["km"] <= limit:
+                continue
+            middle = (a["km"] + b["km"]) / 2
+            inside = [s for s in stops if not s["main"] and a["km"] + 2 < s["km"] < b["km"] - 2 and s["rank"] >= 2]
+            if inside:
+                min(inside, key=lambda s: abs(s["km"] - middle) - s["rank"] * 2)["main"] = True
+                changed = True
+                break
+        if not changed:
+            break
+    # miejsca warte zobaczenia przypisane do najbliższego punktu (najpierw miejscowości w promieniu 2 km)
+    for stop in stops:
+        stop["sights"], stop["details"] = [], []
+    sights = sorted((p for p in pois if p.get("group", "zobacz") == "zobacz"), key=lambda p: -p.get("rank", 0))
+    for poi in sights:
+        located = [s for s in stops if s.get("lat") is not None
+                   and distance(s["lat"], s["lon"], poi["lat"], poi["lon"]) < 2000]
+        target = min(located or stops, key=lambda s: abs(s["km"] - poi["km"]))
+        target["sights"].append(poi)
+    # szczegóły: mniejsze miejscowości, podjazdy i skręty trafiają pod poprzedni główny punkt
+    extras = [{"km": s["km"], "text": f"{s['name']} ({s['what']})", "kind": "miejscowość", "sights": s["sights"]}
+              for s in stops if not s["main"]]
+    extras += [{"km": c["km_from"], "text": f"{'podejście' if plan['mode'].startswith('foot') else 'podjazd'} "
+                f"km {c['km_from']:.1f}–{c['km_to']:.1f}: +{c['up']} m, średnio {c['grade']}%",
+                "kind": "podjazd", "sights": []} for c in climbs(profile(plan), mode=plan["mode"])]
+    extras += [{"km": t["km"], "text": t["text"], "kind": "skręt", "sights": []} for t in turn_steps(plan)]
+    mains = [s for s in stops if s["main"]]
+    for extra in sorted(extras, key=lambda e: e["km"]):
+        owner = mains[0]
+        for stop in mains:
+            if stop["km"] <= extra["km"]:
+                owner = stop
+        extra["time"] = at(extra["km"])
+        owner["details"].append(extra)
+    for stop in mains:
+        stop["time"] = at(stop["km"])
+        stop.pop("rank", None)
+        pool = stop["sights"] + [p for extra in stop["details"] for p in extra["sights"]]
+        stop["top"] = sorted(pool, key=lambda p: -p.get("rank", 0))[:3]  # poziom 1: najwyżej 3 najciekawsze
+    return mains
+
+
+def itinerary_text(stops, details=False):
+    """Zwykły tekst przebiegu (do schowka / testów)."""
+    lines = []
+    for stop in stops:
+        when = f"{stop['time']:%H:%M} · " if stop.get("time") else ""
+        lines.append(f"{stop['km']:.1f} km · {when}{stop['name']}" + (f" ({stop['what']})" if stop["what"] in
+                                                                        ("start", "meta") else ""))
+        for poi in (stop["sights"] if details else stop["top"]):
+            lines.append(f"   {poi['icon']} {poi['name']}" + (f" — {poi['kind']}" if poi["name"] != poi["kind"] else "")
+                         + f", {poi['off']} m od trasy")
+        if details:
+            for extra in stop["details"]:
+                lines.append(f"   · {extra['km']:.1f} km {extra['text']}")
+                for poi in extra["sights"]:
+                    lines.append(f"      {poi['icon']} {poi['name']}" + (f" — {poi['kind']}" if poi["name"] !=
+                                 poi["kind"] else "") + f", {poi['off']} m od trasy")
+    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------- GPX

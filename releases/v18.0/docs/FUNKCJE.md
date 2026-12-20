@@ -6,6 +6,10 @@
 - **Odcinki prostą linią** (bez drogi), **szukanie miejsca po nazwie** (Mapy.com albo OpenStreetMap).
 - **Podsumowanie:** długość, czas (DIN 33466 / średnia rowerowa), podejścia i zejścia, profil wysokości z podglądem na mapie, najbardziej strome miejsce, nawierzchnie.
 - **Dzień wycieczki:** godzina powrotu, wschód i zachód słońca (bez internetu), ostrzeżenie o zmroku, **pogoda Open-Meteo** z radami.
+- **Pogoda na mapie** (przycisk 🌦): temperatura, opady i wiatr w punktach trasy na godzinę przejścia; trasa w kolorach wiatru: w twarz, z boku, w plecy.
+- **Co warto zobaczyć** (przycisk 📍): zamki, pałace, dwory, zabytkowe kościoły i stacje kolejowe, muzea, ruiny, pomniki przyrody, punkty widokowe do 1 km od trasy; usługi na życzenie. Klik = dodaj do trasy.
+- **Przebieg trasy dwustopniowo:** główne miejscowości z kilometrem i godziną oraz 3 najciekawszymi miejscami; po rozwinięciu mniejsze miejscowości, podjazdy i skręty (openrouteservice). Kopiowanie do schowka.
+- **PDF planu:** checklista do odhaczania albo wersja ze szczegółami.
 - **Ciekawe miejsca przy trasie** (300 m, OpenStreetMap).
 - **Zapis:** planowana wycieczka na liście (edycja), GPX na zegarek, PDF planu, poprawianie wczytanego GPX, **porównanie planu z przejściem** (zgodność %, zboczenia).
 - **Silniki tras:** Mapy.com i openrouteservice — darmowe klucze użytkownika, zaszyfrowane na komputerze.

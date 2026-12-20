@@ -17,13 +17,16 @@
 - **Nawierzchnie** (asfalt, kostka, szuter, droga gruntowa, prosta linia) — kolorowy pasek z procentami (z openrouteservice).
 - **Dzień i godzina wyjścia → przewidywany powrót**, **wschód i zachód słońca** (liczone w programie, bez internetu) i ostrzeżenie „powrót po zachodzie — wyjdź najpóźniej o …”.
 - **Pogoda na dzień wycieczki** (Open-Meteo, bez konta, do 16 dni naprzód): opis, temperatura, opady, wiatr i porywy, godzina po godzinie w czasie marszu oraz rady (kurtka, burza, upał, mróz, UV).
-- **Ciekawe miejsca przy trasie** (Więcej): punkty i wieże widokowe, schroniska, wiaty, miejsca piknikowe, parkingi, woda pitna, źródła, szczyty, zabytki, jedzenie, sklepy — w pasie 300 m, z kilometrem trasy (OpenStreetMap).
+- **🌦 Pogoda na mapie** (przycisk nad mapą): temperatura i niebo, opady albo wiatr w punktach co kilka km — na godzinę, o której tam będziesz. Przy wietrze trasa ma kolory: czerwony = w twarz, żółty = z boku, zielony = w plecy, a w podsumowaniu „w twarz X% trasy”.
+- **📍 Co warto zobaczyć** (przycisk nad mapą + zakładka): po wyznaczeniu trasy program sam szuka zamków, pałaców i dworów, zabytkowych kościołów i stacji kolejowych, zabytków architektury, muzeów, ruin, pomników przyrody, punktów i wież widokowych do 1 km od trasy. Usługi (parkingi, wiaty, woda, toalety, jedzenie, sklepy) po zaznaczeniu pola. Klik w znaczek albo **+ Dodaj do trasy** = przystanek, trasa przelicza się przez to miejsce.
+- **Przebieg trasy — dwa stopnie** (zakładka): główne punkty (start, większe miejscowości, Twoje punkty, meta) z kilometrem, godziną i 3 najciekawszymi miejscami; **Szczegóły** — mniejsze miejscowości, podejścia/podjazdy i skręty (z openrouteservice). Kopiowanie do schowka (Więcej).
+- Jedno zapytanie do OpenStreetMap na miejsca i miejscowości, trzy serwery na zmianę i pamięć wyników — mniej czekania i mniej błędów „serwer przeciążony”.
 
 ## Zapis i eksport
 - **Zapisz jako planowaną** — plan trafia na listę „Ostatnie wycieczki” (rodzaj „Planowana …”, linia przerywana). Prawy przycisk na planie › **Edytuj plan…**
 - **GPX na zegarek** — ślad z wysokościami i nazwanymi punktami (Garmin Connect › Kursy › Importuj, Polar Flow › Trasy, Suunto, Coros).
 - **Otwórz GPX do poprawki** (Więcej) — wczytany ślad (niebieski) można dzielić punktami i poprawiać; przesunięty fragment wyznacza się od nowa.
-- **PDF planu** (Więcej) — mapa, profil, podsumowanie, pogoda, lista punktów i ciekawych miejsc na kartce A4.
+- **PDF planu** (Więcej) — mapa, profil, podsumowanie, pogoda (też na trasie) i do wyboru: **checklista** do odhaczania (główne miejscowości z godziną i najciekawsze miejsca z kratkami ☐) albo wersja **ze szczegółami** (mniejsze miejscowości, podjazdy, skręty).
 - **Porównanie planu z przejściem:** na prawdziwej wycieczce prawy przycisk › **Porównaj z planem** › wybierz plan. Na mapie plan kropkowany, a pod spodem: długość planu i przejścia, zgodność z planem w %, liczba zboczeń i najdalsze odejście.
 
 ## Silnik tras — darmowe klucze

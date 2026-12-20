@@ -22,7 +22,7 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
 5. Popraw trasę: przeciągnij punkt; kliknij na linii, by dodać punkt pośredni i go przeciągnąć; prawy klik na punkcie — nazwa, prosta linia, usuń. Kolejność zmienisz przeciągając punkty na liście.
 6. Odcinek bez drogi: włącz **Prostą linią** nad mapą (żółta przerywana linia).
 7. Ustaw **dzień i godzinę wyjścia** — zobaczysz godzinę powrotu, zachód słońca i pogodę.
-8. **Więcej › Pokaż ciekawe miejsca przy trasie** — wieże, wiaty, parkingi, źródła itd. w pasie 300 m.
+8. **📍 Co warto zobaczyć**: zabytki, stacje, pomniki przyrody i punkty widokowe przy trasie. Klik w znaczek dodaje miejsce do trasy. **Przebieg trasy** pokazuje główne miejscowości z godziną, a po zaznaczeniu „Szczegóły” także mniejsze miejscowości, podjazdy i skręty. **🌦 Pogoda** nad mapą pokazuje temperaturę, opady i wiatr (w twarz albo w plecy) na godzinę przejścia. PDF możesz zapisać jako checklistę.
 9. **Zapisz jako planowaną** (na listę wycieczek), **GPX na zegarek** albo **Więcej › Zapisz PDF planu**.
 10. Po wycieczce: prawy przycisk na prawdziwej wycieczce › **Porównaj z planem**.
 

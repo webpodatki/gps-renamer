@@ -263,3 +263,154 @@ def test_planner_help_file_has_key_instructions():
                    "admin.polaraccesslink.com", "localhost:5000/oauth2_callback"):
         assert needle in text
     assert "POMOC_PLANOWANIE.md" in (Path(__file__).resolve().parents[1] / "build.ps1").read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------- 18.0 (druga tura): przebieg, miejsca, pogoda na trasie
+def _osm():
+    return {"elements": [
+        {"type": "node", "lat": A[0], "lon": A[1], "tags": {"place": "town", "name": "Braniewo"}},
+        {"type": "node", "lat": 54.3865, "lon": 19.8372, "tags": {"place": "village", "name": "Rudłowo"}},
+        {"type": "node", "lat": 54.3955, "lon": 19.8600, "tags": {"place": "hamlet", "name": "Osada"}},
+        {"type": "node", "lat": 54.3870, "lon": 19.8380, "tags": {"denotation": "natural_monument", "natural": "tree"}},
+        {"type": "way", "center": {"lat": 54.3902, "lon": 19.8505},
+         "tags": {"railway": "station", "heritage": "4", "name": "Stara stacja"}},
+        {"type": "node", "lat": 54.3998, "lon": 19.8695, "tags": {"historic": "castle", "tourism": "attraction",
+                                                                  "name": "Zamek", "wikidata": "Q1"}},
+        {"type": "node", "lat": 54.3999, "lon": 19.8698, "tags": {"amenity": "parking"}}]}
+
+
+def test_poi_kinds_groups_and_best_kind():
+    assert rp._poi_kind({"historic": "castle", "tourism": "attraction"})[0] == "zamek / pałac / dwór"
+    assert rp._poi_kind({"railway": "station", "heritage": "2"})[0] == "zabytkowa stacja kolejowa"
+    assert rp._poi_kind({"railway": "station"}) is None
+    assert rp._poi_kind({"amenity": "parking"})[2] == "usługi"
+    query = rp.poi_query([[A[0], A[1], None], [B[0], B[1], None]])
+    assert "around:1000" in query and "around:300" in query and '"place"' in query
+
+
+def test_explore_one_query_fallback_and_cache():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    calls = []
+
+    def fetch(url, data=None, headers=None, timeout=25, method=None):
+        calls.append(url)
+        if len(calls) == 1:
+            return json.dumps({"elements": [], "remark": "runtime error: open64 failed"}).encode()
+        return json.dumps(_osm()).encode()
+    found = rp.explore(plan, fetch=fetch)
+    assert len(calls) == 2 and "mail.ru" in calls[1]
+    names = [p["name"] for p in found["pois"]]
+    assert "Zamek" in names and "Stara stacja" in names and "pomnik przyrody" in names
+    assert {p["name"] for p in found["places"]} >= {"Braniewo", "Rudłowo"}
+
+
+def test_itinerary_two_levels_and_text():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    plan.update(day="2026-12-21", start_time="10:00")
+    places = []
+    pois = rp.parse_poi(_osm(), rp.all_points(plan), places=places)
+    stops = rp.itinerary(plan, places, pois)
+    assert stops[0]["name"] == "Braniewo" and stops[0]["what"] == "start" and stops[-1]["what"] == "meta"
+    assert stops[0]["time"].strftime("%H:%M") == "10:00"
+    assert all(s["main"] for s in stops)
+    assert len(stops[0]["top"]) <= 3
+    short = rp.itinerary_text(stops)
+    full = rp.itinerary_text(stops, details=True)
+    assert "Braniewo" in short and "Zamek" in short and "parking" not in full
+    assert "Rudłowo" in full and len(full) >= len(short)
+
+
+def test_climbs_and_ors_turns():
+    prof = [(0, 10), (0.5, 40), (1.0, 70), (1.2, 60), (1.5, 100), (2.0, 50), (2.5, 55)]
+    found = rp.climbs(prof)
+    assert found and found[0]["up"] == 90 and found[0]["km_from"] == 0
+    plan = _plan()
+    plan["segments"] = [{"m": 1000, "steps": [{"m": 200, "text": "Skręć w lewo w ul. Morską"}]},
+                        {"m": 500, "steps": [{"m": 100, "text": "Skręć w prawo"}]}]
+    assert [s["km"] for s in rp.turn_steps(plan)] == [0.2, 1.1]
+
+
+def test_wind_relation_and_route_weather():
+    assert rp.wind_relation(0, 0) == "twarz" and rp.wind_relation(180, 0) == "plecy"
+    assert rp.wind_relation(90, 0) == "bok"
+    assert 80 < rp.bearing(54.0, 19.0, 54.0, 19.1) < 100
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    day = date.today().isoformat()
+    plan.update(day=day, start_time="10:00")
+    samples = rp.weather_samples(plan, count=3)
+    assert len(samples) == 3 and samples[0]["km"] == 0
+
+    def fetch(url, data=None, headers=None, timeout=25, method=None):
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        count = len(query["latitude"][0].split(","))
+        hours = [f"{day}T{h:02d}:00" for h in range(24)]
+        return json.dumps([{"hourly": {"time": hours, "temperature_2m": [5] * 24, "precipitation_probability": [30] * 24,
+                                       "precipitation": [0.2] * 24, "weather_code": [3] * 24,
+                                       "wind_speed_10m": [20] * 24, "wind_direction_10m": [45] * 24,
+                                       "wind_gusts_10m": [35] * 24}} for _ in range(count)]).encode()
+    result = rp.route_weather(plan, fetch=fetch, count=3)
+    assert len(result["points"]) == 3 and result["points"][0]["time"] == "10:00"
+    assert result["lines"] and sum(result["share"].values()) in (99, 100, 101)
+    assert result["points"][0]["rel"] == "twarz"  # idziemy na północny wschód, wiatr z północnego wschodu
+    assert "w twarz" in rp.route_weather_text(result)
+
+
+def test_ors_steps_saved_on_segment():
+    plan = _plan()
+
+    def fetch(url, data=None, headers=None, timeout=25, method=None):
+        body = json.loads(data)
+        assert body["instructions"] is True
+        (lo1, la1), (lo2, la2) = body["coordinates"]
+        coords = [[lo1, la1, 5.0], [(lo1 + lo2) / 2, (la1 + la2) / 2, 25.0], [lo2, la2, 15.0]]
+        return json.dumps({"features": [{"geometry": {"coordinates": coords}, "properties": {
+            "segments": [{"steps": [{"type": 11, "instruction": "Start", "way_points": [0, 0]},
+                                    {"type": 0, "instruction": "Skręć w lewo", "way_points": [1, 2]},
+                                    {"type": 10, "instruction": "Cel", "way_points": [2, 2]}]}]}}]}).encode()
+    for number in rp.pending(plan):
+        rp.route_segment(plan, number, {"ors": "O"}, "ors", fetch)
+    steps = rp.turn_steps(plan)
+    assert [s["text"] for s in steps] == ["Skręć w lewo", "Skręć w lewo"] and steps[0]["km"] > 0
+
+
+def test_pdf_checklist_and_window_tabs(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import qt_planner
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    plan.update(day="2026-12-21", start_time="10:00")
+    places = []
+    pois = rp.parse_poi(_osm(), rp.all_points(plan), places=places)
+    stops = rp.itinerary(plan, places, pois)
+    wx = {"points": [{"km": 0.0, "time": "10:00", "icon": "☁", "text": "pochmurno", "temp": 4, "rain_prob": 20,
+                      "wind": 18, "rel": "twarz"}], "lines": [], "share": {"twarz": 100}}
+    short = qt_planner.plan_html(plan, "Plan", {"code": 3, "text": "pochmurno", "icon": "☁", "advice": []}, pois,
+                                 "18.0", stops, False, wx)
+    full = qt_planner.plan_html(plan, "Plan", None, pois, "18.0", stops, True, wx)
+    assert "do odhaczania" in short and "☐" in short and "Zamek" in short and "Rudłowo" not in short
+    assert "Rudłowo" in full and "Pogoda na trasie" in short and "wiatr w twarz" in short
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    dialog = qt_planner.PlannerDialog(plan=plan, version="18.0")
+    dialog._finished("poi", {"pois": pois, "places": places})
+    assert dialog.route_tree.topLevelItemCount() == len(stops) and "(" in dialog.tabs.tabText(2)
+    assert all(p["group"] == "zobacz" for p in dialog.shown_pois)
+    dialog.services_box.setChecked(True)
+    assert any(p["group"] == "usługi" for p in dialog.shown_pois)
+    dialog.details_box.setChecked(True)
+    before = len(dialog.plan["points"])
+    castle = next(p for p in pois if p["name"] == "Zamek")
+    dialog._add_poi(-1, castle)
+    assert len(dialog.plan["points"]) == before + 1 and any(p.get("name") == "Zamek" for p in dialog.plan["points"])
+    dialog._finished("weather", ({"code": 3, "text": "", "icon": "", "hours": [], "advice": []}, wx))
+    dialog._set_wx("wind")
+    assert dialog.wx_btn.isChecked() and "w twarz" in dialog.status.text()
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    dialog.close()
+    assert app is not None

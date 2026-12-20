@@ -14,7 +14,7 @@ Nazwy zmieniają się dopiero po zatwierdzeniu i wszystko można cofnąć. Twoje
 ## Najważniejsze w wersji 18.0
 
 - **🗺 Zaplanuj wycieczkę** (jak w Mapy.com): pieszo, szybki marsz, rower górski i szosowy; klik = punkt, przeciąganie punktów i linii, odcinki prostą linią, szukanie miejsca po nazwie.
-- **Podsumowanie planu:** długość, czas, podejścia, profil wysokości, nawierzchnie, godzina powrotu i zachód słońca, **pogoda na dzień wycieczki**, ciekawe miejsca przy trasie.
+- **Podsumowanie planu:** długość, czas, podejścia, profil wysokości, nawierzchnie, godzina powrotu i zachód słońca, **pogoda na dzień wycieczki i na mapie** (temperatura, opady, wiatr w twarz / w plecy), **co warto zobaczyć** po drodze (zabytki, stacje, pomniki przyrody), **przebieg trasy** z miejscowościami i godzinami, PDF jako checklista.
 - **Zapis na liście wycieczek, GPX na zegarek, PDF planu, poprawianie gotowego GPX** i **porównanie planu z przejściem**.
 - Trasy: Mapy.com albo openrouteservice — darmowy klucz wpisuje każdy użytkownik.
 

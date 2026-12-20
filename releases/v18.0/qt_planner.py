@@ -12,11 +12,12 @@ from pathlib import Path
 from threading import Thread
 
 from PySide6.QtCore import QDate, QObject, QPointF, QRectF, Qt, QTime, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QTimeEdit, QVBoxLayout,
-                               QWidget)
+from PySide6.QtGui import (QActionGroup, QColor, QDesktopServices, QKeySequence, QPainter, QPainterPath, QPen,
+                           QShortcut)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
+                               QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter,
+                               QTabWidget, QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 import route_planner as rp
 from qt_trips import ACC, SOFT, TRIPS_STYLE, TripMap
@@ -39,7 +40,9 @@ PLAN_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <style>html,body,#m{margin:0;height:100%;font:12px "Segoe UI",sans-serif}#m{cursor:crosshair}
 .mk{width:20px;height:20px;border-radius:50%;color:#fff;font:700 11px "Segoe UI",sans-serif;display:flex;
 align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
-.poi{font-size:15px;text-shadow:0 0 3px #fff}.hl{width:12px;height:12px;border-radius:50%;background:#1d2125;
+.poi{font-size:15px;text-shadow:0 0 3px #fff}
+.wx{background:rgba(255,255,255,.92);border:1px solid #c9ced2;border-radius:9px;padding:1px 6px;font:600 11px "Segoe UI",sans-serif;
+white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.2);color:#1d2125}.wa{font-size:20px;line-height:20px;text-align:center}.hl{width:12px;height:12px;border-radius:50%;background:#1d2125;
 border:2px solid #fff}</style></head><body><div id="m"></div><script>
 const map=L.map('m',{doubleClickZoom:false});
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
@@ -52,7 +55,7 @@ const hike=L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'
 osm.addTo(map);hike.addTo(map);
 L.control.layers({'Mapa (OpenStreetMap)':osm,'Mapa rowerowa (CyclOSM)':cyclosm,'Mapa turystyczna (Esri)':topo,'Zdjęcie lotnicze (Esri)':aerial,'Ortofotomapa (Geoportal)':orto},{'Szlaki piesze':hike,'Szlaki rowerowe':bike}).addTo(map);
 L.control.scale({imperial:false}).addTo(map);
-const lay=L.layerGroup().addTo(map),poiLay=L.layerGroup().addTo(map);let hl=null,first=true,busy=false;
+const lay=L.layerGroup().addTo(map),wxLay=L.layerGroup().addTo(map),poiLay=L.layerGroup().addTo(map);let hl=null,first=true,busy=false;
 function send(t){console.log('GPSR|'+t);}
 map.on('click',e=>{if(busy)return;send('click|'+e.latlng.lat+'|'+e.latlng.lng);});
 function icon(t,c){return L.divIcon({className:'',iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk" style="background:'+c+'">'+t+'</div>'});}
@@ -73,7 +76,15 @@ lay.clearLayers();const b=[];
 function fit(){const b=[];lay.eachLayer(l=>{if(l.getLatLngs)l.getLatLngs().forEach(p=>b.push(p));else if(l.getLatLng)b.push(l.getLatLng());});if(b.length)map.fitBounds(b,{padding:[40,40],maxZoom:16});}
 function go(lat,lon,z){map.setView([lat,lon],z||14);}
 function mark(lat,lon){if(hl){map.removeLayer(hl);hl=null;}if(lat==null)return;hl=L.marker([lat,lon],{icon:L.divIcon({className:'',iconSize:[16,16],iconAnchor:[8,8],html:'<div class="hl"></div>'}),interactive:false}).addTo(map);}
-function pois(list){poiLay.clearLayers();list.forEach((p,i)=>{L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:'<div class="poi">'+p.icon+'</div>'}),title:p.name+' · km '+p.km}).addTo(poiLay).bindTooltip(p.name+' ('+p.kind+', km '+p.km+')');});}
+function pois(list){poiLay.clearLayers();list.forEach((p,i)=>{L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:'<div class="poi">'+p.icon+'</div>'}),title:p.name+' · km '+p.km}).addTo(poiLay).bindTooltip(p.name+(p.name==p.kind?'':' ('+p.kind+')')+', km '+p.km+' · klik = dodaj do trasy').on('click',e=>{L.DomEvent.stop(e);send('poi|'+i);});});}
+function lbl(p,h,w){return L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:null,iconAnchor:[w||22,26],html:h})});}
+function wx(W,kind){wxLay.clearLayers();if(!W||!kind)return;
+ if(kind=='wind')W.lines.forEach(s=>L.polyline(s.p,{color:s.c,weight:9,opacity:.55,interactive:false}).addTo(wxLay));
+ W.points.forEach(p=>{let h='';
+  if(kind=='temp')h='<div class="wx">'+p.icon+' '+(p.temp==null?'–':Math.round(p.temp)+'°')+' <span style="font-weight:400">'+p.time+'</span></div>';
+  else if(kind=='rain'){const r=p.rain_prob||0,c=r>=60?'#1c5fb8':(r>=30?'#4a90d9':'#6b737a');h='<div class="wx" style="color:'+c+'">☂ '+Math.round(r)+'% · '+(p.rain||0).toFixed(1)+' mm</div>';}
+  else if(kind=='wind'&&p.dir!=null){h='<div class="wx"><span style="display:inline-block;transform:rotate('+((p.dir+180)%360)+'deg)">⬆</span> '+Math.round(p.wind||0)+' km/h <span style="font-weight:400">porywy '+Math.round(p.gusts||0)+'</span></div>';}
+  if(h)lbl(p,h).addTo(wxLay).bindTooltip('km '+p.km+' · '+p.time);});}
 draw(DATA);
 </script></body></html>"""
 
@@ -276,6 +287,7 @@ class PlanMap(TripMap):
     inserted = Signal(float, float)
     menu = Signal(int)
     chosen = Signal(int)
+    poi = Signal(int)
 
     def _message(self, parts):
         try:
@@ -290,6 +302,8 @@ class PlanMap(TripMap):
                 self.menu.emit(int(parts[1]))
             elif kind == "pick":
                 self.chosen.emit(int(parts[1]))
+            elif kind == "poi":
+                self.poi.emit(int(parts[1]))
         except (IndexError, ValueError):
             pass
 
@@ -323,7 +337,8 @@ class PlannerDialog(QDialog):
         self.plan = copy.deepcopy(plan) if plan else rp.new_plan()
         if not self.plan.get("day"):
             self.plan["day"] = (date.today() + timedelta(days=1)).isoformat()
-        self.history, self.pois, self.weather_info = [], [], None
+        self.history, self.pois, self.places, self.weather_info = [], [], [], None
+        self.route_wx, self.wx_kind, self.stops, self._explored, self.shown_pois = None, "", [], None, []
         self.keys = load_keys()
         self.straight_tool = False
         self._jobs, self._dirty, self._loaded = 0, False, False
@@ -344,6 +359,9 @@ class PlannerDialog(QDialog):
         self._weather_timer = QTimer(self)
         self._weather_timer.setSingleShot(True)
         self._weather_timer.timeout.connect(self._fetch_weather)
+        self._explore_timer = QTimer(self)
+        self._explore_timer.setSingleShot(True)
+        self._explore_timer.timeout.connect(lambda: self._find_poi(auto=True))
         QShortcut(QKeySequence("F1"), self).activated.connect(lambda: show_planner_help(self))
         self.resize(1400, 820)
         self._load_map()
@@ -487,8 +505,9 @@ class PlannerDialog(QDialog):
         menu = QMenu(more)
         menu.addAction("Otwórz GPX do poprawki…", self._open_gpx)
         menu.addAction("Zapisz PDF planu…", self._export_pdf)
-        menu.addAction("Pokaż ciekawe miejsca przy trasie (300 m)", self._find_poi)
+        menu.addAction("Odśwież ciekawe miejsca i przebieg trasy", self._find_poi)
         menu.addAction("Odśwież pogodę", self._fetch_weather)
+        menu.addAction("Kopiuj przebieg trasy do schowka", self._copy_itinerary)
         menu.addSeparator()
         menu.addAction("Klucze serwisów tras…", self._keys_dialog)
         more.setMenu(menu)
@@ -517,6 +536,28 @@ class PlannerDialog(QDialog):
         fit = QPushButton("Pokaż całą trasę")
         fit.clicked.connect(lambda: self.map.run("fit()"))
         tools.addWidget(fit)
+        self.see_btn = QPushButton("📍 Co warto zobaczyć")
+        self.see_btn.setObjectName("tool")
+        self.see_btn.setCheckable(True)
+        self.see_btn.setChecked(True)
+        self.see_btn.setToolTip("Zabytki, punkty widokowe, pomniki przyrody, stare stacje… przy trasie (OpenStreetMap). "
+                                "Klik w znaczek na mapie = dodaj do trasy")
+        self.see_btn.clicked.connect(self._see_toggled)
+        tools.addWidget(self.see_btn)
+        self.wx_btn = QPushButton("🌦 Pogoda ▾")
+        self.wx_btn.setObjectName("tool")
+        self.wx_btn.setCheckable(True)
+        self.wx_btn.setToolTip("Pogoda na mapie na godzinę, o której będziesz w danym miejscu (Open-Meteo)")
+        wx_menu = QMenu(self.wx_btn)
+        group = QActionGroup(wx_menu)
+        for kind, label in (("", "Bez pogody na mapie"), ("temp", "🌡 Temperatura i niebo"), ("rain", "☂ Opady"),
+                            ("wind", "🧭 Wiatr — w twarz / w plecy")):
+            action = wx_menu.addAction(label, lambda k=kind: self._set_wx(k))
+            action.setCheckable(True)
+            action.setChecked(kind == "")
+            group.addAction(action)
+        self.wx_btn.setMenu(wx_menu)
+        tools.addWidget(self.wx_btn)
         tools.addStretch(1)
         self.engine_info = QLabel()
         self.engine_info.setObjectName("muted")
@@ -530,23 +571,60 @@ class PlannerDialog(QDialog):
         self.map.menu.connect(self._point_menu)
         self.map.chosen.connect(lambda i: self.point_list.setCurrentRow(i))
         splitter.addWidget(self.map)
-        lower = QFrame()
-        lower.setObjectName("card")
+        self.map.poi.connect(self._poi_from_map)
+        self.tabs = QTabWidget()
+        lower = QWidget()
         box = QVBoxLayout(lower)
-        box.setContentsMargins(12, 8, 12, 8)
+        box.setContentsMargins(10, 6, 10, 6)
         self.profile_title = QLabel("Profil wysokości")
-        self.profile_title.setObjectName("cardTitle")
+        self.profile_title.setObjectName("muted")
         box.addWidget(self.profile_title)
         self.profile = ProfileWidget()
         self.profile.hovered.connect(self._profile_hover)
         box.addWidget(self.profile, 1)
+        self.tabs.addTab(lower, "Profil wysokości")
+        # przebieg trasy: poziom 1 = główne miejscowości z najciekawszymi miejscami, poziom 2 = szczegóły
+        route_tab = QWidget()
+        box = QVBoxLayout(route_tab)
+        box.setContentsMargins(10, 6, 10, 6)
+        row = QHBoxLayout()
+        self.details_box = QCheckBox("Szczegóły: mniejsze miejscowości, podjazdy, skręty")
+        self.details_box.toggled.connect(self._fill_itinerary)
+        row.addWidget(self.details_box)
+        row.addStretch(1)
+        self.itinerary_info = QLabel("")
+        self.itinerary_info.setObjectName("muted")
+        row.addWidget(self.itinerary_info)
+        box.addLayout(row)
+        self.route_tree = QTreeWidget()
+        self.route_tree.setHeaderHidden(True)
+        self.route_tree.setRootIsDecorated(False)
+        self.route_tree.setIndentation(18)
+        self.route_tree.itemClicked.connect(self._tree_clicked)
+        self.route_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.route_tree.customContextMenuRequested.connect(self._tree_menu)
+        box.addWidget(self.route_tree, 1)
+        self.tabs.addTab(route_tab, "Przebieg trasy")
+        see_tab = QWidget()
+        box = QVBoxLayout(see_tab)
+        box.setContentsMargins(10, 6, 10, 6)
+        row = QHBoxLayout()
+        self.services_box = QCheckBox("Pokaż też usługi: parkingi, wiaty, woda, toalety, jedzenie, sklepy")
+        self.services_box.toggled.connect(self._fill_pois)
+        row.addWidget(self.services_box)
+        row.addStretch(1)
+        add = QPushButton("+ Dodaj do trasy")
+        add.setToolTip("Dodaj zaznaczone miejsce jako przystanek — trasa przeliczy się przez nie")
+        add.clicked.connect(lambda: self._add_poi(self.poi_list.currentRow()))
+        row.addWidget(add)
+        box.addLayout(row)
         self.poi_list = QListWidget()
-        self.poi_list.setMaximumHeight(110)
-        self.poi_list.setVisible(False)
         self.poi_list.itemClicked.connect(self._poi_clicked)
-        box.addWidget(self.poi_list)
-        splitter.addWidget(lower)
-        splitter.setSizes([560, 190])
+        self.poi_list.itemDoubleClicked.connect(lambda item: self._add_poi(self.poi_list.row(item)))
+        box.addWidget(self.poi_list, 1)
+        self.tabs.addTab(see_tab, "Co warto zobaczyć")
+        splitter.addWidget(self.tabs)
+        splitter.setSizes([540, 220])
         column.addWidget(splitter, 1)
         self.status = QLabel("Klik na mapie = dodaj punkt · przeciągnij punkt = przesuń · klik na linii = punkt "
                              "pośredni · prawy klik na punkcie = menu")
@@ -647,27 +725,30 @@ class PlannerDialog(QDialog):
             else:
                 self.status.setText("Trasa wyznaczona.")
                 self._weather_timer.start(800)
+                self._explore_timer.start(1800)
         elif name == "weather":
             if isinstance(result, Exception):
-                self.weather_info = None
+                self.weather_info, self.route_wx = None, None
                 self.weather_text.setText(f"Pogoda: {result}")
             else:
-                self.weather_info = result
+                self.weather_info, self.route_wx = result
                 self._show_weather()
+            self._draw_wx()
             self.status.setText("")
         elif name == "poi":
             if isinstance(result, Exception):
-                self.status.setText(f"Ciekawe miejsca: {result}")
+                self.status.setText(f"Co warto zobaczyć: {result}")
+                self.itinerary_info.setText("Bez miejscowości z OpenStreetMap — serwer przeciążony.")
+                self.pois, self.places = [], []
+                self._fill_itinerary()
                 return
-            self.pois = result
-            self.map.run(f"pois({json.dumps(result)})")
-            self.poi_list.clear()
-            for poi in result:
-                self.poi_list.addItem(f"{poi['icon']}  km {poi['km']:.1f} · {poi['name']} ({poi['kind']}, "
-                                      f"{poi['off']} m od trasy)")
-            self.poi_list.setVisible(bool(result))
-            self.status.setText(f"Ciekawe miejsca przy trasie: {len(result)}." if result else
-                                "Nie znaleziono ciekawych miejsc w pasie 300 m.")
+            self.pois, self.places = result["pois"], result["places"]
+            self._fill_pois()
+            self._fill_itinerary()
+            sights = sum(1 for p in self.pois if p.get("group") == "zobacz")
+            self.status.setText(f"Co warto zobaczyć przy trasie: {sights} (zakładka „Co warto zobaczyć”, "
+                                "klik w znaczek na mapie = dodaj do trasy)." if sights else
+                                "Nie znaleziono zabytków ani punktów widokowych przy trasie.")
         elif name == "search":
             self._search_results(result)
 
@@ -841,9 +922,11 @@ class PlannerDialog(QDialog):
             return
         self._remember()
         self.plan["points"], self.plan["segments"], self.plan["source_gpx"] = [], [], ""
+        self.pois, self.places, self.stops, self.route_wx, self._explored = [], [], [], None, None
         self.map.run("pois([])")
+        self.map.run("wx(null,'')")
         self.poi_list.clear()
-        self.poi_list.setVisible(False)
+        self.route_tree.clear()
         self._refresh()
 
     # ------------------------------------------------------------ profil, pogoda, POI, szukanie
@@ -865,6 +948,7 @@ class PlannerDialog(QDialog):
         self.plan["start_time"] = self.start_time.time().toString("HH:mm")
         self._dirty = True
         self._summary()
+        self._fill_itinerary()
         self._weather_timer.start(900)
 
     def _fetch_weather(self):
@@ -878,7 +962,16 @@ class PlannerDialog(QDialog):
         info = rp.day_plan(self.plan)
         start, end = info.get("start"), info.get("back")
         self.weather_text.setText("Pogoda: pobieram prognozę…")
-        self._run("weather", lambda: rp.weather(point["lat"], point["lon"], day, start, end))
+        plan = copy.deepcopy({k: v for k, v in self.plan.items() if k != "cache"})
+
+        def work():
+            daily = rp.weather(point["lat"], point["lon"], day, start, end)
+            try:
+                along = rp.route_weather(plan) if any(seg.get("points") for seg in plan["segments"]) else None
+            except (rp.PlanError, ValueError, KeyError):
+                along = None  # pogoda na mapie jest dodatkiem — bez niej zostaje prognoza dnia
+            return daily, along
+        self._run("weather", work)
 
     def _show_weather(self):
         info = self.weather_info
@@ -892,21 +985,159 @@ class PlannerDialog(QDialog):
             text += f"<br><span style='color:#6b737a'>{html.escape(hours)}</span>"
         if info["advice"]:
             text += "<br><span style='color:#a05a00'>⚠ " + html.escape("; ".join(info["advice"])) + "</span>"
+        along = rp.route_weather_text(self.route_wx)
+        if along:
+            text += f"<br>{html.escape(along)} <span style='color:#8a9298'>(przycisk 🌦 Pogoda nad mapą)</span>"
         text += "<br><span style='color:#8a9298'>Prognoza: Open-Meteo.com</span>"
         self.weather_text.setText(text)
 
-    def _find_poi(self):
+    def _find_poi(self, auto=False):
         if not any(s.get("points") for s in self.plan["segments"]):
-            QMessageBox.information(self, "Ciekawe miejsca", "Najpierw wyznacz trasę.")
+            if not auto:
+                QMessageBox.information(self, "Co warto zobaczyć", "Najpierw wyznacz trasę.")
+            return
+        if rp.pending(self.plan):
             return
         plan = copy.deepcopy({k: v for k, v in self.plan.items() if k != "cache"})
-        self._run("poi", lambda: rp.points_of_interest(plan))
+        key = json.dumps([plan["mode"], [s.get("m") for s in plan["segments"]], plan["points"]], default=str)
+        if auto and key == self._explored:
+            self._fill_itinerary()
+            return
+        self._explored = key
+        self.itinerary_info.setText("Szukam miejscowości i miejsc wartych zobaczenia…")
+        self._run("poi", lambda: rp.explore(plan))
+
+    def _visible_pois(self):
+        services = self.services_box.isChecked()
+        return [p for p in self.pois if services or p.get("group", "zobacz") == "zobacz"]
+
+    def _fill_pois(self, *_args):
+        self.shown_pois = self._visible_pois()
+        self.map.run(f"pois({json.dumps(self.shown_pois if self.see_btn.isChecked() else [])})")
+        self.poi_list.clear()
+        for poi in self.shown_pois:
+            label = poi["name"] if poi["name"] == poi["kind"] else f"{poi['name']} — {poi['kind']}"
+            self.poi_list.addItem(f"{poi['icon']}  km {poi['km']:.1f} · {label} · {poi['off']} m od trasy")
+        sights = sum(1 for p in self.pois if p.get("group") == "zobacz")
+        self.tabs.setTabText(2, f"Co warto zobaczyć ({sights})" if self.pois else "Co warto zobaczyć")
+
+    def _see_toggled(self, *_args):
+        self._fill_pois()
+        if self.see_btn.isChecked() and not self.pois:
+            self._find_poi()
 
     def _poi_clicked(self, item):
         row = self.poi_list.row(item)
-        if 0 <= row < len(self.pois):
-            poi = self.pois[row]
+        if 0 <= row < len(self.shown_pois):
+            poi = self.shown_pois[row]
             self.map.run(f"go({poi['lat']},{poi['lon']},16)")
+            self.map.run(f"mark({poi['lat']},{poi['lon']})")
+
+    def _poi_from_map(self, index):
+        if 0 <= index < len(self.shown_pois):
+            poi = self.shown_pois[index]
+            answer = QMessageBox.question(self, "Co warto zobaczyć", f"{poi['icon']} {poi['name']}"
+                                          + ("" if poi["name"] == poi["kind"] else f" ({poi['kind']})")
+                                          + f"\nkm {poi['km']:.1f}, {poi['off']} m od trasy.\n\nDodać do trasy "
+                                          "jako przystanek?")
+            if answer == QMessageBox.StandardButton.Yes:
+                self._add_poi(index)
+
+    def _add_poi(self, row, poi=None):
+        poi = poi or (self.shown_pois[row] if 0 <= row < len(getattr(self, "shown_pois", [])) else None)
+        if not poi:
+            self.status.setText("Zaznacz miejsce na liście, potem „Dodaj do trasy”.")
+            return
+        if len(self.plan["points"]) < 2:
+            return
+        self._remember()
+        rp.insert_on_route(self.plan, poi["lat"], poi["lon"])
+        for point in self.plan["points"]:
+            if abs(point["lat"] - poi["lat"]) < 1e-9 and abs(point["lon"] - poi["lon"]) < 1e-9:
+                point["name"] = poi["name"]
+        self._refresh()
+        self.status.setText(f"Dodano do trasy: {poi['name']}. Wyznaczam trasę przez to miejsce…")
+
+    # ------------------------------------------------------------ przebieg trasy i pogoda na mapie
+    def _fill_itinerary(self, *_args):
+        self.route_tree.clear()
+        if not any(s.get("points") for s in self.plan["segments"]) or rp.pending(self.plan):
+            self.stops = []
+            return
+        self.stops = rp.itinerary(self.plan, self.places, self.pois)
+        details = self.details_box.isChecked()
+        bold = self.route_tree.font()
+        bold.setBold(True)
+
+        def sight_item(parent, poi):
+            label = poi["name"] if poi["name"] == poi["kind"] else f"{poi['name']} — {poi['kind']}"
+            item = QTreeWidgetItem(parent, [f"{poi['icon']}  {label} · {poi['off']} m od trasy"])
+            item.setData(0, Qt.ItemDataRole.UserRole, {"poi": poi})
+            item.setToolTip(0, "Klik = pokaż na mapie · prawy klik = dodaj do trasy")
+        for stop in self.stops:
+            when = f"{stop['time']:%H:%M}" if stop.get("time") else ""
+            extra = {"start": " · start", "meta": " · meta"}.get(stop["what"], "")
+            top = QTreeWidgetItem(self.route_tree, [f"{stop['km']:5.1f} km   {when}   {stop['name']}{extra}"])
+            top.setFont(0, bold)
+            top.setData(0, Qt.ItemDataRole.UserRole, {"km": stop["km"], "lat": stop.get("lat")})
+            for poi in (stop["sights"] if details else stop["top"]):
+                sight_item(top, poi)
+            if details:
+                for part in stop["details"]:
+                    icon = {"miejscowość": "·", "podjazd": "↗", "skręt": "↱"}.get(part["kind"], "·")
+                    when = f"{part['time']:%H:%M}" if part.get("time") else ""
+                    child = QTreeWidgetItem(top, [f"{icon} {part['km']:5.1f} km   {when}   {part['text']}"])
+                    child.setData(0, Qt.ItemDataRole.UserRole, {"km": part["km"]})
+                    for poi in part["sights"]:
+                        sight_item(child, poi)
+        self.route_tree.expandAll()
+        mains = len(self.stops)
+        small = sum(1 for s in self.stops for d in s["details"] if d["kind"] == "miejscowość")
+        self.itinerary_info.setText(f"{mains} głównych punktów" + (f", {small} mniejszych miejscowości"
+                                                                    if small else "")
+                                    + ("" if self.places else " · miejscowości: po wczytaniu z OpenStreetMap"))
+
+    def _tree_clicked(self, item, _column=0):
+        data = item.data(0, Qt.ItemDataRole.UserRole) or {}
+        if data.get("poi"):
+            poi = data["poi"]
+            self.map.run(f"go({poi['lat']},{poi['lon']},16)")
+            self.map.run(f"mark({poi['lat']},{poi['lon']})")
+        elif data.get("km") is not None:
+            self._profile_hover(data["km"])
+
+    def _tree_menu(self, pos):
+        item = self.route_tree.itemAt(pos)
+        data = (item.data(0, Qt.ItemDataRole.UserRole) or {}) if item else {}
+        if not data.get("poi"):
+            return
+        menu = QMenu(self)
+        menu.addAction("+ Dodaj do trasy jako przystanek", lambda: self._add_poi(-1, data["poi"]))
+        menu.exec(self.route_tree.viewport().mapToGlobal(pos))
+
+    def _copy_itinerary(self):
+        if not self.stops:
+            self.status.setText("Przebieg trasy pojawi się po wyznaczeniu trasy.")
+            return
+        QApplication.clipboard().setText(rp.itinerary_text(self.stops, self.details_box.isChecked()))
+        self.status.setText("Przebieg trasy skopiowany do schowka.")
+
+    def _set_wx(self, kind):
+        self.wx_kind = kind
+        self.wx_btn.setChecked(bool(kind))
+        if kind and not self.route_wx:
+            self.status.setText("Pobieram pogodę na trasie…")
+            self._fetch_weather()
+        self._draw_wx()
+
+    def _draw_wx(self):
+        self.wx_btn.setChecked(bool(self.wx_kind))
+        self.map.run(f"wx({json.dumps(self.route_wx)},{json.dumps(self.wx_kind)})")
+        if self.wx_kind == "wind" and self.route_wx:
+            share = self.route_wx.get("share") or {}
+            self.status.setText("Wiatr na trasie: " + " · ".join(
+                f"{rp.WIND_LABELS[k]} {share[k]}%" for k in ("twarz", "bok", "plecy") if share.get(k))
+                + " (czerwony = w twarz, żółty = z boku, zielony = w plecy)")
 
     def _search(self):
         text = self.search.text().strip()
@@ -1008,14 +1239,29 @@ class PlannerDialog(QDialog):
             QMessageBox.information(self, "PDF", "Najpierw wyznacz trasę.")
             return
         name = self._default_name()
+        ask = QMessageBox(self)
+        ask.setWindowTitle("Zapisz PDF planu")
+        ask.setText("Jaki PDF przygotować?")
+        ask.setInformativeText("Checklista: główne miejscowości z godziną i najciekawsze miejsca do odhaczenia "
+                               "(nawigację prowadzi GPX w zegarku lub telefonie).\n\nZe szczegółami: dodatkowo "
+                               "mniejsze miejscowości, podjazdy i skręty.")
+        short = ask.addButton("Checklista", QMessageBox.ButtonRole.AcceptRole)
+        full = ask.addButton("Ze szczegółami", QMessageBox.ButtonRole.AcceptRole)
+        ask.addButton(QMessageBox.StandardButton.Cancel)
+        ask.setDefaultButton(short)
+        ask.exec()
+        if ask.clickedButton() not in (short, full):
+            return
+        details = ask.clickedButton() is full
         safe = "".join(c for c in name if c not in '<>:"/\\|?*').strip() or "plan"
         path, _f = QFileDialog.getSaveFileName(self, "Zapisz PDF planu",
                                                str(Path.home() / f"{self.plan['day']} - {safe}.pdf"), "PDF (*.pdf)")
         if not path:
             return
         try:
+            stops = self.stops or rp.itinerary(self.plan, self.places, self.pois)
             write_pdf(path, self.plan, name, self.map.grab().toImage(), self.profile.grab().toImage(),
-                      self.weather_info, self.pois, self.version)
+                      self.weather_info, self._visible_pois(), self.version, stops, details, self.route_wx)
         except Exception as error:  # noqa: BLE001
             QMessageBox.warning(self, "PDF", f"Nie udało się zapisać PDF: {error}")
             return
@@ -1034,8 +1280,9 @@ class PlannerDialog(QDialog):
         super().reject()
 
 
-def plan_html(plan, name, weather_info=None, pois=(), version=""):
-    """Treść PDF planu (bez Qt — testowalna)."""
+def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, details=False, route_wx=None):
+    """Treść PDF planu (bez Qt — testowalna). Ze `stops` (rp.itinerary) PDF ma checklistę przebiegu trasy:
+    główne miejscowości z najciekawszymi miejscami, a z `details` także mniejsze miejscowości, podjazdy i skręty."""
     e = html.escape
     summ = rp.summary(plan)
     info = rp.day_plan(plan, summ)
@@ -1050,12 +1297,44 @@ def plan_html(plan, name, weather_info=None, pois=(), version=""):
     if info.get("warning"):
         out.append(f"<p class='warn'>⚠ {e(info['warning'])}</p>")
     if weather_info:
+        along = rp.route_weather_text(route_wx)
         out.append(f"<p><b>Pogoda:</b> {e(rp.weather_text(weather_info))}"
+                   + (f"<br>{e(along)}" if along else "")
                    + (f"<br>⚠ {e('; '.join(weather_info['advice']))}" if weather_info.get("advice") else "") + "</p>")
     if summ["surfaces"]:
         out.append("<p><b>Nawierzchnie:</b> " + e(" · ".join(f"{rp.SURFACE_LABELS.get(g, g)} {p}%"
                                                              for g, p in summ["surfaces"].items())) + "</p>")
     out.append("<p><img src='map.png' width='640'></p><p><img src='profile.png' width='640'></p>")
+    if stops:
+        box = "☐"
+        out.append("<h2>Przebieg trasy — do odhaczania</h2><table class='check'>")
+        for stop in stops:
+            when = f"{stop['time']:%H:%M}" if stop.get("time") else ""
+            extra = {"start": " (start)", "meta": " (meta)"}.get(stop["what"], "")
+            out.append(f"<tr><td class='box'>{box}</td><td><b>{stop['km']:.1f} km</b></td><td><b>{when}</b></td>"
+                       f"<td><b>{e(stop['name'])}</b>{e(extra)}</td></tr>")
+            rows = [("", poi) for poi in (stop["sights"] if details else stop["top"])]
+            if details:
+                rows = rows + [(part, poi) for part in stop["details"] for poi in [None] + part["sights"]]
+            for part, poi in rows:
+                if poi is None:
+                    when = f"{part['time']:%H:%M}" if part.get("time") else ""
+                    out.append(f"<tr><td></td><td class='muted'>{part['km']:.1f} km</td><td class='muted'>{when}</td>"
+                               f"<td class='muted'>{e(part['text'])}</td></tr>")
+                    continue
+                label = poi["name"] if poi["name"] == poi["kind"] else f"{poi['name']} — {poi['kind']}"
+                out.append(f"<tr><td></td><td></td><td class='box'>{box}</td><td>{e(poi['icon'])} {e(label)}"
+                           f" <span class='muted'>· {poi['off']} m od trasy</span></td></tr>")
+        out.append("</table>")
+    if route_wx and route_wx.get("points"):
+        out.append("<h2>Pogoda na trasie</h2><table class='list'><tr><th>km</th><th>godz.</th><th>niebo</th>"
+                   "<th>temp.</th><th>opady</th><th>wiatr</th></tr>")
+        for point in route_wx["points"]:
+            temp = "–" if point["temp"] is None else f"{point['temp']:.0f} °C"
+            out.append(f"<tr><td>{point['km']:.1f}</td><td>{point['time']}</td><td>{e(point['icon'])} {e(point['text'])}"
+                       f"</td><td>{temp}</td><td>{point['rain_prob'] or 0:.0f}%</td><td>{point['wind'] or 0:.0f} km/h, "
+                       f"{e(rp.WIND_LABELS.get(point['rel'], ''))}</td></tr>")
+        out.append("</table>")
     out.append("<h2>Punkty trasy</h2><table class='list'><tr><th>#</th><th>Punkt</th><th>km</th><th>odcinek</th></tr>")
     km = 0.0
     count = len(plan["points"])
@@ -1067,7 +1346,7 @@ def plan_html(plan, name, weather_info=None, pois=(), version=""):
         out.append(f"<tr><td>{mark}</td><td>{e(label)}</td><td>{km:.1f}</td><td>{e(how)}</td></tr>")
         km += (segment.get("m") or 0) / 1000 if segment else 0
     out.append("</table>")
-    if pois:
+    if pois and not stops:
         out.append("<h2>Ciekawe miejsca przy trasie</h2><table class='list'>")
         for poi in pois:
             out.append(f"<tr><td>km {poi['km']:.1f}</td><td>{e(poi['name'])}</td><td>{e(poi['kind'])}</td>"
@@ -1078,11 +1357,12 @@ def plan_html(plan, name, weather_info=None, pois=(), version=""):
     style = ("<style>body{font-family:'Segoe UI';font-size:10pt} h1{font-size:16pt;margin:0} h2{font-size:12pt}"
              ".muted{color:#6b737a}.warn{color:#a05a00} table.stats td{padding:4px 18px 4px 0}"
              "table.list{border-collapse:collapse} table.list td,table.list th{border-bottom:1px solid #ddd;"
-             "padding:3px 8px;text-align:left}</style>")
+             "padding:3px 8px;text-align:left} table.check td{padding:2px 8px 2px 0} td.box{font-size:12pt}</style>")
     return "<html><head>" + style + "</head><body>" + "".join(out) + "</body></html>"
 
 
-def write_pdf(path, plan, name, map_image, profile_image, weather_info=None, pois=(), version=""):
+def write_pdf(path, plan, name, map_image, profile_image, weather_info=None, pois=(), version="", stops=None,
+              details=False, route_wx=None):
     from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
     from PySide6.QtCore import QMarginsF
     writer = QPdfWriter(str(path))
@@ -1092,6 +1372,6 @@ def write_pdf(path, plan, name, map_image, profile_image, weather_info=None, poi
     document = QTextDocument()
     document.addResource(QTextDocument.ResourceType.ImageResource, QUrl("map.png"), map_image)
     document.addResource(QTextDocument.ResourceType.ImageResource, QUrl("profile.png"), profile_image)
-    document.setHtml(plan_html(plan, name, weather_info, pois, version))
+    document.setHtml(plan_html(plan, name, weather_info, pois, version, stops, details, route_wx))
     document.setPageSize(QRectF(0, 0, writer.width(), writer.height()).size())
     document.print_(writer)

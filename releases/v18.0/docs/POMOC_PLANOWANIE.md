@@ -76,10 +76,36 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
 - **Profil wysokości** pod mapą pokazuje najwyższy i najniższy punkt oraz najbardziej strome miejsce. Ruch myszy po profilu pokazuje to miejsce na mapie.
 - **Dzień i godzina wyjścia:** program poda godzinę powrotu, wschód i zachód słońca oraz ostrzeże, gdy wrócisz po zmroku („wyjdź najpóźniej o …”).
 - **Pogoda** (Open-Meteo, bez konta) na dzień wycieczki, do 16 dni naprzód: opis, temperatura, opady, wiatr, godziny marszu i rady (kurtka, burza, upał, mróz, UV). **Więcej › Odśwież pogodę** pobiera ją ponownie.
+- **Pogoda na mapie: przycisk 🌦 Pogoda nad mapą.** Wybierz, co chcesz zobaczyć:
+  1. **Temperatura i niebo**: znaczki co kilka kilometrów z temperaturą i godziną.
+  2. **Opady**: szansa deszczu i ilość w mm.
+  3. **Wiatr, w twarz lub w plecy**: strzałka pokazuje, dokąd wieje, a kolor trasy pokazuje, jak wiatr ma się do kierunku jazdy. Czerwony oznacza wiatr w twarz, żółty z boku, zielony w plecy.
 
-## 4. Ciekawe miejsca przy trasie
+  Prognoza jest na tę godzinę, o której będziesz w danym miejscu, a liczy ją program z godziny wyjścia i tempa.
 
-**Więcej › Pokaż ciekawe miejsca przy trasie (300 m)**: punkty i wieże widokowe, schroniska, wiaty, miejsca piknikowe, parkingi, woda pitna, źródła, szczyty, zabytki, jedzenie i sklepy. Każde z kilometrem trasy. Kliknięcie na liście przybliża mapę. Dane pochodzą z OpenStreetMap. Przy długiej trasie szukanie trwa do minuty, a gdy serwer jest przeciążony, spróbuj ponownie za chwilę.
+## 4. Co warto zobaczyć i przebieg trasy
+
+Gdy trasa jest gotowa, program sam szuka przy niej miejsc wartych odwiedzenia i miejscowości. Nie trzeba niczego klikać.
+
+**📍 Co warto zobaczyć** (przycisk nad mapą i zakładka pod mapą) pokazuje miejsca do 1 km od trasy:
+- zamki, pałace i dwory, zabytkowe kościoły, zabytkowe stacje kolejowe i inne zabytki architektury,
+- muzea, ruiny, pomniki przyrody, punkty i wieże widokowe, szczyty i źródła.
+
+Zaznacz **Pokaż też usługi**, a dojdą parkingi, wiaty, woda pitna, toalety, jedzenie i sklepy (do 300 m od trasy).
+
+Jak dodać miejsce do trasy:
+1. Kliknij znaczek miejsca na mapie i potwierdź **Tak**.
+2. Albo zaznacz miejsce na liście i kliknij **+ Dodaj do trasy**. Możesz też kliknąć je dwa razy.
+
+Trasa przeliczy się wtedy przez to miejsce.
+
+**Przebieg trasy** (zakładka pod mapą) działa w dwóch stopniach:
+1. **Główne punkty**: start, większe miejscowości, Twoje punkty i meta, każdy z kilometrem i godziną. Przy każdym są najwyżej 3 najciekawsze miejsca do zobaczenia.
+2. **Szczegóły** (pole wyboru nad listą): mniejsze miejscowości, większe podejścia i podjazdy, a skręty typu „skręć w lewo w ul. …” tylko na odcinkach wyznaczonych przez openrouteservice. Mapy.com takich wskazówek nie podaje.
+
+Kliknięcie w wiersz pokazuje miejsce na mapie. **Więcej › Kopiuj przebieg trasy do schowka** daje gotowy tekst, np. do wiadomości dla znajomych.
+
+Dane pochodzą z OpenStreetMap. Program pokaże tylko te zabytki, które ktoś opisał w tej mapie. Sam nie oceni, czy stacja jest ładna. Przy długiej trasie szukanie trwa do minuty. Gdy serwery są przeciążone, wybierz **Więcej › Odśwież ciekawe miejsca i przebieg trasy** za chwilę.
 
 ## 5. Zapis, zegarek, PDF
 
@@ -88,7 +114,9 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
   - **Garmin:** Garmin Connect (strona) › Trening i planowanie › Kursy › Importuj › wybierz plik GPX › Zapisz › Wyślij do urządzenia.
   - **Polar:** Polar Flow (strona) › Ulubione › Trasy › Importuj › plik GPX, potem synchronizacja zegarka.
   - **Suunto / Coros:** w aplikacji na telefonie: Trasy › Importuj GPX.
-- **Więcej › Zapisz PDF planu:** mapa, profil, podsumowanie, pogoda, lista punktów i ciekawych miejsc na kartce A4.
+- **Więcej › Zapisz PDF planu:** mapa, profil, podsumowanie i pogoda na kartce A4. Do wyboru są dwie wersje:
+  - **Checklista**: główne miejscowości z godziną i najciekawsze miejsca, każde z kratką ☐ do odhaczenia. Prowadzi Cię GPX w zegarku albo telefonie, a kartka przypomina, co warto zobaczyć.
+  - **Ze szczegółami**: dodatkowo mniejsze miejscowości, podjazdy i skręty.
 - **Więcej › Otwórz GPX do poprawki** wczytuje gotowy ślad (np. od znajomego). Wczytany ślad jest niebieski. Klik na śladzie dodaje punkt, a przesunięty fragment wyznaczy się od nowa.
 
 ## 6. Plan a przejście
