@@ -86,7 +86,7 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
   Prognoza jest na tę godzinę, o której będziesz w danym miejscu, a liczy ją program z godziny wyjścia i tempa.
 - **💡 Kiedy najlepiej wyjść.** Program sprawdza inne godziny wyjścia, a przy pętli także jazdę w drugą stronę. Liczą się po kolei: deszcz, wiatr pod koniec trasy, gdy jesteś już zmęczony, i powrót przed zmrokiem. Przykład podpowiedzi: „wyjdź o 11:00, przejdź pętlę w drugą stronę: pod wiatr na początku, z wiatrem na powrót”. Kliknij **Zastosuj**, a program ustawi godzinę i odwróci trasę. Sam niczego nie zmienia. Na rowerze wiatr liczy się mocno, pieszo słabiej. Prognoza jest najpewniejsza na 1–3 dni naprzód.
 - **🔥 Kalorie i 💧 woda, na wesoło.** Program podaje, ile mniej więcej spali kobieta (ok. 65 kg) i mężczyzna (ok. 80 kg), także w batonikach. To szacunek.
-- **🚆 Pociągiem na wycieczkę.** W zakładce **Przebieg trasy** zobaczysz najbliższą stację przy starcie i przy mecie (do 3 km) oraz stacje po drodze, na wypadek gdybyś chciał skończyć wcześniej. Stacje są też na mapie. Godziny odjazdów sprawdź w rozkładzie przewoźnika.
+- **🚆 Pociągiem na wycieczkę.** W zakładce **Przebieg trasy** zobaczysz najbliższą stację przy starcie i przy mecie (do 3 km) oraz stacje po drodze, na wypadek gdybyś chciał skończyć wcześniej. Stacje są też na mapie. Program wie, że stacja istnieje, ale nie wie, czy zatrzymują się tam pociągi (niektóre linie kursują tylko sezonowo). Godziny odjazdów sprawdź w rozkładzie: link **Rozkład jazdy** obok stacji otwiera Portal Pasażera PKP PLK.
 
 ## 4. Co warto zobaczyć i przebieg trasy
 

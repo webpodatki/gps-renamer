@@ -1194,9 +1194,9 @@ def train_text(stations, loop=False):
         parts.append(f"meta: stacja {info['end']['name']} ({_metres(info['end']['end'])})")
     if info["along"]:
         parts.append("po drodze: " + ", ".join(f"{s['name']} (km {s['km']:.1f})" for s in info["along"][:4]))
-    if not parts and stations is not None:
+    if not parts:
         return ""
-    return " · ".join(parts)
+    return " · ".join(parts) + " — sprawdź w rozkładzie, czy kursują tam pociągi"
 
 
 # Wydatek energii: MET (Compendium of Physical Activities) × masa ciała × godziny; dla przykładu kobieta 65 kg,

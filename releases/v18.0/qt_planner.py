@@ -612,6 +612,7 @@ class PlannerDialog(QDialog):
         box.addLayout(row)
         self.train_label = QLabel("")
         self.train_label.setWordWrap(True)
+        self.train_label.setOpenExternalLinks(True)
         self.train_label.setVisible(False)
         box.addWidget(self.train_label)
         self.route_tree = QTreeWidget()
@@ -1202,7 +1203,8 @@ class PlannerDialog(QDialog):
             return
         self.stops = rp.itinerary(self.plan, self.places, self.pois)
         trains = rp.train_text(self.stations, self._loop())
-        self.train_label.setText(trains)
+        self.train_label.setText(html.escape(trains) + " · <a href='https://portalpasazera.pl/'>Rozkład jazdy "
+                                 "(Portal Pasażera PKP PLK)</a>" if trains else "")
         self.train_label.setVisible(bool(trains))
         details = self.details_box.isChecked()
         bold = self.route_tree.font()
