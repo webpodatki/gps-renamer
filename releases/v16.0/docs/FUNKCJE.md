@@ -1,4 +1,4 @@
-# GPS Renamer 15.3 — przegląd funkcji
+# GPS Renamer 16.0 — przegląd funkcji
 
 GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku, np. `Braniewo - 700-lecia - 21 - fid 4127 - OnePlus 12 - 2026-11-26 - 10-20 - 001.jpg`. Współrzędne odczytuje z EXIF, adresy szuka w bazie punktów adresowych PRG (GUGiK), a opcjonalnie także w OpenStreetMap. Nazwę zmienia dopiero po zatwierdzeniu przez użytkownika. Zdjęć ani ich EXIF nie modyfikuje.
 
@@ -117,13 +117,15 @@ GPS Renamer to program dla Windows, który zmienia nazwy zdjęć JPG/JPEG na adr
 
 Copyright © 2026 Rafał Kotyła
 
-## Wersja 15.3
+## Wersja 16.0
 
 - Projekt QGIS `GPS_Renamer_QGIS.qgz` obok pliku GPKG: warstwy danych ze stylem + grupa „Podkłady” (OSM, ortofotomapa standardowa i wysokiej rozdzielczości, działki KIEG, mapa hydrograficzna, lasy BDL).
 - „Wybierz trasy…” › „Archiwum ZIP…”: import tras z eksportu konta Stravy albo Google Takeout (Fit), bez API.
 - Przycisk „QGIS” otwiera projekt z podkładami; dodatkowe podkłady: topografia, budynki EGiB, adresy PRG.
 - Oś czasu w QGIS (pola `czas`, `czas_od`, `czas_do`) i kontrola obchodu (warstwa `kontrola_obchodu` + raport PDF).
-- Historia wycieczek: wszystkie trasy po miesiącach, z sumami, wyszukiwaniem, mapą i wczytaniem do analizy. Szczegóły: [ZMIANY_15.md](ZMIANY_15.md).
+- Moduł Notatka: rodzaje (Usterka, Uwaga, Do zrobienia, Informacja), widok „Wydarzenia”, „Oznacz na zdjęciu” (kopia z rysunkiem), notatka w pliku JPG (IPTC, EXIF, XMP), w Excelu, PDF i QGIS.
+- Trasy: postoje (podpowiedź budynków) i dziury w śladzie — na mapie trasy i w QGIS.
+- Historia wycieczek: wszystkie trasy po miesiącach, z sumami, wyszukiwaniem, mapą i wczytaniem do analizy. Szczegóły: [ZMIANY_16.md](ZMIANY_16.md).
 
 ## Wersja 15.2
 

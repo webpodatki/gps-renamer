@@ -37,7 +37,7 @@ from photo_direction import angle_difference, bearing, view_tolerance  # noqa: E
 import geopackage  # noqa: E402
 import terrain  # noqa: E402
 
-__version__ = "15.3"
+__version__ = "16.0"
 __all__ = ["read_photo", "read_photos", "load_objects", "match_photos", "file_name", "terrain_info",
            "write_geopackage", "NameModel", "NAME_TEMPLATES", "ObjectList", "object_type", "terrain_label"]
 PHOTO_SUFFIXES = (".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".png")

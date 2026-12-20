@@ -1,4 +1,4 @@
-"""15.3: projekt QGIS (.qgz) obok pliku GPS_Renamer_QGIS.gpkg.
+"""16.0: projekt QGIS (.qgz) obok pliku GPS_Renamer_QGIS.gpkg.
 
 Projekt zawiera warstwy danych z GeoPackage (zdjecia, obiekty, trasy — ze stylem programu) oraz grupę „Podkłady”:
 OSM, ortofotomapa Geoportalu standardowa i wysokiej rozdzielczości, działki (KIEG), mapa hydrograficzna (wody),
@@ -26,7 +26,7 @@ WMS_LAYERS = [
      "image/png", False),
     ("wody", "Wody — mapa hydrograficzna (Geoportal)",
      "https://mapy.geoportal.gov.pl/wss/service/img/guest/HYDRO/MapServer/WMSServer", ["Raster"], "image/png", False),
-    # 15.3: dodatkowe, wyłączone na start
+    # 16.0: dodatkowe, wyłączone na start
     ("topo", "Mapa topograficzna (Geoportal)",
      "https://mapy.geoportal.gov.pl/wss/service/img/guest/TOPO/MapServer/WMSServer", ["Raster"], "image/png", False),
     ("budynki", "Budynki z ewidencji (KIEG)",
@@ -39,7 +39,8 @@ WMS_LAYERS = [
      ["0", "1", "2", "3", "4", "5"], "image/png", False),
 ]
 OSM = ("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", True)
-DATA_LAYERS = [("kontrola_obchodu", "Kontrola obchodu — bez zdjęcia", "Point"), ("zdjecia", "Zdjęcia", "Point"), ("obiekty", "Obiekty z listy", "Point"), ("trasy", "Trasy", "Line")]
+DATA_LAYERS = [("wydarzenia", "Wydarzenia (notatki)", "Point"), ("postoje", "Postoje na trasie", "Point"),
+               ("dziury_w_sladzie", "Dziury w śladzie", "Line"), ("kontrola_obchodu", "Kontrola obchodu — bez zdjęcia", "Point"), ("zdjecia", "Zdjęcia", "Point"), ("obiekty", "Obiekty z listy", "Point"), ("trasy", "Trasy", "Line")]
 
 
 def project_path(gpkg_path):
@@ -164,7 +165,8 @@ def write(gpkg_path, srs, force=False):
         return None
     layers, extent = gpkg_layers(gpkg_path)
     styles = {"zdjecia": geopackage.PHOTO_QML, "obiekty": geopackage.OBJECT_QML, "trasy": geopackage.TRACK_QML,
-              "kontrola_obchodu": geopackage.WALK_QML}
+              "kontrola_obchodu": geopackage.WALK_QML, "wydarzenia": geopackage.EVENT_QML,
+              "postoje": geopackage.STOP_QML, "dziury_w_sladzie": geopackage.GAP_QML}
     text = build(Path(gpkg_path).name, srs, extent, layers, styles)
     temporary = path.with_name(path.name + ".tmp")
     with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:

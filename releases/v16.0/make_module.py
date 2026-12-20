@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "15.3"
+VERSION = "16.0"
 MODULES = ("app_core", "address_engine", "address_lookup", "object_list", "excel_status", "gpx_track",
            "photo_direction", "photo_info", "terrain", "geopackage", "countries")
 INIT = '''"""GPS Renamer {v} — moduł bez okien (gps_renamer_core). Opis funkcji: help(gps_renamer_core.core)."""

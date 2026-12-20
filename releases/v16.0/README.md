@@ -1,12 +1,14 @@
-# GPS Renamer 15.3
+# GPS Renamer 16.0
 
 GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres sfotografowanego budynku. Współrzędne odczytuje z EXIF, adresy znajduje w bazie punktów adresowych PRG (GUGiK) i opcjonalnie w OpenStreetMap. Nazwy zmienia dopiero po zatwierdzeniu przez użytkownika, bez edycji zdjęć ani ich EXIF.
 
-**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 15](docs/ZMIANY_15.md) · [Zmiany w wersji 14](docs/ZMIANY_14.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
+**[Pełny przegląd funkcji](docs/FUNKCJE.md)** · [Instrukcja obsługi](docs/POMOC.md) · [Zmiany w wersji 16](docs/ZMIANY_16.md) · [Zmiany w wersji 15](docs/ZMIANY_15.md) · [Zmiany w wersji 14](docs/ZMIANY_14.md) · [Zmiany w wersji 12](docs/ZMIANY_12.md)
 
-## Najważniejsze w wersji 15.3
+## Najważniejsze w wersji 16.0
 
 - **Projekt QGIS z podkładami** — obok `GPS_Renamer_QGIS.gpkg` powstaje `GPS_Renamer_QGIS.qgz`: dwuklik otwiera QGIS z warstwami zdjęć, obiektów i tras oraz podkładami OSM, ortofotomapą Geoportalu (standardową i wysokiej rozdzielczości), działkami KIEG, mapą wód i lasami BDL — w układzie z Ustawień › QGIS.
+- **Moduł Notatka** — rodzaje notatek (Usterka, Uwaga, Do zrobienia, Informacja), widok **Wydarzenia**, **Oznacz na zdjęciu** (strzałka, kółko, podpis na kopii), notatka zapisana w pliku zdjęcia (IPTC, EXIF, XMP — widać ją w IrfanView i Eksploratorze), w Excelu, raporcie PDF i QGIS.
+- **Postoje i dziury w śladzie** — na mapie trasy i w QGIS (postój zwykle oznacza budynek, przy którym się zatrzymałeś).
 - **Oś czasu i kontrola obchodu w QGIS** — zdjęcia i ślady odtwarzasz suwakiem „Kontroler czasu”; obiekty bez zdjęcia: przy trasie (pomarańczowe) albo poza nią (czerwone), także w raporcie PDF.
 - **Historia wycieczek** — wszystkie trasy (Strava, Google, zegarek) po miesiącach, z sumami km i godzin, wyszukiwaniem i mapą.
 - **Import archiwum tras** — „Wybierz trasy…” › „Archiwum ZIP…”: eksport konta ze Stravy, Google Takeout (Fit) albo Garmin Connect staje się kolekcją tras, bez logowania i bez API.

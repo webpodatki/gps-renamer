@@ -65,7 +65,7 @@ def build_html(*, folder, photos, objects, list_name="", version="", now=None):
          lambda i: f"{e(i.get('nazwa', ''))} · {e(_label(i))}"),
     ]
     walk = [item for item in objects if item.get("obchod") in ("trasa obok — brak zdjęcia", "poza trasą")]
-    if any(item.get("obchod") for item in objects):  # 15.3: kontrola obchodu (gdy wczytano trasy)
+    if any(item.get("obchod") for item in objects):  # 16.0: kontrola obchodu (gdy wczytano trasy)
         sections.append(("Kontrola obchodu: obiekty bez zdjęcia (trasa obok / poza trasą)", walk,
                          lambda i: f"{e(str(i.get('fid_obiektu', '')))} · {e(_label(i))} · {e(i.get('obchod', ''))}"
                                    f" · {i.get('odl_trasa_m')} m od śladu"))
@@ -78,6 +78,22 @@ def build_html(*, folder, photos, objects, list_name="", version="", now=None):
             out.append("<ul>" + "".join(f"<li>{line(item)}</li>" for item in items[:400]) + "</ul>")
             if len(items) > 400:
                 out.append(f"<p class='muted'>… oraz {len(items) - 400} kolejnych.</p>")
+    events = [item for item in photos if item.get("notatka")]
+    if events:  # 16.0: usterki i uwagi — notatki ze zdjęć, z miniaturą (oznaczonej kopii, jeśli jest)
+        order = {"Usterka": 0, "Uwaga": 1, "Do zrobienia": 2, "Informacja": 3}
+        events.sort(key=lambda i: (order.get(i.get("rodzaj"), 4), i.get("data", ""), i.get("godzina", "")))
+        out.append(f"<h2>Usterki i uwagi: {len(events)}</h2><table width='100%' cellspacing='0'>")
+        for item in events[:80]:
+            image = item.get("oznaczone") or item.get("sciezka") or ""
+            picture = (f"<img src='{e(Path(image).as_uri())}' width='150'>" if image and Path(image).is_file()
+                       else "")
+            out.append(f"<tr><td width='160'>{picture}</td><td><b>{e(item.get('rodzaj') or 'Notatka')}</b>: "
+                       f"{e(item.get('notatka', ''))}<br><span class='muted'>{e(_label(item))} · "
+                       f"{e(item.get('data', ''))} {e(item.get('godzina', ''))} · {e(item.get('nazwa', ''))}</span>"
+                       "</td></tr>")
+        out.append("</table>")
+        if len(events) > 80:
+            out.append(f"<p class='muted'>… oraz {len(events) - 80} kolejnych.</p>")
     if objects:
         out.append("<h2>Obiekty z listy</h2><table width='100%' cellspacing='0'><tr><th>ID</th><th>Typ</th><th>Adres / opis</th>"
                    "<th>Stan</th><th>Zdjęć</th><th>Daty</th></tr>")

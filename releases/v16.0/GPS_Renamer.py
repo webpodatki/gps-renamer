@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-# GPS Renamer 15.3 — analiza lokalna i weryfikacja adresów w Qt.
+# GPS Renamer 16.0 — analiza lokalna i weryfikacja adresów w Qt.
 
 import csv
 import collections
@@ -200,7 +200,7 @@ MODEL_ALIASES = {
 }
 GPS_FIX_STALE_S = 15
 VIEW_POOL_M = 60
-APP_VERSION = "15.3"
+APP_VERSION = "16.0"
 # 12.5: porównanie GPS telefonu z trasą GPX z zegarka.
 GPX_CONFLICT_M = 30      # różnica telefon–zegarek, od której zdjęcie idzie do sprawdzenia
 GPX_STALE_S = 15         # pozycja w telefonie starsza niż tyle sekund — pierwszeństwo ma trasa z zegarka
@@ -1013,12 +1013,17 @@ def load_photo_notes(folder, paths):
         key = _note_key(path)
         record = saved.get(key) if key else None
         if isinstance(record, dict) and str(record.get("text", "")).strip():
-            notes[path] = {"text": str(record["text"]).strip(), "name": bool(record.get("name"))}
+            notes[path] = {"text": str(record["text"]).strip(), "name": bool(record.get("name")),
+                           "kind": str(record.get("kind") or "")}  # 16.0: rodzaj notatki
     return notes
 
 
-def save_photo_notes(folder, paths, text, in_name):
-    """12.4: zapisuje (pusty tekst — usuwa) notatkę dla podanych zdjęć."""
+MARKED_FOLDER_NAME = "Oznaczone"  # 16.0: kopie zdjęć z oznaczeniami (strzałka, kółko, podpis)
+from app_core import NOTE_COLORS, NOTE_KINDS  # noqa: E402,F401  16.0: rodzaje notatek
+
+
+def save_photo_notes(folder, paths, text, in_name, kind=""):
+    """12.4: zapisuje (pusty tekst — usuwa) notatkę dla podanych zdjęć. 16.0: kind — rodzaj notatki."""
     file = Path(folder) / DATA_FOLDER_NAME / NOTES_FILE_NAME
     saved = load_json(file, {})
     text = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -1027,10 +1032,59 @@ def save_photo_notes(folder, paths, text, in_name):
         if not key:
             continue
         if text:
-            saved[key] = {"text": text, "name": bool(in_name), "file": path.name}
+            saved[key] = {"text": text, "name": bool(in_name), "file": path.name, "kind": kind or ""}
         else:
             saved.pop(key, None)
     _atomic_json_write(file, saved)
+
+
+def write_notes_to_photos(folder, notes):
+    """16.0: notatki zapisane w plikach JPG (EXIF, IPTC, XMP, komentarz) — {ścieżka: {"text", "kind"}}.
+    Zapis zmienia rozmiar pliku, więc klucze zdjęcia w notatkach, decyzjach adresowych i dzienniku zmian nazw
+    są przepisywane na nowe (cofanie zmiany nazw działa dalej). Zwraca (liczba zapisanych, błędy)."""
+    from photo_note_write import write_note
+    folder = Path(folder)
+    moves, errors = [], []
+    for path, note in notes.items():
+        path = Path(path)
+        try:
+            stat = path.stat()
+            old = (photo_identity(path, stat), _confirmation_alias(stat), _note_key(path))
+            write_note(path, note.get("text", ""), note.get("kind", ""))
+            stat = path.stat()
+            moves.append((old, (photo_identity(path, stat), _confirmation_alias(stat), _note_key(path)), path))
+        except Exception as exc:  # plik tylko do odczytu, nietypowy JPEG…
+            errors.append(f"{path.name}: {exc}")
+    if not moves:
+        return 0, errors
+    notes_file = folder / DATA_FOLDER_NAME / NOTES_FILE_NAME
+    saved_notes = load_json(notes_file, {})
+    decisions_file = folder / DATA_FOLDER_NAME / "decyzje_adresowe_v8.json"
+    decisions = load_json(decisions_file, {})
+    journal = load_rename_journal(folder)
+    ids = {}
+    for (old_id, old_alias, old_key), (new_id, new_alias, new_key), path in moves:
+        if old_key in saved_notes and old_key != new_key:
+            saved_notes[new_key] = saved_notes.pop(old_key)
+        if old_id in decisions:
+            decisions[new_id] = decisions.pop(old_id)
+        if old_alias and old_alias in decisions:
+            record = decisions.pop(old_alias)
+            if isinstance(record, dict):
+                record["identity"] = new_id
+                record["sha256"] = _photo_digest(path)
+            decisions[new_alias or old_alias] = record
+        ids[old_id] = new_id
+    for transaction in journal.get("transactions", []):
+        for item in transaction.get("items", []):
+            if item.get("photo_id") in ids:
+                item["photo_id"] = ids[item["photo_id"]]
+    _atomic_json_write(notes_file, saved_notes)
+    if decisions:
+        _atomic_json_write(decisions_file, decisions)
+    if journal.get("transactions"):
+        _atomic_json_write(_rename_journal_path(folder), journal)
+    return len(moves), errors
 
 
 def note_filename_part(text):
@@ -1447,12 +1501,22 @@ class WorkbenchBackend:
             return {}
         return {path.name: note for path, note in load_photo_notes(self.folder, [p for p, *_ in context[1]]).items()}
 
-    def set_notes(self, names, text, in_name):
-        """12.4: zapis notatki dla zdjęć i przeliczenie nazw (notatka może być częścią nazwy)."""
+    def set_notes(self, names, text, in_name, kind=""):
+        """12.4: zapis notatki dla zdjęć i przeliczenie nazw (notatka może być częścią nazwy).
+        16.0: rodzaj notatki; przy włączonym ustawieniu notatka trafia też do pliku zdjęcia (EXIF/IPTC/XMP)."""
         if not self.editable():
             raise ValueError("Uruchom analizę zdjęć przed zapisem notatki.")
         _, photos, results, decisions = self.app.correlation_context
-        save_photo_notes(self.folder, [path for path, *_ in photos if path.name in names], text, in_name)
+        paths = [path for path, *_ in photos if path.name in names]
+        save_photo_notes(self.folder, paths, text, in_name, kind)
+        self.note_file_message = ""
+        if load_json(USER_SETTINGS_FILE, {}).get("notes_to_photo", True):
+            written, errors = write_notes_to_photos(
+                self.folder, {path: {"text": text, "kind": kind} for path in paths if path.is_file()})
+            self.note_file_message = (f" · w pliku zdjęcia: {written}" if written else "") + (
+                f" · błędy: {len(errors)}" if errors else "")
+            for error in errors:
+                log_error(f"Notatka w pliku zdjęcia: {error}")
         self.app.correlation_context = (self.folder, photos, results, decisions)
         self.app._write_report(photos, results, decisions)
         self.app._refresh_counts_from_report(self.folder)
@@ -1506,6 +1570,13 @@ class WorkbenchBackend:
             if photo.confirmed and photo.address and photo.name not in done and (self.folder / photo.name).is_file():
                 photos.append(photo_item(photo.name, rows.get(photo.name, {}), photo.gps, photo.address,
                                          "zatwierdzony"))
+        notes = load_photo_notes(self.folder, [self.folder / item["nazwa"] for item in photos])  # 16.0
+        marked = self.results_folder() / MARKED_FOLDER_NAME
+        for item in photos:
+            note = notes.get(self.folder / item["nazwa"]) or {}
+            item["notatka"], item["rodzaj"] = note.get("text", ""), note.get("kind", "")
+            copy = marked / (Path(item["nazwa"]).stem + "_oznaczone.jpg")
+            item["oznaczone"] = str(copy.resolve()) if copy.exists() else ""
         if with_terrain:
             cache = self.terrain_cache()
             for item in photos:
@@ -1568,7 +1639,7 @@ class WorkbenchBackend:
         layers_fn = getattr(self.app, "track_layers", None)
         tracks = layers_fn(for_qgis=True) if callable(layers_fn) else []
         path = geopackage.write(self.geopackage_path(), photos, items, srs=srs, tracks=tracks)
-        try:  # 15.3: projekt QGIS z podkładami (OSM, ortofoto, działki, wody, lasy) — tylko gdy go jeszcze nie ma
+        try:  # 16.0: projekt QGIS z podkładami (OSM, ortofoto, działki, wody, lasy) — tylko gdy go jeszcze nie ma
             import qgis_project
             settings = load_json(USER_SETTINGS_FILE, {})
             force = bool(settings.get("qgis_project_reset"))
@@ -1588,7 +1659,7 @@ class WorkbenchBackend:
         return path
 
     def save_qgis_project(self):
-        """15.3: przycisk „QGIS” — zapis GeoPackage i otwarcie projektu z podkładami (gdy jest), inaczej GPKG."""
+        """16.0: przycisk „QGIS” — zapis GeoPackage i otwarcie projektu z podkładami (gdy jest), inaczej GPKG."""
         import qgis_project
         path = self.save_geopackage()
         project = qgis_project.project_path(path)
@@ -1601,7 +1672,7 @@ class WorkbenchBackend:
         project = getattr(self.app, "project", None)
         import geopackage
         layers_fn = getattr(self.app, "track_layers", None)
-        items = geopackage.walk_check(items, layers_fn(for_qgis=True) if callable(layers_fn) else [])  # 15.3
+        items = geopackage.walk_check(items, layers_fn(for_qgis=True) if callable(layers_fn) else [])  # 16.0
         return write_report(self.pdf_path(), folder=self.folder, photos=photos, objects=items,
                             list_name=project.objects.name if project is not None else "", version=APP_VERSION)
 
@@ -2079,7 +2150,8 @@ class GPSRenamerApp:
         dialog = SettingsDialog(self.root, self.name_model, int(self.search_radius_var.get()), SEARCH_RADIUS_OPTIONS,
                                 bool(self.online_lookup_var.get()), getattr(self, "track_folder", ""),
                                 qgis_epsg=load_json(USER_SETTINGS_FILE, {}).get("qgis_epsg") or "2180",
-                                photo_lons=getattr(self, "photo_lons", []))
+                                photo_lons=getattr(self, "photo_lons", []),
+                                notes_to_photo=load_json(USER_SETTINGS_FILE, {}).get("notes_to_photo", True))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
@@ -2098,8 +2170,9 @@ class GPSRenamerApp:
             _save_user_setting("qgis_epsg", values["qgis_epsg"])
             label = "PL-2000, strefa wg położenia zdjęć" if values["qgis_epsg"] == "2000" else f"EPSG:{values['qgis_epsg']}"
             self.add_log(f"Plik dla QGIS: układ {label} (od następnego zapisu).")
-            _save_user_setting("qgis_project_reset", True)  # 15.3: projekt QGIS w nowym układzie
-        if values.get("qgis_project_reset"):  # 15.3
+            _save_user_setting("qgis_project_reset", True)  # 16.0: projekt QGIS w nowym układzie
+        _save_user_setting("notes_to_photo", bool(values.get("notes_to_photo", True)))  # 16.0
+        if values.get("qgis_project_reset"):  # 16.0
             _save_user_setting("qgis_project_reset", True)
             self.add_log("Projekt QGIS zostanie utworzony od nowa przy następnym zapisie.")
         self._refresh_naming_buttons()
@@ -3477,13 +3550,18 @@ class GPSRenamerApp:
                 continue
             style = styles.get(str(path), {"color": "#2b2f36", "dash": False})
             start, end = part.points[0][0], part.points[-1][0]
-            item = {"name": part.name, "color": style["color"], "dash": style["dash"], "points": points}
+            item = {"name": part.name, "color": style["color"], "dash": style["dash"], "points": points,
+                    # 16.0: postoje (podpowiedź budynków) i dziury w śladzie — na mapie trasy i w QGIS
+                    "stops": [dict(stop, start=f"{stop['start']:%Y-%m-%d %H:%M:%S}",
+                                   end=f"{stop['end']:%Y-%m-%d %H:%M:%S}") for stop in part.stops()],
+                    "gaps": [dict(gap, start=f"{gap['start']:%Y-%m-%d %H:%M:%S}",
+                                  end=f"{gap['end']:%Y-%m-%d %H:%M:%S}") for gap in part.gaps()]}
             if for_qgis:
                 item.update(nazwa=part.name, plik=str(path), zrodlo=track_source(path) if Path(path).is_file() else "",
                             data=f"{start:%Y-%m-%d}", od=f"{start:%H:%M}", do=f"{end:%H:%M}",
                             dystans_km=round(part.length_m() / 1000, 2), kolor=style["color"],
                             linia="przerywana" if style["dash"] else "ciągła",
-                            czas_od=f"{start:%Y-%m-%dT%H:%M:%S}", czas_do=f"{end:%Y-%m-%dT%H:%M:%S}")  # 15.3
+                            czas_od=f"{start:%Y-%m-%dT%H:%M:%S}", czas_do=f"{end:%Y-%m-%dT%H:%M:%S}")  # 16.0
             out.append(item)
         return out
 
@@ -3578,7 +3656,9 @@ class GPSRenamerApp:
                 key = photo_key(row["dt"], row["camera"], row["gps"])
                 # 12.3: nazwa pliku i informacja, czy nazwa została już zmieniona (✔) czy czeka na zapis (◐).
                 project.record(key, entry["id"], objects.label(entry), row["date"],
-                               file=row["path"].name, renamed=row["path"].name in renamed, note=row.get("note", ""))
+                               file=row["path"].name, renamed=row["path"].name in renamed,
+                               note=(f"{row['note_kind']}: " if row.get("note_kind") and row.get("note") else "")
+                               + row.get("note", ""))
             target = entry or (objects.match(*row["source"].get("shadow_parts", ("", "", "")))
                                if row["source"].get("shadow_kind") == "full" else None)
             if target is None and row["list_info"].get("recommended_id"):
@@ -3870,6 +3950,7 @@ class GPSRenamerApp:
         for row in rows:
             note = photo_notes.get(row["path"])
             row["note"] = note["text"] if note else ""
+            row["note_kind"] = note.get("kind", "") if note else ""  # 16.0: rodzaj — w Excelu przed notatką
             city_name = proper_polish_name(row["city"]) or "Lokalizacja nieustalona"
             street_name = proper_polish_name(row["street"])
             number_name = filename_part(row["number"])

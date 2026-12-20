@@ -244,3 +244,8 @@ def _pl1992(lat, lon):
     easting = k0 * n * (big_a + (1 - t + c) * big_a ** 3 / 6
                         + (5 - 18 * t + t * t + 72 * c - 58 * ep2) * big_a ** 5 / 120)
     return easting + 500000.0, northing - 5300000.0
+
+
+# 16.0: rodzaje notatek (pastylki w oknie Sprawdź, kolory na liście, w QGIS i w raporcie PDF)
+NOTE_KINDS = ("Usterka", "Uwaga", "Do zrobienia", "Informacja")
+NOTE_COLORS = {"Usterka": "#e03131", "Uwaga": "#f59f00", "Do zrobienia": "#1c7ed6", "Informacja": "#868e96"}

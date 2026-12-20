@@ -25,11 +25,11 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { throw "Missing .NET Framework x64 compiler: $csc" }
 & $Python -c "import struct, sys; sys.exit(struct.calcsize('P') != 8)"
 if ($LASTEXITCODE) { throw 'Use 64-bit Python.' }
-if ($ReleaseRoot) { $OutputDirectory = Join-Path $ReleaseRoot ("Wersje wydane\V" + '15.3') }
+if ($ReleaseRoot) { $OutputDirectory = Join-Path $ReleaseRoot ("Wersje wydane\V" + '16.0') }
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $output '.build')).FullName
 # 12.1: nazwa programu bez numeru wersji (jeden folder instalacji); numer wersji tylko w nazwie instalatora.
-$version = '15.3'
+$version = '16.0'
 $name = 'GPS_Renamer'
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
     --specpath $scratch --workpath $scratch --distpath $output @iconArgs `

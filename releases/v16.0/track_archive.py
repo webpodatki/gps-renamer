@@ -1,4 +1,4 @@
-"""15.3: import archiwum tras — eksport konta ze Stravy, Google Takeout (Fit) albo Garmin Connect, bez API.
+"""16.0: import archiwum tras — eksport konta ze Stravy, Google Takeout (Fit) albo Garmin Connect, bez API.
 Garmin: eksport konta ma pliki aktywności w ZIP-ach wewnątrz ZIP-a (UploadedFiles_….zip) — też są czytane.
 
 Z archiwum ZIP brane są tylko pliki tras (.gpx, .tcx, .fit, także spakowane .gz). Trafiają do folderu obok

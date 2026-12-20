@@ -308,7 +308,7 @@ class SettingsDialog(QDialog):
     online_requested = Signal()
 
     def __init__(self, parent, model, radius, radius_options, online, track_folder, country_name="Polska",
-                 qgis_epsg="2180", photo_lons=()):
+                 qgis_epsg="2180", photo_lons=(), notes_to_photo=True):
         super().__init__(parent)
         self.setWindowTitle("Ustawienia nazwy i wyszukiwania")
         self.setMinimumWidth(620)
@@ -371,6 +371,11 @@ class SettingsDialog(QDialog):
         col.addWidget(self.preview)
         self.auto_review = QCheckBox("Po analizie sam otwórz „Sprawdź i zmień nazwy”")
         col.addWidget(self.auto_review)
+        # 16.0: notatka w pliku zdjęcia (EXIF, IPTC, XMP, komentarz JPG) — obraz i GPS bez zmian
+        self.notes_to_photo = QCheckBox("Zapisuj notatki w plikach zdjęć (IPTC, EXIF, XMP — widać je w IrfanView, "
+                                        "Eksploratorze, Lightroomie)")
+        self.notes_to_photo.setChecked(bool(notes_to_photo))
+        col.addWidget(self.notes_to_photo)
         col.addStretch()
         defaults = QPushButton("Przywróć domyślne")
         defaults.clicked.connect(self._defaults)
@@ -503,7 +508,7 @@ class SettingsDialog(QDialog):
         col.addWidget(_hint("Gdy zdjęcia leżą w dwóch strefach (np. wycieczka przez granicę strefy 19°30′), program "
                             "bierze strefę większości zdjęć i pisze o tym w dzienniku."))
         col.addStretch()
-        # 15.3: projekt QGIS z podkładami obok pliku GPKG
+        # 16.0: projekt QGIS z podkładami obok pliku GPKG
         col.addWidget(_hint("Pliki: <b>GPS_Renamer_QGIS.gpkg</b> (układ zapisany w pliku) i projekt "
                             "<b>GPS_Renamer_QGIS.qgz</b> z podkładami: OSM, ortofoto, działki, wody, lasy (dwuklik)."))
         self.project_reset = QCheckBox("Utwórz projekt QGIS od nowa przy następnym zapisie")
@@ -654,7 +659,8 @@ class SettingsDialog(QDialog):
         self.model.auto_review = self.auto_review.isChecked()
         return {"model": self.model, "radius": self.radius, "online": self.online_box.isChecked(),
                 "track_folder": self.track_folder, "qgis_epsg": self.epsg_value(),
-                "qgis_project_reset": self.project_reset.isChecked()}
+                "qgis_project_reset": self.project_reset.isChecked(),
+                "notes_to_photo": self.notes_to_photo.isChecked()}
 
 
 def state_dot(kind, size=10):
@@ -953,7 +959,7 @@ class TracksDialog(QDialog):
         self.combo.activated.connect(lambda _i: self._fill())
         row.addWidget(self.combo, 1)
         for text, callback in (("+ Dodaj folder…", self._add_folder), ("Dodaj pliki…", self._add_files),
-                               ("Archiwum ZIP…", self._add_archive),  # 15.3: eksport Stravy / Google Takeout
+                               ("Archiwum ZIP…", self._add_archive),  # 16.0: eksport Stravy / Google Takeout
                                ("Usuń z listy", self._remove_collection)):
             control = QPushButton(text)
             control.clicked.connect(callback)
@@ -1000,7 +1006,7 @@ class TracksDialog(QDialog):
         line.setStyleSheet("color: #e3e5e7;")
         outer.addWidget(line)
         buttons = QHBoxLayout()
-        history = QPushButton("Historia wycieczek…")  # 15.3: wszystkie trasy ze wszystkich kolekcji
+        history = QPushButton("Historia wycieczek…")  # 16.0: wszystkie trasy ze wszystkich kolekcji
         history.setMinimumWidth(150)
         history.clicked.connect(self._history)
         buttons.addWidget(history)
@@ -1068,7 +1074,7 @@ class TracksDialog(QDialog):
         self._fill()
 
     def _add_archive(self):
-        """15.3: eksport konta ze Stravy albo Google Takeout (Fit) — trasy z ZIP-a do folderu obok, jako kolekcja."""
+        """16.0: eksport konta ze Stravy albo Google Takeout (Fit) — trasy z ZIP-a do folderu obok, jako kolekcja."""
         from PySide6.QtWidgets import QApplication
         from track_archive import import_archive
         path, _ = QFileDialog.getOpenFileName(self, "Wybierz archiwum ZIP (eksport Stravy albo Google Takeout)", "",
@@ -1097,7 +1103,7 @@ class TracksDialog(QDialog):
                                 + (f", już były: {skipped}" if skipped else "") + f".\nFolder: {folder}")
 
     def _history(self):
-        """15.3: okno „Historia wycieczek” — zaznaczone tam trasy trafiają na listę (✔) do wczytania."""
+        """16.0: okno „Historia wycieczek” — zaznaczone tam trasy trafiają na listę (✔) do wczytania."""
         import os
         from qt_history import HistoryDialog
         files = [path for item in self.collections for path in self._files(item)]

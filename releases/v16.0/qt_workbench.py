@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover — zależy od instalacji
     QWebEngineView = None
 
 from address_engine import address_key
-from app_core import STATE_COLORS as CORE_COLORS, distance_m, fid_text, format_km, geoportal_url, split_blocks
+from app_core import NOTE_COLORS, NOTE_KINDS, STATE_COLORS as CORE_COLORS, distance_m, fid_text, format_km, geoportal_url, split_blocks
 from countries import HOME_COUNTRY, country_at, default_borders_path
 from view_map import ROUTE_COLORS, photo_color, write_map, write_route_map
 from photo_info import as_text as info_as_text, read_info, software as photo_software
@@ -520,9 +520,10 @@ class Workbench(QDialog):
         sort_row = QHBoxLayout()
         sort_row.addWidget(QLabel("Sortuj:"))
         self.sort_settings = QSettings("GPS Renamer", "Sprawdz")
-        self.sort_mode = "time" if self.sort_settings.value("sort_mode", "address") == "time" else "address"
+        saved_mode = self.sort_settings.value("sort_mode", "address")
+        self.sort_mode = saved_mode if saved_mode in ("time", "events") else "address"
         self.sort_buttons = {}
-        for mode, text in (("address", "Adres"), ("time", "Czas")):
+        for mode, text in (("address", "Adres"), ("time", "Czas"), ("events", "Wydarzenia")):  # 16.0
             control = button(sort_row, text, lambda _checked=False, value=mode: self.set_sort_mode(value))
             control.setCheckable(True)
             # 12.3: przyciski rozciągnięte po równo na szerokość bloku (miejsce na kolejny, np. „Wydarzenia”).
@@ -679,6 +680,32 @@ class Workbench(QDialog):
         self.note_in_name.toggled.connect(self.note_toggled)
         note_row.addWidget(self.note_in_name)
         right.addLayout(note_row)
+        # 16.0: rodzaj notatki (pastylki) i „Oznacz na zdjęciu”
+        kind_row = QHBoxLayout()
+        kind_row.setSpacing(6)
+        kind_caption = QLabel("Rodzaj")
+        kind_caption.setStyleSheet("background: transparent; color: #57606a;")
+        kind_row.addWidget(kind_caption)
+        self.note_kind = ""
+        self.kind_buttons = {}
+        for kind in NOTE_KINDS:
+            chip = QPushButton(kind)
+            chip.setCheckable(True)
+            chip.setObjectName("chip")
+            color = NOTE_COLORS[kind]
+            chip.setStyleSheet(f"QPushButton#chip {{ background: white; border: 1px solid {color}; border-radius: 11px;"
+                               f" padding: 2px 12px; color: {color}; min-height: 18px; }}"
+                               f"QPushButton#chip:checked {{ background: {color}; color: white; font-weight: 600; }}"
+                               "QPushButton#chip:disabled { border-color: #d0d7de; color: #a0a7ae; }")
+            chip.clicked.connect(lambda checked, value=kind: self.note_kind_clicked(value, checked))
+            kind_row.addWidget(chip)
+            self.kind_buttons[kind] = chip
+        kind_row.addStretch(1)
+        self.mark_btn = QPushButton("✎ Oznacz na zdjęciu")
+        self.mark_btn.setToolTip("Strzałka, kółko, prostokąt i podpis na kopii zdjęcia (oryginał bez zmian).")
+        self.mark_btn.clicked.connect(self.mark_photo)
+        kind_row.addWidget(self.mark_btn)
+        right.addLayout(kind_row)
         # 12.3: podpowiedzi ulic i numerów — najpierw lista obiektów (✔ i ID), potem PRG w okolicy zdjęcia.
         self._lookup = None
         self._completion_keys = {}
@@ -1639,8 +1666,14 @@ class Workbench(QDialog):
             if self.phase_filter and phase not in self.FILTER_PHASES[self.phase_filter]:
                 continue
             candidates = [g for g in self.groups.values() if g.phase == phase and self.camera_matches(g)
-                          and term in (g.title + " " + " ".join(p.name for p in g.members)).casefold()]
-            if self.sort_mode == "time":
+                          and term in (g.title + " " + " ".join(p.name for p in g.members)
+                                       + " " + " ".join(self.note_label(p.name) for p in g.members)).casefold()]
+            if self.sort_mode == "events":  # 16.0: tylko grupy z notatką, po kolei w czasie
+                candidates = [g for g in candidates if any(self.photo_notes.get(p.name) for p in g.members)]
+                candidates.sort(key=lambda g: (self.group_start(g), g.title.casefold()))
+                if not candidates:
+                    continue
+            elif self.sort_mode == "time":
                 candidates.sort(key=lambda g: (self.group_start(g), g.title.casefold()))
             elif self.app._active_naming_order == "date_place":
                 candidates.sort(key=lambda g: (self.rows[g.members[0].name].get("Data", ""),
@@ -1731,6 +1764,11 @@ class Workbench(QDialog):
                 model = self.rows.get(group.members[0].name, {}).get("Model aparatu", "")
                 prefix += f" · {model}" if model else ""
             title = f"{prefix} · {title}"
+        if getattr(self, "sort_mode", "address") == "events":  # 16.0: rodzaj i treść notatki
+            start = self.group_start(group)
+            labels = list(dict.fromkeys(self.note_label(p.name) for p in group.members if self.photo_notes.get(p.name)))
+            title = (f"{start[:10]} {start[11:16]} · " if start[:4].isdigit() else "") + title
+            title = " | ".join(labels) + "\n" + title
         series = getattr(self, "in_series", {}).get(group.key)
         if series:
             title += f"\n⚠ w trakcie serii „{series['group'].title.split(' · ')[0]}”"
@@ -1763,6 +1801,13 @@ class Workbench(QDialog):
         item.setText(title)
         item.setToolTip(title)
         item.setSizeHint(QSize(0, self.item_height(title)))
+
+    def note_label(self, name):
+        """16.0: „Usterka: pęknięta obudowa” — rodzaj i treść notatki zdjęcia (pusty tekst bez notatki)."""
+        note = self.photo_notes.get(name) or {}
+        if not note.get("text"):
+            return ""
+        return f"{note.get('kind')}: {note['text']}" if note.get("kind") else f"Notatka: {note['text']}"
 
     def item_height(self, title):
         """14.0: wysokość pozycji listy według liczby linii po zawinięciu (wąska kolumna przy 150%)."""
@@ -2440,8 +2485,10 @@ class Workbench(QDialog):
                 suggested = self.nearest_drafts.get(member.name)
                 note = self.photo_notes.get(member.name)
                 if note:
-                    note_label = QLabel(f"📝 {note['text']}")
+                    note_label = QLabel(f"📝 {self.note_label(member.name)}")
                     note_label.setObjectName("muted")
+                    if note.get("kind") in NOTE_COLORS:  # 16.0: kolor rodzaju notatki
+                        note_label.setStyleSheet(f"color: {NOTE_COLORS[note['kind']]}; font-weight: 600;")
                     note_label.setTextFormat(Qt.TextFormat.PlainText)
                     caption.addWidget(note_label)
                 if suggested and not member.confirmed:
@@ -2998,6 +3045,13 @@ class Workbench(QDialog):
         flags = {bool((self.photo_notes.get(n) or {}).get("name")) for n in names}
         common = notes.pop() if len(notes) == 1 else ""
         self.note_edit.setText(common)
+        kinds = {(self.photo_notes.get(n) or {}).get("kind", "") for n in names}  # 16.0
+        self.note_kind = kinds.pop() if len(kinds) == 1 and common else ""
+        for value, chip in self.kind_buttons.items():
+            with QSignalBlocker(chip):
+                chip.setChecked(value == self.note_kind)
+                chip.setEnabled(bool(names and self.backend.editable()))
+        self.mark_btn.setEnabled(bool(names))
         with QSignalBlocker(self.note_in_name):
             self.note_in_name.setChecked(bool(common) and flags == {True})
         self.note_edit.setEnabled(bool(names and self.backend.editable()))
@@ -3013,6 +3067,33 @@ class Workbench(QDialog):
             self._note_targets = {p.name for p in self.edit_targets()}
         self.save_note()
 
+    def note_kind_clicked(self, kind, checked):
+        """16.0: rodzaj notatki — klik drugi raz zdejmuje rodzaj."""
+        self.note_kind = kind if checked else ""
+        for value, chip in self.kind_buttons.items():
+            with QSignalBlocker(chip):
+                chip.setChecked(value == self.note_kind)
+        if self._note_targets is None:
+            self._note_targets = {p.name for p in self.edit_targets()}
+        self.save_note()
+
+    def mark_photo(self):
+        """16.0: „Oznacz na zdjęciu” — dla zdjęcia podświetlonego (albo pierwszego z grupy)."""
+        from qt_mark import MarkDialog
+        targets = self.edit_targets()
+        if not targets:
+            return
+        photo = next((p for p in targets if p.name in self.highlighted), targets[0])
+        path = self.photo_path(photo)
+        if path is None:
+            return
+        folder = getattr(self.backend, "results_folder", None)
+        if folder is None:
+            return
+        dialog = MarkDialog(self, path, folder() / "Oznaczone", self.note_label(photo.name))
+        if dialog.exec() and dialog.saved:
+            self.message.setText(f"Oznaczone zdjęcie zapisane: {dialog.saved.name} (oryginał bez zmian)")
+
     def save_note(self):
         names, self._note_targets = self._note_targets, None
         if not names or not self.backend.editable():
@@ -3020,16 +3101,18 @@ class Workbench(QDialog):
         text = self.note_text()
         stored = {(self.photo_notes.get(n) or {}).get("text", "") for n in names}
         flags = {bool((self.photo_notes.get(n) or {}).get("name")) for n in names}
-        if stored == {text} and (not text or flags == {self.note_in_name.isChecked()}):
+        kinds = {(self.photo_notes.get(n) or {}).get("kind", "") for n in names}
+        if stored == {text} and (not text or (flags == {self.note_in_name.isChecked()} and kinds == {self.note_kind})):
             return
         try:
-            self.backend.set_notes(names, text, self.note_in_name.isChecked())
+            self.backend.set_notes(names, text, self.note_in_name.isChecked(), self.note_kind)
         except (OSError, RuntimeError, ValueError) as exc:
             self.message.setText(str(exc))
             return
         self._refresh()
         self.message.setText((f"Zapisano notatkę · {quantity(len(names))}" if text
-                              else f"Usunięto notatkę · {quantity(len(names))}"))
+                              else f"Usunięto notatkę · {quantity(len(names))}")
+                             + getattr(self.backend, "note_file_message", ""))
 
     def targets(self, groups):
         return [p for g in groups for p in g.members if not p.confirmed

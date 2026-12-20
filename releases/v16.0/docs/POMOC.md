@@ -1,4 +1,4 @@
-# GPS Renamer 15.3 — przewodnik
+# GPS Renamer 16.0 — przewodnik
 
 **Zdjęcia · Lokalizacje · Trasy · Dokumentacja**
 
@@ -88,6 +88,10 @@ Te same kolory są na liście grup, na mapie, w legendach i w Excelu. Zieleń za
 3. **Zdjęcia** z kolorowym paskiem (ten sam kolor co klin zdjęcia na mapie). Po wybraniu adresu pod nazwą pojawia się niebieskie **✎** z nową nazwą pliku. **Pomiń** odkłada zdjęcie do „Pominięte”.
 4. **Pola adresu** Miejscowość / Ulica / Numer z podpowiedziami (najpierw budynki z listy, potem PRG w okolicy), obok **✔ Zatwierdź grupę** i **Nazwa obszaru** (np. „Jezioro Drwęckie” zamiast ulicy).
 5. **Notatka** (np. „Szafka uszkodzona”) — trafia do Excela; z zaznaczonym **do nazwy pliku** także do nazwy.
+   - **Rodzaj** (16.0): pastylki **Usterka** (czerwona), **Uwaga** (żółta), **Do zrobienia** (niebieska), **Informacja** (szara); drugi klik zdejmuje rodzaj. Kolor widać przy zdjęciu.
+   - **Notatka w pliku zdjęcia** (16.0): program wpisuje „Rodzaj: notatka” do nagłówków JPG — **IPTC** (opis i słowa kluczowe; IrfanView: Obraz › Informacje › IPTC), **EXIF** (Eksplorator Windows: Właściwości › Szczegóły › Komentarze), **XMP** (Lightroom, telefony) i komentarz JPG. Obraz, jakość i GPS się nie zmieniają; cofanie zmiany nazw działa dalej. Wyłączysz to w **Ustawienia › Nazwa** („Zapisuj notatki w plikach zdjęć”).
+   - **✎ Oznacz na zdjęciu** (16.0): strzałka, kółko, prostokąt i podpis (kolor czerwony, żółty, biały; **↶ Cofnij**). Zapis tworzy kopię `GPS_Renamer_Dane\Oznaczone\<nazwa>_oznaczone.jpg` z GPS oryginału — oryginał zostaje bez zmian. Kopia trafia do raportu PDF i do dymka w QGIS.
+   - **Sortuj: Wydarzenia** (16.0): lista tylko grup z notatkami, po kolei w czasie, z rodzajem i treścią notatki (wyszukiwanie obejmuje też notatki).
 6. Na dole: **Adres dla grupy … · źródło · fid** i **Nowa nazwa**.
 
 **Jak pracować z grupą:**
@@ -173,9 +177,10 @@ Lista obiektów nie musi zawierać tylko budynków. Dodaj kolumnę **„Typ”**
 4. Warstwa **„obiekty”** — Twoja lista ze stanem dokumentacji, liczbą i datami zdjęć. Kolory jak w programie.
 5. Warstwa **„trasy”** (15.2) — ślady z zegarka / Stravy jako linie, w kolorach z programu (styl zapisany w pliku), z datą, godzinami i dystansem.
 6. Plik odświeża się sam po każdej zmianie nazw — w QGIS wystarczy odświeżyć mapę.
-6a. **Oś czasu (15.3)** — w QGIS włącz **Widok › Panele › Kontroler czasu** i kliknij ▶: zdjęcia (pole `czas`) i ślady tras (`czas_od`–`czas_do`) pojawiają się w kolejności obchodu.
-6b. **Kontrola obchodu (15.3)** — gdy wczytano trasy, warstwa **„kontrola_obchodu”** pokazuje obiekty bez zdjęcia: **pomarańczowe** — trasa przeszła obok (do 50 m), **czerwone** — poza trasą. Ta sama lista jest w raporcie PDF.
-7. **Projekt QGIS z podkładami (15.3)** — obok powstaje **`GPS_Renamer_QGIS.qgz`**. Otwórz go dwuklikiem: QGIS pokaże warstwy zdjęć, obiektów i tras (z gotowym stylem), a pod nimi grupę **„Podkłady”**:
+6a. **Oś czasu (16.0)** — w QGIS włącz **Widok › Panele › Kontroler czasu** i kliknij ▶: zdjęcia (pole `czas`) i ślady tras (`czas_od`–`czas_do`) pojawiają się w kolejności obchodu.
+6c. **Wydarzenia, postoje i dziury (16.0)** — warstwa **„wydarzenia”** (zdjęcia z notatką; gwiazdki w kolorze rodzaju, w dymku notatka i zdjęcie — oznaczone, jeśli jest), **„postoje”** (≥ 2 min w jednym miejscu na trasie, z najbliższym obiektem listy do 30 m) i **„dziury_w_sladzie”** (czerwone kropki: brak punktów ≥ 3 min i skok ≥ 50 m).
+6b. **Kontrola obchodu (16.0)** — gdy wczytano trasy, warstwa **„kontrola_obchodu”** pokazuje obiekty bez zdjęcia: **pomarańczowe** — trasa przeszła obok (do 50 m), **czerwone** — poza trasą. Ta sama lista jest w raporcie PDF.
+7. **Projekt QGIS z podkładami (16.0)** — obok powstaje **`GPS_Renamer_QGIS.qgz`**. Otwórz go dwuklikiem: QGIS pokaże warstwy zdjęć, obiektów i tras (z gotowym stylem), a pod nimi grupę **„Podkłady”**:
    - **OpenStreetMap** i **Ortofotomapa standardowa** (Geoportal, cała Polska) — włączone;
    - **Ortofotomapa wysokiej rozdzielczości** (Geoportal, tylko część kraju), **Działki ewidencyjne** (KIEG), **Wody — mapa hydrograficzna** (Geoportal), **Lasy — oddziały** (Bank Danych o Lasach) — wyłączone, włączysz je ✔ w panelu warstw.
    - dodatkowo (wyłączone): **Mapa topograficzna**, **Budynki z ewidencji**, **Punkty adresowe i ulice (PRG)**.
@@ -201,14 +206,15 @@ Trasa z zegarka albo telefonu pomaga, gdy telefon nie zapisał dobrej pozycji. P
 - **Wczytaj trasę / plan…** — pliki **GPX, FIT i TCX** z dowolnego źródła (Garmin, Coros, Suunto, Strava, OsmAnd, Geo Tracker…). Można dodać kilka plików.
 - **Plan trasy** — w tym samym oknie wybierz plik **KML** (np. trasa narysowana w Google My Maps) albo GPX bez czasu. Plan rysuje się na mapie trasy **zieloną kropkowaną linią**, punkty planu (np. słupy do obejścia jutro) — zielonymi pierścieniami. Plan nie zmienia dopasowania zdjęć. × na kafelku odłącza plan.
 - **Wybierz trasy…** (15.2) — okno z kolekcjami tras:
-  1. **Kolekcja** — folder (np. cały eksport ze Stravy albo folder zegarka; także podfoldery, jeden poziom) albo zestaw pojedynczych plików. **+ Dodaj folder…**, **Dodaj pliki…**, **Archiwum ZIP…** (15.3), **Usuń z listy** (pliki na dysku zostają).
+  1. **Kolekcja** — folder (np. cały eksport ze Stravy albo folder zegarka; także podfoldery, jeden poziom) albo zestaw pojedynczych plików. **+ Dodaj folder…**, **Dodaj pliki…**, **Archiwum ZIP…** (16.0), **Usuń z listy** (pliki na dysku zostają).
      **Archiwum ZIP…** — wybierz plik eksportu konta: ze **Stravy** (Ustawienia › Moje konto › „Pobierz lub usuń konto” › „Poproś o archiwum”) albo z **Google Takeout** (Fit), albo z **Garmin Connect** (Konto › Eksport danych). Program wyjmie same trasy (także spakowane `.fit.gz`, `.gpx.gz`) do folderu obok archiwum, nazwie je datą, rodzajem i nazwą aktywności (Strava) i doda folder jako kolekcję. Ponowny import tego samego archiwum dopisze tylko nowe trasy. Bez logowania i bez internetu.
   2. **Lista tras** — data, nazwa, źródło (Strava, zegarek, Garmin…), godziny i dystans. Zaznacz ✔ trasy do wczytania. **„tylko z dni zdjęć”** ukrywa inne dni (działa po analizie).
   3. **Kolor śladu** — kliknij pasek koloru: paleta, **Linia przerywana**, **Inny kolor…**. Na start Strava jest pomarańczowa, zegarek niebieski. Kolory widać na mapie trasy i w warstwie „trasy” pliku dla QGIS.
   4. **„Przy każdej analizie dobieraj z tej kolekcji trasy z dni zdjęć”** — program sam weźmie trasy z dni zdjęć (jak dawny „Folder z trasami”).
   5. **Wczytaj zaznaczone · N** — kolekcje, wybór i kolory są pamiętane.
-  6. **Historia wycieczek…** (15.3) — wszystkie trasy ze wszystkich kolekcji, po miesiącach, z sumami (liczba, km, godziny) i rodzajem (spacer, rower, bieg…). Szukaj po nazwie lub dacie, filtruj rodzaj, źródło, rok i **okres od–do**. Zaznacz jedną lub kilka tras (Ctrl): ślady na **mapie w oknie**, **Mapa w przeglądarce ↗** albo **Wczytaj zaznaczone do analizy** (wrócą na listę z ✔). Pierwsze otwarcie dużego archiwum liczy trasy w tle; potem okno otwiera się od razu.
+  6. **Historia wycieczek…** (16.0) — wszystkie trasy ze wszystkich kolekcji, po miesiącach, z sumami (liczba, km, godziny) i rodzajem (spacer, rower, bieg…). Szukaj po nazwie lub dacie, filtruj rodzaj, źródło, rok i **okres od–do**. Zaznacz jedną lub kilka tras (Ctrl): ślady na **mapie w oknie**, **Mapa w przeglądarce ↗** albo **Wczytaj zaznaczone do analizy** (wrócą na listę z ✔). Pierwsze otwarcie dużego archiwum liczy trasy w tle; potem okno otwiera się od razu.
 - Program wyrównuje różnicę zegarów zegarka i telefonu (do 3 min) i ostrzega, gdy pozycje z telefonu i zegarka różnią się o ponad 30 m.
+- **Postoje i dziury w śladzie** (16.0) — na mapie trasy białe kółka to postoje (≥ 2 min w jednym miejscu — zwykle budynek, słup, szafka), czerwona kropkowana linia to dziura w śladzie (aplikacja nie zapisywała punktów); dymek podaje godziny i ile zdjęć zrobiono w tym czasie (ich pozycja z trasy jest niepewna).
 - **Mapa trasy** pokazuje trasę każdego aparatu osobnym kolorem, ślady z zegarka / Stravy w ich kolorach (15.2), dzieli dni i rysuje przejazdy kropkowaną linią. Skok ≥ 300 m między zdjęciami nie jest łączony prostą linią.
 
 **Strava bez subskrypcji (działa dziś, za darmo):** na stronie strava.com otwórz trening → menu **⋯** → **Eksportuj GPX** i zapisz plik w folderze z trasami. Na zegarku uruchom trening (np. „Spacer”) na początku obchodu — samo liczenie kroków nie zapisuje trasy.

@@ -102,7 +102,7 @@ const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services
   {{maxZoom: 21, maxNativeZoom: 19, attribution: 'Zdjęcia &copy; Esri'}});
 const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution',
   {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
-// 15.3: te same podkłady co w projekcie QGIS — ortofoto standardowe (cała Polska) i mapa wód (Geoportal)
+// 16.0: te same podkłady co w projekcie QGIS — ortofoto standardowe (cała Polska) i mapa wód (Geoportal)
 const ortoStd = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',
   {{layers: 'Raster', format: 'image/jpeg', version: '1.3.0', maxZoom: 21, attribution: 'Ortofotomapa &copy; GUGiK'}});
 const water = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/img/guest/HYDRO/MapServer/WMSServer',
@@ -443,7 +443,13 @@ def build_route_html(cameras, track=None, buildings=None, title="GPS Renamer —
             if len(points) > 1:
                 tracks.append({"name": item.get("name", ""), "color": item.get("color") or "#2b2f36",
                                "dash": bool(item.get("dash")), "points": points,
-                               "length": round(_route_length(points))})
+                               "length": round(_route_length(points)),
+                               "stops": item.get("stops") or [], "gaps": item.get("gaps") or []})
+        # 16.0: ile zdjęć zrobiono w czasie dziury w śladzie (pozycja z trasy wtedy niepewna)
+        times = [str(photo[0]) for items in cameras.values() for photo in items]
+        for item in tracks:
+            for gap in item["gaps"]:
+                gap["photos"] = sum(1 for t in times if gap["start"] <= t <= gap["end"])
     elif track:
         points = [(lat, lon) for _, lat, lon in track]
         tracks.append({"name": "Trasa GPX", "color": "#2b2f36", "dash": True, "points": points,
@@ -468,6 +474,14 @@ route.tracks.forEach(t => {{  // 15.2: każdy ślad w swoim kolorze (Wybierz tra
   L.polyline(t.points, {{color: t.color, weight: 4, dashArray: t.dash ? '8 6' : null, opacity: 0.9}}).addTo(map)
     .bindTooltip(esc(t.name) + ' · ' + (t.length / 1000).toFixed(2) + ' km');
   t.points.forEach(p => bounds.push(p));
+  // 16.0: postoje (≥ 2 min w jednym miejscu — zwykle budynek) i dziury w śladzie (brak punktów, skok pozycji)
+  (t.stops || []).forEach(s => L.circleMarker([s.lat, s.lon], {{radius: 6, color: t.color, weight: 2,
+      fillColor: '#ffffff', fillOpacity: 1}}).addTo(map)
+    .bindTooltip('Postój ' + esc(s.start.slice(11, 16)) + '–' + esc(s.end.slice(11, 16)) + ' · ' + s.minutes + ' min'));
+  (t.gaps || []).forEach(g => L.polyline([g.from, g.to], {{color: '#e03131', weight: 3, dashArray: '2 7',
+      opacity: 0.95}}).addTo(map)
+    .bindTooltip('Dziura w śladzie ' + esc(g.start.slice(11, 16)) + '–' + esc(g.end.slice(11, 16)) + ' · ' + g.m
+      + ' m' + (g.photos ? ' · zdjęć w tym czasie: ' + g.photos + ' (pozycja z trasy niepewna)' : '')));
 }});
 // 15.0: plan trasy — zielona przerywana linia i punkty planu (pierścienie); pod trasą zdjęć.
 route.plan.forEach(p => {{

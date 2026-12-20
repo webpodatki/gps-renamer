@@ -159,6 +159,39 @@ class Track:
             return nearest[1], nearest[2]
         return None
 
+    def stops(self, min_s=120, radius_m=25):
+        """16.0: postoje — co najmniej min_s sekund w promieniu radius_m (zwykle budynek, słup, szafka).
+        [{"start", "end", "lat", "lon", "minutes"}]."""
+        out, index = [], 0
+        points = self.points
+        while index < len(points):
+            first = points[index]
+            last = index
+            while last + 1 < len(points) and _distance(first[1], first[2], points[last + 1][1],
+                                                         points[last + 1][2]) <= radius_m:
+                last += 1
+            span = (points[last][0] - first[0]).total_seconds()
+            if span >= min_s:
+                members = points[index:last + 1]
+                out.append({"start": first[0], "end": points[last][0], "minutes": round(span / 60),
+                            "lat": sum(p[1] for p in members) / len(members),
+                            "lon": sum(p[2] for p in members) / len(members)})
+                index = last + 1
+            else:
+                index += 1
+        return out
+
+    def gaps(self, min_s=180, min_m=50):
+        """16.0: dziury w śladzie — brak punktów dłużej niż min_s, a pozycja przeskoczyła o ponad min_m
+        (np. aplikacja zatrzymana albo brak GPS). [{"start", "end", "from", "to", "m"}]."""
+        out = []
+        for a, b in zip(self.points, self.points[1:]):
+            span = (b[0] - a[0]).total_seconds()
+            jump = _distance(a[1], a[2], b[1], b[2])
+            if span >= min_s and jump >= min_m:
+                out.append({"start": a[0], "end": b[0], "from": (a[1], a[2]), "to": (b[1], b[2]), "m": round(jump)})
+        return out
+
     def position_shifted(self, moment, offset_s=0):
         """12.5: pozycja z trasy z poprawką zegara zegarka (offset_s — o ile zegarek spieszy się względem aparatu)."""
         if moment is None:

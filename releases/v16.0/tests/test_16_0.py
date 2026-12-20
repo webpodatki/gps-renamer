@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""15.3: projekt QGIS z podkładami (.qgz) i import archiwum tras (Strava / Google Takeout)."""
+"""16.0: projekt QGIS z podkładami (.qgz) i import archiwum tras (Strava / Google Takeout)."""
 import gzip
 import io
 import sys
@@ -146,3 +146,84 @@ def test_garmin_nested_zip(tmp_path):
         zf.writestr("DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_0-_Part1.zip", inner.getvalue())
     _, added, _ = track_archive.import_archive(archive)
     assert [Path(p).name for p in added] == ["Garmin - 123_ACTIVITY.fit"]
+
+
+# ---------------------------------------------------------------- 16.0: moduł Notatka i trasy
+def _jpeg(path):
+    import piexif
+    from PIL import Image
+    exif = piexif.dump({"0th": {piexif.ImageIFD.Make: b"Samsung"},
+                        "GPS": {piexif.GPSIFD.GPSLatitudeRef: b"N", piexif.GPSIFD.GPSLatitude: ((54, 1), (9, 1), (36, 1))}})
+    Image.new("RGB", (80, 60), "red").save(path, exif=exif, quality=90)
+    return path
+
+
+def test_note_written_to_photo_keeps_image_and_gps(tmp_path):
+    import piexif
+    from photo_note_write import read_note, write_note
+    path = _jpeg(tmp_path / "a.jpg")
+    before = path.read_bytes()
+    places = write_note(path, "Pęknięta obudowa", "Usterka")
+    assert places == ["EXIF", "IPTC", "komentarz JPG", "XMP"]
+    after = path.read_bytes()
+    assert before[before.index(b"\xff\xda"):] == after[after.index(b"\xff\xda"):]  # obraz bez zmian
+    meta = read_note(path)
+    assert meta["iptc"] == meta["exif"] == meta["xp_comment"] == "Usterka: Pęknięta obudowa"
+    assert meta["keywords"] == ["Usterka"] and "Pęknięta" in meta["xmp"]
+    assert piexif.load(str(path))["GPS"][2] == ((54, 1), (9, 1), (36, 1))
+    write_note(path, "Druga", "Uwaga")
+    assert read_note(path)["keywords"] == ["Uwaga"] and read_note(path)["xmp"].count("dc:description") == 2
+
+
+def test_notes_rekey_keeps_undo_and_notes(tmp_path):
+    import GPS_Renamer as app
+    path = _jpeg(tmp_path / "a.jpg")
+    app.execute_rename_transaction(tmp_path, [{"_original": "a.jpg", "_target": "Nowa.jpg"}])
+    new = tmp_path / "Nowa.jpg"
+    app.save_photo_notes(tmp_path, [new], "Szafka otwarta", False, "Uwaga")
+    written, errors = app.write_notes_to_photos(tmp_path, {new: {"text": "Szafka otwarta", "kind": "Uwaga"}})
+    assert (written, errors) == (1, [])
+    assert app.load_photo_notes(tmp_path, [new])[new] == {"text": "Szafka otwarta", "name": False, "kind": "Uwaga"}
+    app.undo_last_rename_transaction(tmp_path)  # cofanie działa mimo zmienionego pliku
+    assert (tmp_path / "a.jpg").exists() and not new.exists()
+
+
+def test_events_stops_gaps_layers(tmp_path):
+    from datetime import datetime, timedelta
+    t0 = datetime(2026, 12, 13, 9, 0)
+    pts = [(t0 + timedelta(minutes=i), 54.16 + 0.0005 * min(i, 3), 19.40) for i in range(8)]  # postój od min. 3
+    pts.append((t0 + timedelta(minutes=20), 54.17, 19.41))  # dziura: 13 min i ~1,3 km
+    track = gpx_track.Track(pts, "Obchód")
+    stops, gaps = track.stops(), track.gaps()
+    assert len(stops) == 1 and stops[0]["minutes"] == 4 and len(gaps) == 1 and gaps[0]["m"] > 1000
+    item = {"points": [(p[1], p[2]) for p in pts], "nazwa": "Obchód",
+            "stops": [dict(s, start=f"{s['start']:%H:%M}", end=f"{s['end']:%H:%M}") for s in stops],
+            "gaps": [dict(g, start=f"{g['start']:%H:%M}", end=f"{g['end']:%H:%M}") for g in gaps]}
+    photos = [{"lat": 54.16, "lon": 19.40, "nazwa": "a.jpg", "notatka": "Pęknięta", "rodzaj": "Usterka"}]
+    objects = [{"lat": 54.1615, "lon": 19.4001, "fid_obiektu": "7", "stan": "brak zdjęcia"}]
+    gpkg = geopackage.write(tmp_path / "GPS_Renamer_QGIS.gpkg", photos, objects, tracks=[item])
+    headers, rows = geopackage.read_table(gpkg, "postoje")
+    assert rows[0][headers.index("fid_obiektu")] == "7"
+    assert {"wydarzenia", "postoje", "dziury_w_sladzie"} <= set(geopackage.feature_tables(gpkg))
+    names = {n.get("name") for n in _project(qgis_project.write(gpkg, 2180)).iter("layer-tree-layer")}
+    assert {"Wydarzenia (notatki)", "Postoje na trasie", "Dziury w śladzie"} <= names
+    from view_map import build_route_html
+    html = build_route_html({"A": [("2026-12-13 09:10:00", 54.16, 19.40, "a.jpg", False)]},
+                            track=[dict(item, name="Obchód", start="x") | {"gaps": [dict(item["gaps"][0],
+                                   start="2026-12-13 09:07:00", end="2026-12-13 09:20:00")]}])
+    assert "Dziura w śladzie" in html and '"photos": 1' in html
+
+
+def test_pdf_events_and_mark(tmp_path):
+    import report_pdf
+    from qt_mark import marked_path, render
+    path = _jpeg(tmp_path / "a.jpg")
+    copy = render(path, [{"kind": "arrow", "color": "#e03131", "start": (5, 5), "end": (60, 40)},
+                         {"kind": "text", "color": "#ffffff", "start": (5, 40), "text": "pęknięcie"}],
+                  marked_path(tmp_path / "Oznaczone", path))
+    assert copy.name == "a_oznaczone.jpg" and path.read_bytes() != copy.read_bytes()
+    import piexif
+    assert piexif.load(str(copy))["GPS"][2] == ((54, 1), (9, 1), (36, 1))
+    text = report_pdf.build_html(folder=tmp_path, photos=[{"nazwa": "a.jpg", "notatka": "Pęknięta", "rodzaj": "Usterka",
+                                                           "oznaczone": str(copy), "sciezka": str(path)}], objects=[])
+    assert "Usterki i uwagi: 1" in text and "a_oznaczone.jpg" in text

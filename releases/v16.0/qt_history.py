@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Rafał Kotyła
-"""15.3: okno „Historia wycieczek” — wszystkie trasy ze wszystkich kolekcji (Strava, Google, zegarek…),
+"""16.0: okno „Historia wycieczek” — wszystkie trasy ze wszystkich kolekcji (Strava, Google, zegarek…),
 pogrupowane po miesiącach, z sumami (liczba, km, godziny), wyszukiwaniem, filtrem źródła i roku,
 podglądem śladu i mapą. Dane tras (czas, dystans) są zapamiętywane w pliku podręcznym, więc tylko
 pierwsze otwarcie dużego archiwum trwa dłużej (liczenie w tle)."""
@@ -202,7 +202,7 @@ class HistoryDialog(QDialog):
         split.addWidget(self.table)
         self.map_view = None
         self._map_file = Path(tempfile.gettempdir()) / "GPS_Renamer_historia_mapa.html"
-        if QWebEngineView is not None:  # 15.3: zaznaczone wycieczki na mapie w oknie
+        if QWebEngineView is not None:  # 16.0: zaznaczone wycieczki na mapie w oknie
             self.map_view = QWebEngineView()
             self.map_view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
                                                   True)

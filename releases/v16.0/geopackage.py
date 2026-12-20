@@ -32,11 +32,12 @@ PHOTO_FIELDS = [("nazwa", "TEXT"), ("sciezka", "TEXT"), ("data", "TEXT"), ("godz
                 ("dzialka_id", "TEXT"), ("dzialka_nr", "TEXT"), ("obreb", "TEXT"), ("gmina", "TEXT"),
                 ("las_adres", "TEXT"), ("nadlesnictwo", "TEXT"), ("lesnictwo", "TEXT"), ("oddzial", "TEXT"),
                 ("obszar", "TEXT"),
-                ("czas", "DATETIME")]  # 15.3: data i godzina zdjęcia — oś czasu w QGIS (Kontroler czasu)
+                ("czas", "DATETIME"),
+                ("rodzaj", "TEXT"), ("oznaczone", "TEXT")]  # 16.0: data i godzina zdjęcia — oś czasu w QGIS (Kontroler czasu)
 OBJECT_FIELDS = [("fid_obiektu", "TEXT"), ("typ", "TEXT"), ("miejscowosc", "TEXT"), ("ulica", "TEXT"),
                  ("numer", "TEXT"), ("stan", "TEXT"), ("liczba_zdjec", "INTEGER"), ("data_zdjec", "TEXT"),
                  ("notatka", "TEXT"),
-                 # 15.3: kontrola obchodu — odległość do najbliższego śladu trasy i wynik
+                 # 16.0: kontrola obchodu — odległość do najbliższego śladu trasy i wynik
                  ("odl_trasa_m", "REAL"), ("obchod", "TEXT")]
 PL1992_WKT = ('PROJCS["ETRF2000-PL / CS92",GEOGCS["ETRF2000-PL",DATUM["ETRF2000_Poland",SPHEROID["GRS 1980",'
               '6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],'
@@ -48,15 +49,15 @@ PL1992_WKT = ('PROJCS["ETRF2000-PL / CS92",GEOGCS["ETRF2000-PL",DATUM["ETRF2000_
 PL2000_ZONES = {2176: (5, 15), 2177: (6, 18), 2178: (7, 21), 2179: (8, 24)}  # EPSG: (strefa, południk osiowy)
 TRACK_FIELDS = [("nazwa", "TEXT"), ("plik", "TEXT"), ("zrodlo", "TEXT"), ("data", "TEXT"), ("od", "TEXT"),
                 ("do", "TEXT"), ("dystans_km", "REAL"), ("kolor", "TEXT"), ("linia", "TEXT"),
-                ("czas_od", "DATETIME"), ("czas_do", "DATETIME")]  # 15.3: oś czasu w QGIS
-WALK_RADIUS_M = 50  # 15.3: obiekt dalej niż tyle od każdego śladu = „poza trasą”
+                ("czas_od", "DATETIME"), ("czas_do", "DATETIME")]  # 16.0: oś czasu w QGIS
+WALK_RADIUS_M = 50  # 16.0: obiekt dalej niż tyle od każdego śladu = „poza trasą”
 WALK_NEAR = "trasa obok — brak zdjęcia"
 WALK_FAR = "poza trasą"
 WALK_DONE = "sfotografowany"
 
 
 def photo_time(item):
-    """15.3: „RRRR-MM-DDTGG:MM:SS” z pól data i godzina (godzina też jako GG-MM albo GG:MM)."""
+    """16.0: „RRRR-MM-DDTGG:MM:SS” z pól data i godzina (godzina też jako GG-MM albo GG:MM)."""
     date = re.sub(r"[^0-9]", "-", str(item.get("data") or "")).strip("-")
     hour = re.findall(r"\d+", str(item.get("godzina") or ""))
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not hour:
@@ -65,8 +66,36 @@ def photo_time(item):
     return f"{date}T{int(hour[0]):02d}:{int(hour[1]):02d}:{int(hour[2]):02d}"
 
 
+STOP_FIELDS = [("trasa", "TEXT"), ("od", "TEXT"), ("do", "TEXT"), ("minuty", "INTEGER"), ("fid_obiektu", "TEXT"),
+               ("obiekt", "TEXT"), ("odl_m", "REAL")]
+GAP_FIELDS = [("trasa", "TEXT"), ("od", "TEXT"), ("do", "TEXT"), ("m", "INTEGER")]
+
+
+def stop_items(tracks, objects=(), radius_m=30):
+    """16.0: postoje z tras (track["stops"]) jako punkty; najbliższy obiekt listy w promieniu radius_m."""
+    out = []
+    for track in tracks or ():
+        for stop in track.get("stops") or ():
+            item = {"lat": stop["lat"], "lon": stop["lon"], "trasa": track.get("nazwa") or track.get("name", ""),
+                    "od": stop["start"], "do": stop["end"], "minuty": stop["minutes"]}
+            k = math.cos(math.radians(stop["lat"]))
+            best = None
+            for obj in objects or ():
+                if obj.get("lat") is None or obj.get("lon") is None:
+                    continue
+                d = math.hypot((float(obj["lat"]) - stop["lat"]) * 111320, (float(obj["lon"]) - stop["lon"]) * 111320 * k)
+                if d <= radius_m and (best is None or d < best[0]):
+                    best = (d, obj)
+            if best:
+                obj = best[1]
+                item.update(fid_obiektu=obj.get("fid_obiektu", ""), odl_m=round(best[0], 1),
+                            obiekt=" ".join(str(obj.get(f) or "") for f in ("miejscowosc", "ulica", "numer")).strip())
+            out.append(item)
+    return out
+
+
 def walk_check(objects, tracks, radius_m=WALK_RADIUS_M):
-    """15.3: kontrola obchodu — kopie obiektów z polami odl_trasa_m (do najbliższego punktu śladu) i obchod.
+    """16.0: kontrola obchodu — kopie obiektów z polami odl_trasa_m (do najbliższego punktu śladu) i obchod.
     Bez tras: pola puste. Obiekt ze zdjęciem = „sfotografowany”."""
     points = [(lat, lon) for track in tracks or () for lat, lon in track.get("points") or ()]
     grid = {}  # siatka ~0,001° — szybkie szukanie punktów śladu w pobliżu obiektu
@@ -385,8 +414,21 @@ def write(path, photos, objects=(), srs=SRS_PL1992, tracks=()):
             _layer(db, "zdjecia", "Zdjęcia (GPS Renamer)", PHOTO_FIELDS, features(photos), PHOTO_QML, now, srs)
             _layer(db, "obiekty", "Obiekty z listy (GPS Renamer)", OBJECT_FIELDS, features(objects), OBJECT_QML,
                    now, srs)
+            stops = stop_items(tracks, objects)
+            if stops:  # 16.0: postoje na trasie — najbliższy obiekt listy (do 30 m) jako podpowiedź budynku
+                _layer(db, "postoje", "Postoje na trasie (GPS Renamer)", STOP_FIELDS, features(stops), STOP_QML, now, srs)
+            gaps = [([project(*gap["from"]), project(*gap["to"])], {"trasa": track.get("nazwa") or track.get("name", ""),
+                                                                    "od": gap["start"], "do": gap["end"], "m": gap["m"]})
+                    for track in tracks for gap in track.get("gaps") or ()]
+            if gaps:  # 16.0: dziury w śladzie — odcinki bez punktów
+                _layer(db, "dziury_w_sladzie", "Dziury w śladzie (GPS Renamer)", GAP_FIELDS, gaps, GAP_QML, now,
+                       srs, "LINESTRING")
+            events = [item for item in photos if item.get("notatka")]
+            if events:  # 16.0: wydarzenia — zdjęcia z notatką, kolor wg rodzaju (Usterka, Uwaga…)
+                _layer(db, "wydarzenia", "Wydarzenia — notatki ze zdjęć (GPS Renamer)", PHOTO_FIELDS,
+                       features(events), EVENT_QML, now, srs)
             missing = [item for item in objects if item.get("obchod") in (WALK_NEAR, WALK_FAR)]
-            if missing:  # 15.3: obiekty bez zdjęcia — przy trasie (pomarańczowe) albo poza nią (czerwone)
+            if missing:  # 16.0: obiekty bez zdjęcia — przy trasie (pomarańczowe) albo poza nią (czerwone)
                 _layer(db, "kontrola_obchodu", "Kontrola obchodu — obiekty bez zdjęcia (GPS Renamer)", OBJECT_FIELDS,
                        features(missing), WALK_QML, now, srs)
             lines = [([project(lat, lon) for lat, lon in track["points"]], track)
@@ -476,6 +518,27 @@ TRACK_QML = (QML_HEAD + '<renderer-v2 type="singleSymbol" symbollevels="0" enabl
              '<temporal enabled="1" mode="2" startField="czas_od" endField="czas_do" durationField="" '
              'durationUnit="min" fixedDuration="0" accumulate="1" startExpression="" endExpression="" limitMode="0">'
              '<fixedRange><start></start><end></end></fixedRange></temporal></qgis>')
-# 15.3: kontrola obchodu — obiekty bez zdjęcia: trasa przeszła obok (pomarańcz) / poza trasą (czerwień)
+# 16.0: postoje (białe kółka) i dziury w śladzie (czerwone kropki)
+STOP_QML = (QML_HEAD + '<renderer-v2 type="singleSymbol" symbollevels="0" enableorderby="0" forceraster="0">'
+            '<symbols>' + _marker("0", "circle", "255,255,255", 3.5).replace(
+                'name="outline_color" value="255,255,255,255"', 'name="outline_color" value="47,93,138,255"').replace(
+                'name="outline_width" value="0.3"', 'name="outline_width" value="0.6"')
+            + '</symbols></renderer-v2><displayfield>od</displayfield></qgis>')
+GAP_QML = (QML_HEAD + '<renderer-v2 type="singleSymbol" symbollevels="0" enableorderby="0" forceraster="0">'
+           '<symbols><symbol type="line" name="0" alpha="1" clip_to_extent="1" force_rhr="0">'
+           '<layer class="SimpleLine" enabled="1" pass="0" locked="0"><Option type="Map">'
+           '<Option name="line_color" value="224,49,49,255" type="QString"/>'
+           '<Option name="line_width" value="0.9" type="QString"/>'
+           '<Option name="line_width_unit" value="MM" type="QString"/>'
+           '<Option name="line_style" value="dot" type="QString"/></Option></layer></symbol></symbols>'
+           '</renderer-v2><displayfield>od</displayfield></qgis>')
+# 16.0: wydarzenia (notatki) — kolor wg rodzaju; dymek z notatką i zdjęciem (oznaczonym, jeśli jest)
+EVENT_QML = (QML_HEAD + _categorized("rodzaj", [("Usterka", "224,49,49"), ("Uwaga", "245,159,0"),
+                                                ("Do zrobienia", "28,126,214"), ("Informacja", "134,142,150"),
+                                                ("", "134,142,150")], "star", 6)
+             + ATTACHMENT + '<mapTip>[% "rodzaj" %]: [% "notatka" %]&lt;br&gt;&lt;img src="file:///[% replace('
+             'coalesce(nullif("oznaczone", \'\'), "sciezka"), \'\\\\\', \'/\') %]" width="320"/&gt;</mapTip>'
+             '<displayfield>notatka</displayfield></qgis>')
+# 16.0: kontrola obchodu — obiekty bez zdjęcia: trasa przeszła obok (pomarańcz) / poza trasą (czerwień)
 WALK_QML = (QML_HEAD + _categorized("obchod", [(WALK_NEAR, "247,159,0"), (WALK_FAR, "224,49,49")], "circle", 4.5)
             + '<displayfield>fid_obiektu</displayfield></qgis>')
