@@ -4,8 +4,9 @@
 
 ## Planowanie trasy
 - **Sposób podróży** jak w Mapy.com: **Pieszo** (szlakami), **Szybki marsz**, **Rower górski**, **Rower szosowy**.
-- **Klik na mapie** = kolejny punkt (pierwszy to start A, ostatni meta B). **Przeciągnij punkt**, by go przesunąć; **klik na linii** dodaje punkt pośredni, który przeciągasz tam, którędy trasa ma iść. Prawy klik na punkcie — menu (nazwa, prosta linia, usuń).
-- **Lista punktów** po lewej: przeciąganiem zmieniasz kolejność, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
+- **Klik na mapie**: najpierw start A i meta B, potem każdy klik dodaje punkt **po drodze** (w miejscu, gdzie najmniej wydłuża trasę; meta zostaje metą). Przełącznik **Nowy punkt: po drodze / na koniec** pozwala przedłużać trasę za metę. **Przeciągnij punkt**, by go przesunąć; **klik na linii** dodaje punkt pośredni, który przeciągasz tam, którędy trasa ma iść. Prawy klik na punkcie — menu (nazwa, prosta linia, usuń).
+- **Lista punktów** po lewej: przeciąganiem albo przyciskami **↑ ↓** zmieniasz kolejność, w menu punktu **Ustaw jako metę**, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
+- **Okno da się układać:** krawędź między lewą kolumną a mapą i między mapą a dolnym panelem przesuwasz myszką. Dzień, słońce, pogoda, podpowiedź i kalorie chowają się pod zwijaną belką w Podsumowaniu, by lista punktów była jak najdłuższa.
 - **⇄ Odwróć**, **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.
 - **Prostą linią** — przełącznik nad mapą albo menu punktu: odcinek bez drogi (łąka, plaża, przez las), zaznaczony na żółto, liczony do długości i profilu.
 - **Nazwy punktów, nie współrzędne:** kliknięty punkt sam dostaje nazwę — najpierw od razu miejscowość, po chwili dokładniej: pomnik przyrody, zamek, park czy las z OpenStreetMap, a gdy tam brak — obiekt z rejestru nazw PRNG (Geoportal), np. „Bażantarnia, Elbląg”, „Zamek w Malborku”, „pomnik przyrody Bartek”. Te same nazwy na liście, w przebiegu, PDF i GPX; nazwy wpisanej ręcznie program nie zmienia.

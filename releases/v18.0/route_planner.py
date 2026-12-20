@@ -168,6 +168,35 @@ def insert_on_route(plan, lat, lon):
     return where
 
 
+def insert_between(plan, lat, lon):
+    """Nowy punkt po drodze: start i meta zostają, punkt trafia między dwa sąsiednie punkty tam,
+    gdzie najmniej wydłuża trasę. Zwraca indeks wstawionego punktu."""
+    points = plan["points"]
+    if len(points) < 2:
+        add_point(plan, lat, lon)
+        return len(points) - 1
+    best, where = math.inf, len(points) - 1
+    for number, (a, b) in enumerate(zip(points, points[1:])):
+        cost = (distance(a["lat"], a["lon"], lat, lon) + distance(lat, lon, b["lat"], b["lon"])
+                - distance(a["lat"], a["lon"], b["lat"], b["lon"]))
+        if cost < best:
+            best, where = cost, number + 1
+    straight = points[where - 1].get("straight", False)
+    add_point(plan, lat, lon, index=where, straight_line=straight)
+    return where
+
+
+def move_in_list(plan, index, step):
+    """Przesuń punkt w górę (-1) albo w dół (+1) listy."""
+    target = index + step
+    points = plan["points"]
+    if 0 <= index < len(points) and 0 <= target < len(points):
+        points[index], points[target] = points[target], points[index]
+        _reset_segments(plan)
+        return target
+    return index
+
+
 def move_point(plan, index, lat, lon):
     plan["points"][index].update(lat=round(lat, 6), lon=round(lon, 6))
     _reset_segments(plan)
