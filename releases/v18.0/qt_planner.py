@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 
 from PySide6.QtCore import QDate, QObject, QPointF, QRectF, Qt, QTime, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QTimeEdit, QVBoxLayout,
@@ -88,6 +88,39 @@ def save_keys(data):
     save_account(KEYS_SERVICE, {k: v for k, v in data.items() if v} or None)
 
 
+def help_path():
+    """docs/POMOC_PLANOWANIE.md — obok programu (PyInstaller: _internal/docs) albo w źródłach."""
+    import sys
+    for base in (Path(getattr(sys, "_MEIPASS", "")), Path(sys.argv[0]).resolve().parent, Path(__file__).resolve().parent):
+        candidate = base / "docs" / "POMOC_PLANOWANIE.md"
+        if str(base) and candidate.is_file():
+            return candidate
+    return None
+
+
+def show_planner_help(parent):
+    """Pomoc planowania (F1, przycisk) — instrukcja kluczy API, planowania, GPX, porównania."""
+    from PySide6.QtWidgets import QTextBrowser
+    path = help_path()
+    if path is None:
+        QMessageBox.warning(parent, "Pomoc", "Brak pliku docs/POMOC_PLANOWANIE.md w paczce programu.")
+        return
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Pomoc: planowanie wycieczek")
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    dialog.resize(820, 700)
+    layout = QVBoxLayout(dialog)
+    browser = QTextBrowser(dialog)
+    browser.setOpenExternalLinks(True)
+    browser.setMarkdown(path.read_text(encoding="utf-8"))
+    layout.addWidget(browser)
+    close = QPushButton("Zamknij")
+    close.clicked.connect(dialog.close)
+    layout.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+    dialog.show()
+    return dialog
+
+
 class _Signals(QObject):
     done = Signal(object, object)   # (zadanie, wynik albo wyjątek)
 
@@ -125,6 +158,10 @@ class KeysDialog(QDialog):
         form.addRow("Główny silnik tras", self.engine)
         box.addLayout(form)
         row = QHBoxLayout()
+        guide = QPushButton("Instrukcja krok po kroku")
+        guide.clicked.connect(lambda: show_planner_help(self))
+        row.addWidget(guide)
+        QShortcut(QKeySequence("F1"), self).activated.connect(lambda: show_planner_help(self))
         for text, url in (("Mapy.com dla programistów ↗", "https://developer.mapy.com/"),
                           ("openrouteservice ↗", "https://account.heigit.org/")):
             link = QPushButton(text)
@@ -304,6 +341,7 @@ class PlannerDialog(QDialog):
         self._weather_timer = QTimer(self)
         self._weather_timer.setSingleShot(True)
         self._weather_timer.timeout.connect(self._fetch_weather)
+        QShortcut(QKeySequence("F1"), self).activated.connect(lambda: show_planner_help(self))
         self.resize(1400, 820)
         self._load_map()
         self._refresh(route=True)
@@ -469,6 +507,10 @@ class PlannerDialog(QDialog):
             tools.addWidget(button)
         self.road_btn.setChecked(True)
         self.line_btn.setToolTip("Następny odcinek rysuj prostą linią (np. przez łąkę, plażę, bez drogi)")
+        help_btn = QPushButton("Pomoc (F1)")
+        help_btn.setToolTip("Jak zdobyć darmowy klucz Mapy.com i openrouteservice, jak planować, GPX na zegarek")
+        help_btn.clicked.connect(lambda: show_planner_help(self))
+        tools.addWidget(help_btn)
         fit = QPushButton("Pokaż całą trasę")
         fit.clicked.connect(lambda: self.map.run("fit()"))
         tools.addWidget(fit)
@@ -674,7 +716,7 @@ class PlannerDialog(QDialog):
         if summ and summ["engines"]:
             return "Trasy: " + ", ".join(summ["engines"]) + " · © OpenStreetMap"
         if not (self.keys.get("mapy") or self.keys.get("ors")):
-            return "Bez klucza serwisu tras — tylko prosta linia"
+            return "Bez klucza serwisu tras — tylko prosta linia (F1: jak zdobyć darmowy klucz)"
         return ""
 
     # ------------------------------------------------------------ akcje mapy
@@ -895,7 +937,8 @@ class PlannerDialog(QDialog):
 
     # ------------------------------------------------------------ klucze, zapis, GPX, PDF
     def _ask_keys(self, message):
-        if QMessageBox.question(self, "Klucz serwisu tras", message + "\n\nWpisać klucz teraz?") == \
+        if QMessageBox.question(self, "Klucz serwisu tras", message + "\n\nJak zdobyć darmowy klucz: F1 (Pomoc)."
+                                "\n\nWpisać klucz teraz?") == \
                 QMessageBox.StandardButton.Yes:
             self._keys_dialog()
 

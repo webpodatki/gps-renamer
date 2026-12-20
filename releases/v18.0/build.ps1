@@ -13,6 +13,7 @@ $countries = Join-Path $PSScriptRoot "countries.json.gz"
 $boundaries = (Resolve-Path -LiteralPath (Join-Path $inputs 'prg-boundaries.json.gz')).Path
 $helpFile = Join-Path $PSScriptRoot 'docs\POMOC.md'
 $featuresFile = Join-Path $PSScriptRoot 'docs\FUNKCJE.md'
+$plannerHelp = Join-Path $PSScriptRoot 'docs\POMOC_PLANOWANIE.md'
 $notices = (Resolve-Path -LiteralPath (Join-Path $inputs 'Licencje')).Path
 $icon = Join-Path $inputs 'v10-icon.ico'
 $iconArgs = @()
@@ -35,7 +36,7 @@ $version = '18.0'
 $name = 'GPS_Renamer'
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name $name `
     --specpath $scratch --workpath $scratch --distpath $output @iconArgs `
-    --add-data "$($seed):." --add-data "$($boundaries):." --add-data "$($countries):." --add-data "$($helpFile):docs" --add-data "$($featuresFile):docs" `
+    --add-data "$($seed):." --add-data "$($boundaries):." --add-data "$($countries):." --add-data "$($helpFile):docs" --add-data "$($featuresFile):docs" --add-data "$($plannerHelp):docs" `
     (Join-Path $PSScriptRoot 'GPS_Renamer.py')
 if ($LASTEXITCODE) { throw 'PyInstaller failed.' }
 

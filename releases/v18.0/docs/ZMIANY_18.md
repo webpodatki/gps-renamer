@@ -31,6 +31,10 @@
 - Bez klucza działa rysowanie prostą linią, pogoda, słońce, szukanie miejsc (OpenStreetMap) i ciekawe miejsca.
 - Gdy główny serwis nie znajdzie odcinka, program próbuje drugiego.
 
+## Pomoc
+- **Pomoc planowania** (`docs/POMOC_PLANOWANIE.md`): klawisz **F1** i przycisk **Pomoc (F1)** w oknie planowania oraz **Instrukcja krok po kroku** w oknie kluczy. Krok po kroku: założenie konta i klucza Mapy.com, klucz openrouteservice, wpisanie kluczy, planowanie, GPX na zegarek (Garmin, Polar, Suunto, Coros), porównanie, rozwiązywanie problemów.
+- openrouteservice pod nowym adresem api.heigit.org. Ciekawe miejsca: zapasowy serwer i zrozumiały komunikat przy przeciążeniu.
+
 ## Pozostałe
 - Wersja 18.0 wszędzie (okno, instalator, README, Pomoc, User-Agent).
 - Nowe pliki: `route_planner.py` (logika bez Qt), `qt_planner.py` (okno), testy `tests/test_18_0.py`.

@@ -252,3 +252,13 @@ def test_poi_html_error_falls_back_and_explains():
     assert rp.points_of_interest(plan, fetch=broken) == [] and len(calls) == 2
     with pytest.raises(rp.PlanError, match="przeciążony"):
         rp.points_of_interest(plan, fetch=lambda *a, **k: b"<html>")
+
+
+def test_planner_help_file_has_key_instructions():
+    import qt_planner
+    path = qt_planner.help_path()
+    text = path.read_text(encoding="utf-8")
+    for needle in ("developer.mapy.com", "CREATE NEW PROJECT", "API keys", "account.heigit.org/manage/key",
+                   "Klucze serwisów tras", "F1", "Garmin Connect"):
+        assert needle in text
+    assert "POMOC_PLANOWANIE.md" in (Path(__file__).resolve().parents[1] / "build.ps1").read_text(encoding="utf-8")

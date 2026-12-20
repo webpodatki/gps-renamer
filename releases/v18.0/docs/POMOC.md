@@ -11,7 +11,12 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
 ## Planowanie wycieczki (18.0)
 
 1. W trybie **Wycieczki** kliknij u góry **🗺 Zaplanuj wycieczkę**.
-2. Za pierwszym razem wpisz darmowy klucz: **Więcej › Klucze serwisów tras…** (Mapy.com — developer.mapy.com; openrouteservice — account.heigit.org). Bez klucza możesz rysować tylko prostą linią.
+2. Za pierwszym razem wpisz darmowy klucz: **Więcej › Klucze serwisów tras…** Bez klucza możesz rysować tylko prostą linią. Klucz Mapy.com zdobędziesz tak:
+   1. Otwórz https://developer.mapy.com/ i zaloguj się albo załóż konto.
+   2. W **My projects** kliknij **CREATE NEW PROJECT**, wpisz nazwę (np. „GPS Renamer – planowanie”), taryfa **Basic** (darmowa; płatnego zużycia nie włączaj).
+   3. Otwórz projekt i w ramce **API keys** kliknij zieloną ikonę kopiowania.
+   4. W programie wklej klucz (Ctrl+V) w pole **Klucz Mapy.com** i kliknij **Zapisz**.
+   Klucz openrouteservice (nawierzchnie, niewymagany): https://account.heigit.org/manage/key. **Pełna instrukcja krok po kroku jest w pomocy okna planowania (F1 albo przycisk „Pomoc” w tym oknie).**
 3. Wybierz sposób podróży: **Pieszo**, **Szybki marsz**, **Rower górski** albo **Rower szosowy**.
 4. Klikaj na mapie: pierwszy punkt to start (A), ostatni meta (B). Możesz też wpisać nazwę w polu **Szukaj miejsca**.
 5. Popraw trasę: przeciągnij punkt; kliknij na linii, by dodać punkt pośredni i go przeciągnąć; prawy klik na punkcie — nazwa, prosta linia, usuń. Kolejność zmienisz przeciągając punkty na liście.
