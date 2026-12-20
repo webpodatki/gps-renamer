@@ -28,6 +28,7 @@ QPushButton#mode {{ min-height: 26px; padding: 2px 6px; }}
 QPushButton#mode:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QPushButton#tool:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QLabel#big {{ font-size: 13pt; font-weight: 600; }}
+QWidget#plain {{ background: transparent; }}
 QSplitter::handle {{ background: #e3e8e5; border-radius: 3px; margin: 2px; }}
 QSplitter::handle:hover {{ background: {ACC}; }}
 QLabel#warn {{ color: #a05a00; }}
@@ -360,9 +361,11 @@ class PlannerDialog(QDialog):
         scroll.setMinimumWidth(360)
         scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
         right = QWidget()
+        right.setObjectName("plain")
         right.setLayout(self._right())
         right.layout().setContentsMargins(0, 0, 0, 0)
         self.main_split = QSplitter(Qt.Orientation.Horizontal)  # krawędź między kolumną a mapą da się przesuwać
+        self.main_split.setObjectName("plain")
         self.main_split.setHandleWidth(8)
         self.main_split.setChildrenCollapsible(False)
         self.main_split.addWidget(scroll)
@@ -515,6 +518,7 @@ class PlannerDialog(QDialog):
         self.more_btn.toggled.connect(self._toggle_more)
         box.addWidget(self.more_btn)
         self.more_box = QWidget()
+        self.more_box.setObjectName("plain")
         outer_box = box
         box = QVBoxLayout(self.more_box)
         box.setContentsMargins(0, 0, 0, 0)
@@ -624,10 +628,8 @@ class PlannerDialog(QDialog):
         tools.addWidget(self.wx_btn)
         self.engine_info = QLabel()
         self.engine_info.setObjectName("muted")
-        self.engine_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.engine_info.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.engine_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         tools.addWidget(self.engine_info, 1)
-        self.engine_info.setWordWrap(True)
         column.addLayout(tools)
         splitter = QSplitter(Qt.Orientation.Vertical)
         self.map = PlanMap()
@@ -719,6 +721,7 @@ class PlannerDialog(QDialog):
 
     def _fill_points(self):
         self.point_list.blockSignals(True)
+        chosen = self.point_list.currentRow()
         self.point_list.clear()
         count = len(self.plan["points"])
         for number, point in enumerate(self.plan["points"]):
@@ -738,6 +741,8 @@ class PlannerDialog(QDialog):
             if point.get("straight") and number < count - 1:
                 item.setForeground(QColor("#a05a00"))
             self.point_list.addItem(item)
+        if 0 <= chosen < self.point_list.count():
+            self.point_list.setCurrentRow(chosen)
         self.point_list.blockSignals(False)
 
     def _remember(self):
@@ -856,6 +861,7 @@ class PlannerDialog(QDialog):
             self.sun_text.setText("")
             self.profile.set_profile([])
             self.engine_info.setText(self._engine_text())
+            self.engine_info.setToolTip(self.engine_info.text())
             return
         summ = rp.summary(self.plan)
         self.stat_labels["km"].setText(f"{summ['km']:.1f} km".replace(".", ","))
@@ -889,6 +895,7 @@ class PlannerDialog(QDialog):
             self.sun_text.setObjectName("warn" if info["warning"] else "")
             self.sun_text.setStyleSheet("color: #a05a00;" if info["warning"] else "")
         self.engine_info.setText(self._engine_text(summ))
+        self.engine_info.setToolTip(self.engine_info.text())
         self._show_energy(summ)
 
     def _engine_text(self, summ=None):
@@ -903,8 +910,12 @@ class PlannerDialog(QDialog):
     def _add_click(self, lat, lon, name=""):
         """Start i meta zostają: gdy są już dwa punkty, nowy trafia po drodze (tam, gdzie najmniej wydłuża
         trasę); przycisk „na koniec” przedłuża trasę za metę."""
-        self._remember()
         points = self.plan["points"]
+        if self.add_between and any(s.get("engine") == "gpx" for s in self.plan["segments"]):
+            self.status.setText("Wczytany ślad zostaje bez zmian. Punkt po drodze: kliknij na linii śladu. "
+                                "Przedłużenie trasy: wybierz „na koniec”.")
+            return
+        self._remember()
         if len(points) >= 2 and self.add_between:
             index = rp.insert_between(self.plan, lat, lon)
             if self.straight_tool:

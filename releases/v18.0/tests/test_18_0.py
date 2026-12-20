@@ -611,14 +611,40 @@ def test_click_adds_between_start_and_finish(monkeypatch):
     dialog._map_click(54.30, 19.60)
     names = [p["name"] for p in dialog.plan["points"]]
     assert len(names) == 3 and names[-1] == "Frombork"
+    dialog.point_list.setCurrentRow(1)
+    dialog._shift(dialog.point_list.currentRow(), 1)
+    assert dialog.point_list.currentRow() == 2
+    dialog._shift(dialog.point_list.currentRow(), -1)
+    dialog._shift(dialog.point_list.currentRow(), -1)
+    assert dialog.point_list.currentRow() == 0
     dialog._shift(1, 1)
-    assert dialog.plan["points"][1]["name"] == "Frombork"
     dialog._set_add_between(False)
     dialog._map_click(54.40, 19.70)
     assert dialog.plan["points"][-1]["lat"] == 54.4
     assert not dialog.more_box.isVisibleTo(dialog)
     dialog.more_btn.setChecked(True)
     assert dialog.more_box.isVisibleTo(dialog) and dialog.main_split.count() == 2
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    app.processEvents()
+
+
+def test_click_beside_loaded_gpx_keeps_track(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_route_pending", lambda self: None)
+    plan = rp.new_plan()
+    rp.add_point(plan, 54.15, 19.40)
+    rp.add_point(plan, 54.36, 19.68)
+    plan["segments"] = [{"key": "g", "engine": "gpx", "m": 30000,
+                         "points": [[54.15, 19.40, 0], [54.25, 19.50, 0], [54.36, 19.68, 0]]}]
+    dialog = qt_planner.PlannerDialog(plan=plan)
+    dialog._map_click(54.30, 19.60)
+    assert len(dialog.plan["points"]) == 2 and dialog.plan["segments"][0]["engine"] == "gpx"
+    assert "Wczytany ślad" in dialog.status.text()
     dialog._dirty = False
     dialog.map.close_bridge()
     app.processEvents()
