@@ -105,8 +105,8 @@ class KeysDialog(QDialog):
                       "założyć konto i skopiować klucz API.\n\n"
                       "• Mapy.com (polecany, ten sam silnik co mapy.cz): developer.mapy.com → Moje konto → "
                       "Projekty → klucz API. 250 000 kredytów miesięcznie gratis (jedna trasa = 4).\n"
-                      "• openrouteservice (nawierzchnie dróg, zapasowy silnik): openrouteservice.org → Sign up → "
-                      "Dashboard → token.\n\nKlucze są zapisane tylko na tym komputerze (zaszyfrowane).")
+                      "• openrouteservice (nawierzchnie dróg, zapasowy silnik): account.heigit.org → załóż konto → "
+                      "skopiuj klucz (token).\n\nKlucze są zapisane tylko na tym komputerze (zaszyfrowane).")
         hint.setWordWrap(True)
         hint.setObjectName("hint")
         box.addWidget(hint)
@@ -126,7 +126,7 @@ class KeysDialog(QDialog):
         box.addLayout(form)
         row = QHBoxLayout()
         for text, url in (("Mapy.com dla programistów ↗", "https://developer.mapy.com/"),
-                          ("openrouteservice ↗", "https://openrouteservice.org/dev/#/signup")):
+                          ("openrouteservice ↗", "https://account.heigit.org/")):
             link = QPushButton(text)
             link.setObjectName("link")
             link.clicked.connect(lambda _c=False, u=url: QDesktopServices.openUrl(QUrl(u)))

@@ -11,7 +11,7 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
 ## Planowanie wycieczki (18.0)
 
 1. W trybie **Wycieczki** kliknij u góry **🗺 Zaplanuj wycieczkę**.
-2. Za pierwszym razem wpisz darmowy klucz: **Więcej › Klucze serwisów tras…** (Mapy.com — developer.mapy.com; openrouteservice — openrouteservice.org). Bez klucza możesz rysować tylko prostą linią.
+2. Za pierwszym razem wpisz darmowy klucz: **Więcej › Klucze serwisów tras…** (Mapy.com — developer.mapy.com; openrouteservice — account.heigit.org). Bez klucza możesz rysować tylko prostą linią.
 3. Wybierz sposób podróży: **Pieszo**, **Szybki marsz**, **Rower górski** albo **Rower szosowy**.
 4. Klikaj na mapie: pierwszy punkt to start (A), ostatni meta (B). Możesz też wpisać nazwę w polu **Szukaj miejsca**.
 5. Popraw trasę: przeciągnij punkt; kliknij na linii, by dodać punkt pośredni i go przeciągnąć; prawy klik na punkcie — nazwa, prosta linia, usuń. Kolejność zmienisz przeciągając punkty na liście.

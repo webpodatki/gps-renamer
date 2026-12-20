@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 USER_AGENT = "GPS_Renamer/18.0 (+https://github.com/webpodatki/gps-renamer)"
 MAPY_URL = "https://api.mapy.com/v1"
-ORS_URL = "https://api.openrouteservice.org/v2/directions"
+ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions"  # nowy adres (api.openrouteservice.org wyłączony w 2026)
 METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
