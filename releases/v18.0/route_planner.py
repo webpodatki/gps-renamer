@@ -1079,7 +1079,8 @@ def parse_poi(data, points, meters=300, places=None, stations=None):
             continue
         tags = element.get("tags") or {}
         if stations is not None and tags.get("railway") in ("station", "halt") and tags.get("name") \
-                and tags.get("station") not in ("subway", "light_rail", "tram", "funicular", "monorail"):
+                and tags.get("station") not in ("subway", "light_rail", "tram", "funicular", "monorail") \
+                and tags.get("disused") != "yes" and tags.get("abandoned") != "yes" and tags.get("usage") != "tourism":
             mark = _plain(tags["name"])
             if mark not in train_seen:
                 train_seen.add(mark)

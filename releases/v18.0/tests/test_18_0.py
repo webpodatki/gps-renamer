@@ -513,12 +513,13 @@ def test_trains_link_energy():
     data = {"elements": [
         {"type": "node", "lat": A[0] + 0.002, "lon": A[1], "tags": {"railway": "station", "name": "Braniewo"}},
         {"type": "node", "lat": C[0] + 0.01, "lon": C[1], "tags": {"railway": "halt", "name": "Frombork"}},
-        {"type": "node", "lat": B[0], "lon": B[1], "tags": {"railway": "station", "station": "subway", "name": "Metro"}}]}
+        {"type": "node", "lat": B[0], "lon": B[1], "tags": {"railway": "station", "station": "subway", "name": "Metro"}},
+        {"type": "node", "lat": B[0], "lon": B[1], "tags": {"railway": "halt", "disused": "yes", "name": "Stara"}}]}
     stations = []
     rp.parse_poi(data, points, stations=stations)
     assert [s["name"] for s in stations] == ["Braniewo", "Frombork"]
     text = rp.train_text(stations)
-    assert "start: stacja Braniewo" in text and "meta: stacja Frombork" in text
+    assert "start: stacja Braniewo" in text and "meta: stacja Frombork" in text and "kursują" in text
     assert "meta" not in rp.train_text(stations, loop=True)
     assert '"railway"~"^(station|halt)$"' in rp.poi_query(points)
     plan = _plan("bike_road")
