@@ -429,7 +429,8 @@ class TripsPage(QWidget):
         row.addStretch(1)
         row.addWidget(mode_pill("trips", self.switch_mode))
         row.addStretch(1)
-        for text, slot in (("Konta", self._accounts), ("Foldery ze zdjęciami", self._folders),
+        for text, slot in (("Pierwsze kroki", self.run_welcome), ("Konta", self._accounts),
+                           ("Foldery ze zdjęciami", self._folders),
                            ("Pomoc", self.show_help), ("O programie", self.show_about)):
             button = QPushButton(text)
             button.setObjectName("link")
@@ -852,6 +853,29 @@ class TripsPage(QWidget):
         self.store.save()
         self.refresh_list()
         self._show()
+
+    # ---------------------------------------------------------------- kreator „Pierwsze kroki”
+    def run_welcome(self):
+        """17.0: łagodne wprowadzenie — do czego program, gdzie zdjęcia, skąd trasy."""
+        from qt_welcome import WelcomeWizard
+        wizard = WelcomeWizard(self, self.settings().get("photo_folders") or [])
+        accepted = wizard.exec() == QDialog.DialogCode.Accepted
+        self.save_setting("welcome_done", True)
+        if not accepted:
+            return
+        self.save_setting("photo_folders", wizard.folders())
+        if wizard.mode == "terrain":
+            self.switch_mode("terrain")
+            return
+        actions = {"strava": self._import_archive, "archive": self._import_archive, "account": self._accounts,
+                   "file": self._import_files, "photos": self._photo_trip}
+        action = actions.get(wizard.source)
+        if wizard.source == "photos":
+            self.rescan(then=action)  # dni ze zdjęciami znamy dopiero po przejrzeniu folderów
+        else:
+            self.rescan()
+            if action:
+                QTimer.singleShot(200, action)
 
     # ---------------------------------------------------------------- foldery ze zdjęciami
     def _folders(self):

@@ -21,8 +21,8 @@ import trips  # noqa: E402
 
 def _gpx(path, start=datetime(2026, 8, 14, 9, 0), steps=60, lat=49.140, lon=22.400):
     points = "".join(f'<trkpt lat="{lat + i * 0.0005:.5f}" lon="{lon + i * 0.0005:.5f}">'
-                     f"<time>{(start + timedelta(minutes=i)):%Y-%m-%dT%H:%M:%S}</time></trkpt>" for i in range(steps))
-    # czasy bez strefy = czas lokalny (tak jak zapisuje część zegarków) — test nie zależy od strefy komputera
+                     f"<time>{(start + timedelta(minutes=i)).astimezone().isoformat()}</time></trkpt>" for i in range(steps))
+    # czas lokalny ze strefą komputera — test działa w każdej strefie (także w Polsce)
     path.write_text(f'<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>{points}'
                     "</trkseg></trk></gpx>", encoding="utf-8")
     return path
@@ -262,3 +262,25 @@ def test_mode_switch_in_window_keeps_terrain_template(tmp_path, monkeypatch):
     controller.trips_page.shutdown()
     root.close()
     app.processEvents()
+
+
+def test_welcome_wizard_steps(tmp_path):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from qt_welcome import WelcomeWizard
+    wizard = WelcomeWizard(None, [str(tmp_path)])
+    assert wizard.trips_choice.isChecked() and not wizard.back.isVisible()
+    wizard._next()
+    wizard._next()
+    wizard.source_buttons["photos"].setChecked(True)
+    assert wizard.next.text() == "Zaczynamy →"
+    wizard._next()
+    assert wizard.result() == 1 and wizard.mode == "trips" and wizard.source == "photos"
+    assert wizard.folders() == [str(tmp_path)]
+    other = WelcomeWizard(None)
+    other.terrain_choice.setChecked(True)
+    other._next()
+    other._next()  # Teren: jedna strona z krótką instrukcją
+    assert other.mode == "terrain" and other.source == ""

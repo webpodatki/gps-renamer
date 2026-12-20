@@ -11,6 +11,8 @@ Program ma dwa tryby — przełącznik **Wycieczki | Teren** jest na górnym pas
 ## Tryb Wycieczki (17.0)
 
 ### Pierwsza wycieczka krok po kroku
+Przy pierwszym uruchomieniu prowadzi Cię kreator **Pierwsze kroki** (można go otworzyć ponownie przyciskiem u góry): wybierasz tryb, wskazujesz foldery ze zdjęciami i źródło tras. Bez kreatora:
+
 1. Kliknij **Foldery ze zdjęciami** (u góry) i wskaż foldery, do których trafiają zdjęcia z aparatu i telefonu. Wystarczy raz.
 2. Dodaj wycieczkę jednym z przycisków po lewej:
    - **Strava (archiwum ZIP)** — w Stravie: Ustawienia › Moje konto › Pobierz lub usuń konto › „Poproś o archiwum”; pobrany ZIP wskaż tutaj. Przy dużym archiwum zaznaczasz w oknie Historii wycieczki do dodania.

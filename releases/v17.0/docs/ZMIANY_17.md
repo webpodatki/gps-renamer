@@ -8,6 +8,7 @@
 - Tryb zmienia tylko to, co widać. Ustawienia nazwy z trybu Teren (Twój szablon) zostają nienaruszone.
 
 ## Ekran Wycieczki
+- **Kreator „Pierwsze kroki”** przy pierwszym uruchomieniu (i z przycisku u góry): do czego używasz programu (Wycieczki / Teren), gdzie trzymasz zdjęcia, skąd masz trasy — i od razu pierwszy import.
 - **Dodaj wycieczkę:** Strava (archiwum ZIP z eksportu konta), Polar i Intervals.icu (konto, jak w 16.1), Garmin / Google Takeout (ZIP), pojedynczy plik GPX, FIT lub TCX, **Wycieczka ze zdjęć** (bez zegarka: dzień zdjęć z GPS z telefonu staje się wycieczką; linia przerywana pokazuje kolejność zdjęć), **Wszystkie wycieczki…** (Historia: wybór z całego archiwum).
 - Duże archiwum (ponad 10 tras): okno Historii — zaznaczasz wycieczki do dodania.
 - **Pusty stan** przy pierwszym uruchomieniu: dwa duże przyciski „Dodaj trasę” i „Utwórz wycieczkę ze zdjęć” z krótkim wyjaśnieniem.

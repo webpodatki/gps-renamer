@@ -17,7 +17,7 @@ Nazwy zmieniają się dopiero po zatwierdzeniu i wszystko można cofnąć. Twoje
 - **Ulubione** (gwiazdka) jako okładka; ocena zapisana w zdjęciu (XMP Rating = 5).
 - **Nazwy `Data - Miejscowość - Miejsce - 001`** z Państwowego Rejestru Nazw Geograficznych (szczyty, przełęcze, jeziora…), potem OpenStreetMap; podgląd przed zmianą, cofanie; oryginalna nazwa pliku zapisana w zdjęciu.
 - **Eksport KML i GPX** (trasa + pinezki zdjęć) i **opis wycieczki do Intervals.icu**.
-- **Ekran powitalny** i okno **O programie**.
+- **Kreator „Pierwsze kroki”** na start, **ekran powitalny** i okno **O programie**.
 
 ## Instalacja i ostrzeżenie SmartScreen
 
