@@ -506,3 +506,56 @@ def test_point_name_from_nominatim():
     assert rp.parse_reverse_area({"name": "UTC+01:00", "category": "boundary", "type": "timezone"}) == ""
     assert rp.parse_reverse_area({"name": "Centrum", "category": "place", "addresstype": "suburb"}) == ""
     assert rp.parse_reverse_area({"name": "Malbork", "category": "place", "addresstype": "town"}, "Malbork") == ""
+
+
+def test_trains_link_energy():
+    points = [[A[0], A[1], None], [C[0], C[1], None]]
+    data = {"elements": [
+        {"type": "node", "lat": A[0] + 0.002, "lon": A[1], "tags": {"railway": "station", "name": "Braniewo"}},
+        {"type": "node", "lat": C[0] + 0.01, "lon": C[1], "tags": {"railway": "halt", "name": "Frombork"}},
+        {"type": "node", "lat": B[0], "lon": B[1], "tags": {"railway": "station", "station": "subway", "name": "Metro"}}]}
+    stations = []
+    rp.parse_poi(data, points, stations=stations)
+    assert [s["name"] for s in stations] == ["Braniewo", "Frombork"]
+    text = rp.train_text(stations)
+    assert "start: stacja Braniewo" in text and "meta: stacja Frombork" in text
+    assert "meta" not in rp.train_text(stations, loop=True)
+    assert '"railway"~"^(station|halt)$"' in rp.poi_query(points)
+    plan = _plan("bike_road")
+    link = rp.mapy_link(plan)
+    assert link.startswith("https://mapy.com/fnc/v1/route?") and "routeType=bike_road" in link
+    assert f"start={A[1]:.6f},{A[0]:.6f}" in link and "waypoints=" in link
+    e = rp.energy({"hours": 2.0, "up": 100}, "foot_hiking")
+    assert e["woman"] == 850 and e["man"] == 1050 and e["bars"] == (3.5, 4.0)
+    text = rp.energy_text({"hours": 2.0, "up": 100, "km": 8}, "foot_hiking", 30)
+    assert "850 kcal (kobieta)" in text and "Upał" in text and "Snickers" not in text
+
+
+def test_best_start_reverses_loop_for_tailwind_at_the_end():
+    from datetime import timedelta
+    day = (date.today() + timedelta(days=1)).isoformat()
+    plan = rp.new_plan("bike_road")
+    for lat, lon in ((54.38, 19.82), (54.42, 19.82), (54.40, 19.88), (54.3801, 19.8201)):
+        rp.add_point(plan, lat, lon)
+    for number in rp.pending(plan):
+        rp.set_straight(plan, number)
+    for number in rp.pending(plan):
+        rp.route_segment(plan, number, {}, "mapy", fake_fetch([]))
+    plan.update(day=day, start_time="09:00")
+    summ = rp.summary(plan)
+    samples = rp.weather_samples(plan, summ, count=6)
+
+    def result(direction, speed=25, rain_from=None):
+        hours = [f"{day}T{h:02d}:00" for h in range(24)]
+        rain = [90 if rain_from is not None and h >= rain_from else 0 for h in range(24)]
+        items = [{"hourly": {"time": hours, "temperature_2m": [10] * 24, "precipitation_probability": rain,
+                             "precipitation": [r / 30 for r in rain], "weather_code": [1] * 24,
+                             "wind_speed_10m": [speed] * 24, "wind_direction_10m": [direction] * 24,
+                             "wind_gusts_10m": [30] * 24}} for _ in samples]
+        return rp.parse_route_weather(items, samples, rp.all_points(plan))
+    advice = rp.best_start(plan, result(300), summ)
+    assert advice["better"] and advice["reverse"] and advice["start"].hour == 9
+    assert "Odwróć" in rp.best_start_text(advice) and "wiatr w plecy" in rp.best_start_text(advice)
+    assert not rp.best_start(plan, result(300, speed=5), summ)["better"]  # słaby wiatr — wszystko jedno
+    rainy = rp.best_start(plan, result(0, speed=5, rain_from=9), summ)
+    assert rainy["better"] and rainy["start"].hour < 9 and "mniej deszczu" in rainy["reasons"]

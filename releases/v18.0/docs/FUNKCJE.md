@@ -10,6 +10,7 @@
 - **Co warto zobaczyć** (przycisk 📍): zamki, pałace, dwory, zabytkowe kościoły i stacje kolejowe, muzea, ruiny, pomniki przyrody, punkty widokowe do 1 km od trasy; usługi na życzenie. Klik = dodaj do trasy.
 - **Przebieg trasy dwustopniowo:** główne miejscowości z kilometrem i godziną oraz 3 najciekawszymi miejscami; po rozwinięciu mniejsze miejscowości, podjazdy i skręty (openrouteservice). Kopiowanie do schowka.
 - **PDF planu:** checklista do odhaczania albo wersja ze szczegółami.
+- **Kiedy najlepiej wyjść** (deszcz, wiatr pod koniec, zmrok) i kierunek pętli; **stacje kolejowe** przy starcie, mecie i po drodze; **link do trasy w Mapy.com**; kalorie w batonikach.
 - **Ciekawe miejsca przy trasie** (300 m, OpenStreetMap).
 - **Zapis:** planowana wycieczka na liście (edycja), GPX na zegarek, PDF planu, poprawianie wczytanego GPX, **porównanie planu z przejściem** (zgodność %, zboczenia).
 - **Silniki tras:** Mapy.com i openrouteservice — darmowe klucze użytkownika, zaszyfrowane na komputerze.

@@ -84,6 +84,9 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
   3. **Wiatr, w twarz lub w plecy**: strzałka pokazuje, dokąd wieje, a kolor trasy pokazuje, jak wiatr ma się do kierunku jazdy. Czerwony oznacza wiatr w twarz, żółty z boku, zielony w plecy.
 
   Prognoza jest na tę godzinę, o której będziesz w danym miejscu, a liczy ją program z godziny wyjścia i tempa.
+- **💡 Kiedy najlepiej wyjść.** Program sprawdza inne godziny wyjścia, a przy pętli także jazdę w drugą stronę. Liczą się po kolei: deszcz, wiatr pod koniec trasy, gdy jesteś już zmęczony, i powrót przed zmrokiem. Przykład podpowiedzi: „wyjdź o 11:00, przejdź pętlę w drugą stronę: pod wiatr na początku, z wiatrem na powrót”. Kliknij **Zastosuj**, a program ustawi godzinę i odwróci trasę. Sam niczego nie zmienia. Na rowerze wiatr liczy się mocno, pieszo słabiej. Prognoza jest najpewniejsza na 1–3 dni naprzód.
+- **🔥 Kalorie i 💧 woda, na wesoło.** Program podaje, ile mniej więcej spali kobieta (ok. 65 kg) i mężczyzna (ok. 80 kg), także w batonikach. To szacunek.
+- **🚆 Pociągiem na wycieczkę.** W zakładce **Przebieg trasy** zobaczysz najbliższą stację przy starcie i przy mecie (do 3 km) oraz stacje po drodze, na wypadek gdybyś chciał skończyć wcześniej. Stacje są też na mapie. Godziny odjazdów sprawdź w rozkładzie przewoźnika.
 
 ## 4. Co warto zobaczyć i przebieg trasy
 
@@ -116,6 +119,7 @@ Dane pochodzą z OpenStreetMap. Program pokaże tylko te zabytki, które ktoś o
   - **Garmin:** Garmin Connect (strona) › Trening i planowanie › Kursy › Importuj › wybierz plik GPX › Zapisz › Wyślij do urządzenia.
   - **Polar:** Polar Flow (strona) › Ulubione › Trasy › Importuj › plik GPX, potem synchronizacja zegarka.
   - **Suunto / Coros:** w aplikacji na telefonie: Trasy › Importuj GPX.
+- **Więcej › Otwórz trasę w Mapy.com / Kopiuj link do trasy:** wyślesz trasę znajomym albo otworzysz ją na telefonie w aplikacji Mapy.com, która poprowadzi. Mapy.com same wyznaczają drogę między Twoimi punktami, więc odcinki rysowane prostą linią mogą tam wyglądać inaczej.
 - **Więcej › Zapisz PDF planu:** mapa, profil, podsumowanie i pogoda na kartce A4. Do wyboru są dwie wersje:
   - **Checklista**: główne miejscowości z godziną i najciekawsze miejsca, każde z kratką ☐ do odhaczenia. Prowadzi Cię GPX w zegarku albo telefonie, a kartka przypomina, co warto zobaczyć.
   - **Ze szczegółami**: dodatkowo mniejsze miejscowości, podjazdy i skręty.

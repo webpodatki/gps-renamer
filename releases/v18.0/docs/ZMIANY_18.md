@@ -21,6 +21,10 @@
 - **🌦 Pogoda na mapie** (przycisk nad mapą): temperatura i niebo, opady albo wiatr w punktach co kilka km — na godzinę, o której tam będziesz. Przy wietrze trasa ma kolory: czerwony = w twarz, żółty = z boku, zielony = w plecy, a w podsumowaniu „w twarz X% trasy”.
 - **📍 Co warto zobaczyć** (przycisk nad mapą + zakładka): po wyznaczeniu trasy program sam szuka zamków, pałaców i dworów, zabytkowych kościołów i stacji kolejowych, zabytków architektury, muzeów, ruin, pomników przyrody, punktów i wież widokowych do 1 km od trasy. Usługi (parkingi, wiaty, woda, toalety, jedzenie, sklepy) po zaznaczeniu pola. Klik w znaczek albo **+ Dodaj do trasy** = przystanek, trasa przelicza się przez to miejsce.
 - **Przebieg trasy — dwa stopnie** (zakładka): główne punkty (start, większe miejscowości, Twoje punkty, meta) z kilometrem, godziną i 3 najciekawszymi miejscami; **Szczegóły** — mniejsze miejscowości, podejścia/podjazdy i skręty (z openrouteservice). Kopiowanie do schowka (Więcej).
+- **💡 Kiedy najlepiej wyjść:** podpowiedź godziny wyjścia (deszcz, wiatr pod koniec trasy, zmrok), a przy pętli — czy jechać w drugą stronę („pod wiatr na początku, z wiatrem na powrót”); przycisk **Zastosuj**.
+- **🚆 Pociągiem:** najbliższa stacja kolejowa przy starcie i mecie oraz stacje po drodze (OpenStreetMap), na mapie i w przebiegu trasy.
+- **🔥 Kalorie na wesoło:** szacunek dla kobiety i mężczyzny, w batonikach, plus żartobliwa uwaga o wodzie.
+- **Link do trasy w Mapy.com** (Więcej): otwórz w przeglądarce albo skopiuj i wyślij znajomym / na telefon.
 - Jedno zapytanie do OpenStreetMap na miejsca i miejscowości, ponowienie po błędzie i pamięć wyników — mniej czekania i mniej błędów „serwer przeciążony”.
 
 ## Zapis i eksport

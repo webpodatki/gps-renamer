@@ -718,6 +718,16 @@ def route_weather(plan, summ=None, fetch=_fetch, count=None):
 
 def parse_route_weather(items, samples, points):
     out = []
+    first = samples[0]["time"] if samples else None
+    span = (samples[-1]["time"] - first).total_seconds() / 3600 if samples else 0
+    hourly_all = []
+    for sample_point, item in zip(samples, items):
+        hourly = item.get("hourly") or {}
+        hourly_all.append({"f": round((sample_point["time"] - first).total_seconds() / 3600 / span, 3) if span else 0,
+                           "heading": round(sample_point["heading"]), "time": hourly.get("time") or [],
+                           "prob": hourly.get("precipitation_probability") or [],
+                           "rain": hourly.get("precipitation") or [], "temp": hourly.get("temperature_2m") or [],
+                           "wind": hourly.get("wind_speed_10m") or [], "dir": hourly.get("wind_direction_10m") or []})
     for sample_point, item in zip(samples, items):
         hourly = item.get("hourly") or {}
         stamps = hourly.get("time") or []
@@ -749,7 +759,100 @@ def parse_route_weather(items, samples, points):
             lines.append({"p": part, "c": WIND_COLORS[point["rel"]]})
             share[point["rel"]] = share.get(point["rel"], 0) + line_m(part)
     total = sum(share.values()) or 1
-    return {"points": out, "lines": lines, "share": {k: round(100 * v / total) for k, v in share.items()}}
+    return {"points": out, "lines": lines, "share": {k: round(100 * v / total) for k, v in share.items()},
+            "hourly": hourly_all, "hours": round(span, 2)}
+
+
+def _trip_score(hourly, start, hours, reverse=False, sunrise=None, sunset=None, wind_weight=1.0):
+    """Ocena wyjścia o godzinie `start` (mniej = lepiej) i jej składniki: deszcz, wiatr w twarz na końcu, zmrok."""
+    rain = head_late = head_early = cold = 0.0
+    for sample_point in hourly:
+        f = 1 - sample_point["f"] if reverse else sample_point["f"]
+        heading = (sample_point["heading"] + 180) % 360 if reverse else sample_point["heading"]
+        moment = start + timedelta(hours=hours * f)
+        stamp = moment.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1 if moment.minute >= 30 else 0)
+        key = stamp.strftime("%Y-%m-%dT%H:%M")
+        if key not in sample_point["time"]:
+            return None
+        i = sample_point["time"].index(key)
+
+        def val(name, default=0.0):
+            values = sample_point[name]
+            return values[i] if i < len(values) and values[i] is not None else default
+        rain += val("prob") / 100 * 2 + val("rain") * 3
+        wind, wind_from = val("wind"), val("dir", None)
+        if wind_from is not None and wind >= 10 and wind_relation(wind_from, heading) == "twarz":
+            if f >= 0.66:
+                head_late += wind / 10 * wind_weight
+            elif f >= 0.33:
+                head_early += wind / 10 * wind_weight
+            else:
+                head_early += wind / 40 * wind_weight
+        if val("temp", 10) < 0 or val("temp", 10) > 29:
+            cold += 0.5
+    count = max(1, len(hourly))
+    dark = 0.0
+    end = start + timedelta(hours=hours)
+    if sunset and end > sunset:
+        dark += 4 + (end - sunset).total_seconds() / 3600 * 3
+    if sunrise and start < sunrise:
+        dark += 2
+    score = (rain + head_late * 1.5 + head_early * 0.5 + cold) / count + dark
+    return {"score": score, "rain": rain / count, "head_late": head_late / count, "dark": dark}
+
+
+def best_start(plan, result, summ=None, loop=None):
+    """Kiedy najlepiej wyjść i w którą stronę iść pętlę: {"start", "reverse", "better", "reasons"} albo None."""
+    if not result or not result.get("hourly"):
+        return None
+    summ = summ or summary(plan)
+    info = day_plan(plan, summ)
+    if not info:
+        return None
+    hours, day = summ["hours"], info["start"].date()
+    points = plan["points"]
+    if loop is None:
+        loop = len(points) > 1 and distance(points[0]["lat"], points[0]["lon"], points[-1]["lat"],
+                                             points[-1]["lon"]) < 300
+    sunrise, sunset = info.get("sunrise"), info.get("sunset")
+    weight = 1.0 if plan.get("mode", "").startswith("bike") else 0.4  # pieszo wiatr mniej przeszkadza
+    now = _trip_score(result["hourly"], info["start"], hours, False, sunrise, sunset, weight)
+    if now is None:
+        return None
+    best = (now["score"], info["start"], False, now)
+    base = info["start"]
+    for hour in sorted(range(5, 21), key=lambda h: abs(h - base.hour)):  # najpierw godziny bliskie wybranej
+        for back in ((False, True) if loop else (False,)):
+            start = base if hour == base.hour else datetime.combine(day, datetime.min.time()).replace(hour=hour)
+            score = _trip_score(result["hourly"], start, hours, back, sunrise, sunset, weight)
+            if score and score["score"] < best[0] - 0.05:
+                best = (score["score"], start, back, score)
+    _s, start, back, chosen = best
+    if start == info["start"] and not back:
+        return {"start": start, "reverse": False, "better": False, "reasons": []}
+    reasons = []
+    if chosen["rain"] < now["rain"] - 0.1:
+        reasons.append("mniej deszczu")
+    if chosen["head_late"] < now["head_late"] - 0.1:
+        reasons.append("na koniec, gdy jesteś zmęczony, wiatr w plecy" if back or loop else "mniej wiatru w twarz")
+    if chosen["dark"] < now["dark"] - 0.1:
+        reasons.append("powrót przed zmrokiem")
+    if not reasons or now["score"] - chosen["score"] < 0.3:  # różnica mała — wszystko jedno
+        return {"start": info["start"], "reverse": False, "better": False, "reasons": []}
+    return {"start": start, "reverse": back, "better": True, "reasons": reasons}
+
+
+def best_start_text(advice, current=None):
+    if not advice:
+        return ""
+    if not advice["better"]:
+        return "👍 Godzina wyjścia i kierunek są dobre — lepszej pory na ten dzień nie widać."
+    parts = []
+    if current is None or advice["start"] != current:
+        parts.append(f"wyjdź o {advice['start']:%H:%M}")
+    if advice["reverse"]:
+        parts.append("przejdź pętlę w drugą stronę (⇄ Odwróć): pod wiatr na początku, z wiatrem na powrót")
+    return "💡 Lepiej: " + ", ".join(parts) + " — " + ", ".join(advice["reasons"]) + "."
 
 
 def route_weather_text(result):
@@ -901,6 +1004,11 @@ def poi_query(points, meters=300, places=True):
                    for tags, _n, _i, group, radius, _w in POI_KINDS)
     if places:
         body += f'node["place"~"city|town|village|hamlet"]["name"](around:1500,{polyline});'
+        # kolej: stacje przy trasie (1 km — można skończyć wcześniej) i dojazd do startu oraz mety (3 km)
+        train = '["railway"~"^(station|halt)$"]["name"]["station"!~"subway|light_rail|tram|funicular|monorail"]'
+        body += f"node{train}(around:1000,{polyline});"
+        for p in (points[0], points[-1]):
+            body += f"node{train}(around:3000,{p[0]:.5f},{p[1]:.5f});"
     return f"[out:json][timeout:50];({body});out center tags 1500;"
 
 
@@ -922,17 +1030,30 @@ def _locate(lat, lon, points, cumulative):
     return best, round(cumulative[at] / 1000, 1)
 
 
-def parse_poi(data, points, meters=300, places=None):
+def parse_poi(data, points, meters=300, places=None, stations=None):
     """[{name, kind, icon, group, rank, lat, lon, km, off}] wzdłuż trasy, bez dubli.
-    Gdy podano listę `places`, dopisuje do niej miejscowości [{name, place, rank, label, lat, lon, km, off}]."""
+    Gdy podano listę `places`, dopisuje do niej miejscowości [{name, place, rank, label, lat, lon, km, off}],
+    a do `stations` stacje kolejowe [{name, lat, lon, km, off, start, end}] (metry do startu i mety)."""
     cumulative = _along(points)
-    out, seen = [], set()
+    out, seen, train_seen = [], set(), set()
     for element in data.get("elements") or []:
         lat = element.get("lat", (element.get("center") or {}).get("lat"))
         lon = element.get("lon", (element.get("center") or {}).get("lon"))
         if lat is None:
             continue
         tags = element.get("tags") or {}
+        if stations is not None and tags.get("railway") in ("station", "halt") and tags.get("name") \
+                and tags.get("station") not in ("subway", "light_rail", "tram", "funicular", "monorail"):
+            mark = _plain(tags["name"])
+            if mark not in train_seen:
+                train_seen.add(mark)
+                off, km = _locate(lat, lon, points, cumulative)
+                stations.append({"name": tags["name"], "lat": lat, "lon": lon, "km": km, "off": round(off),
+                                 "start": round(distance(lat, lon, points[0][0], points[0][1])),
+                                 "end": round(distance(lat, lon, points[-1][0], points[-1][1])),
+                                 "halt": tags.get("railway") == "halt"})
+            if not tags.get("heritage") and not tags.get("historic"):
+                continue
         if tags.get("place") in PLACE_RANKS and tags.get("name"):
             if places is not None:
                 off, km = _locate(lat, lon, points, cumulative)
@@ -983,7 +1104,7 @@ def explore(plan, meters=300, fetch=_fetch):
     """Ciekawe miejsca i miejscowości przy trasie — jedno zapytanie, kilka serwerów, pamięć wyników."""
     points = all_points(plan)
     if len(points) < 2:
-        return {"pois": [], "places": []}
+        return {"pois": [], "places": [], "stations": []}
     key = (plan.get("mode"), meters, tuple((round(p[0], 4), round(p[1], 4)) for p in
                                           (points[i] for i in sample(points, 60))))
     if fetch is _fetch and key in _EXPLORED:
@@ -994,12 +1115,13 @@ def explore(plan, meters=300, fetch=_fetch):
             raw = json.loads(fetch(url, data=data, timeout=70))
         except (PlanError, ValueError):  # ValueError: serwer odesłał stronę HTML z błędem zamiast danych
             if url != OVERPASS_URLS[-1]:
-                time.sleep(0 if fetch is not _fetch else 3)
+                time.sleep(0 if fetch is not _fetch else 8)  # przeciążony serwer: ponowienie po chwili
             continue
         if not raw.get("elements") and "error" in str(raw.get("remark", "")).lower():
             continue  # przeciążony serwer odsyła pustą odpowiedź z uwagą o błędzie
-        places = []
-        result = {"pois": parse_poi(raw, points, meters, places), "places": places}
+        places, stations = [], []
+        result = {"pois": parse_poi(raw, points, meters, places, stations), "places": places,
+                  "stations": sorted(stations, key=lambda s: s["km"])}
         if fetch is _fetch:
             if len(_EXPLORED) > 12:
                 _EXPLORED.clear()
@@ -1010,6 +1132,93 @@ def explore(plan, meters=300, fetch=_fetch):
 
 def points_of_interest(plan, meters=300, fetch=_fetch):
     return explore(plan, meters, fetch)["pois"]
+
+
+def train_access(stations, loop=False):
+    """Dojazd koleją: najbliższa stacja przy starcie i przy mecie oraz stacje po drodze (do 1 km od trasy)."""
+    if not stations:
+        return {"start": None, "end": None, "along": []}
+    start = min(stations, key=lambda s: s["start"])
+    end = min(stations, key=lambda s: s["end"])
+    along = [s for s in stations if s["off"] <= 1000 and s is not start and s is not end]
+    return {"start": start if start["start"] <= 3000 else None,
+            "end": end if end["end"] <= 3000 and not loop else None, "along": along}
+
+
+def _metres(m):
+    return f"{m} m" if m < 1000 else f"{m / 1000:.1f} km".replace(".", ",")
+
+
+def train_text(stations, loop=False):
+    info = train_access(stations, loop)
+    parts = []
+    if info["start"]:
+        parts.append(f"🚆 start: stacja {info['start']['name']} ({_metres(info['start']['start'])})")
+    if info["end"]:
+        parts.append(f"meta: stacja {info['end']['name']} ({_metres(info['end']['end'])})")
+    if info["along"]:
+        parts.append("po drodze: " + ", ".join(f"{s['name']} (km {s['km']:.1f})" for s in info["along"][:4]))
+    if not parts and stations is not None:
+        return ""
+    return " · ".join(parts)
+
+
+# Wydatek energii: MET (Compendium of Physical Activities) × masa ciała × godziny; dla przykładu kobieta 65 kg,
+# mężczyzna 80 kg. Baton czekoladowy ok. 50 g = ok. 250 kcal. Woda: ok. 0,5 l na godzinę, w upale więcej.
+MET = {"foot_hiking": 6.0, "foot_fast": 4.8, "bike_mountain": 8.5, "bike_road": 8.0}
+BAR_KCAL = 250
+
+
+WATER_JOKES = (
+    "💧 Woda waży kilogram na litr — i znacznie mniej niż żal, że jej nie wziąłeś.",
+    "💧 Bidon zostawiony w domu nie nawadnia. Sprawdzone przez pokolenia.",
+    "💧 Wielbłąd dałby radę bez picia. Ty raczej nie.",
+    "💧 Kawa na stacji benzynowej się nie liczy. Weź wodę.",
+)
+HOT_JOKE = "💧 Upał, a cienia na trasie jak na lekarstwo. Weź wodę. Potem weź jeszcze jedną."
+
+
+def energy(summ, mode):
+    """Szacunkowy wydatek energii (kcal) dla przykładowej kobiety 65 kg i mężczyzny 80 kg."""
+    hours, up = summ.get("hours") or 0, summ.get("up") or 0
+    out = {}
+    for who, weight in (("woman", 65), ("man", 80)):
+        kcal = MET.get(mode, 6.0) * weight * hours + weight * up / 100  # + ok. 1 kcal/kg na 100 m podejścia
+        out[who] = int(round(kcal / 50) * 50)
+    out["bars"] = (round(out["woman"] / BAR_KCAL * 2) / 2, round(out["man"] / BAR_KCAL * 2) / 2)
+    return out
+
+
+def _bars(n):
+    text = f"{n:.1f}".replace(".0", "").replace(".", ",")
+    return f"{text} " + ("batonik" if n == 1 else "batoniki" if n in (2, 3, 4) else "batonika" if n % 1 else
+                         "batoników")
+
+
+def energy_text(summ, mode, temp_max=None):
+    if not summ or not summ.get("hours"):
+        return ""
+    e = energy(summ, mode)
+    joke = HOT_JOKE if (temp_max or 0) >= 27 else WATER_JOKES[int(summ.get("km") or 0) % len(WATER_JOKES)]
+    bars = _bars(e["bars"][0]) if e["bars"][0] == e["bars"][1] else f"{_bars(e['bars'][0])} / {_bars(e['bars'][1])}"
+    return (f"🔥 Spalisz ok. {e['woman']} kcal (kobieta) / {e['man']} kcal (mężczyzna) — to {bars} 🍫, "
+            f"legalnie (szacunkowo)\n{joke}")
+
+
+def mapy_link(plan):
+    """Link do tej trasy w Mapy.com (przeglądarka albo aplikacja w telefonie; do 15 punktów pośrednich)."""
+    points = plan.get("points") or []
+    if len(points) < 2:
+        return ""
+    middle = points[1:-1]
+    if len(middle) > 15:
+        middle = [middle[i] for i in sample(middle, 15)]
+    params = {"mapset": "outdoor", "start": f"{points[0]['lon']:.6f},{points[0]['lat']:.6f}",
+              "end": f"{points[-1]['lon']:.6f},{points[-1]['lat']:.6f}",
+              "routeType": MODES[plan.get("mode", "foot_hiking")]["mapy"]}
+    if middle:
+        params["waypoints"] = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in middle)
+    return "https://mapy.com/fnc/v1/route?" + urllib.parse.urlencode(params, safe=",;")
 
 
 # --------------------------------------------------------------------------- przebieg trasy (dwa poziomy)

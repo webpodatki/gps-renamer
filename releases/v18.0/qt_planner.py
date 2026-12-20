@@ -339,6 +339,7 @@ class PlannerDialog(QDialog):
             self.plan["day"] = (date.today() + timedelta(days=1)).isoformat()
         self.history, self.pois, self.places, self.weather_info = [], [], [], None
         self.route_wx, self.wx_kind, self.stops, self._explored, self.shown_pois = None, "", [], None, []
+        self.stations = []
         self._naming, self._unnamed, self._finder = False, set(), None
         self.keys = load_keys()
         self.straight_tool = False
@@ -492,6 +493,15 @@ class PlannerDialog(QDialog):
         self.weather_text.setWordWrap(True)
         self.weather_text.setObjectName("muted")
         box.addWidget(self.weather_text)
+        self.advice_label = QLabel()
+        self.advice_label.setWordWrap(True)
+        self.advice_label.setVisible(False)
+        self.advice_label.linkActivated.connect(self._apply_advice)
+        box.addWidget(self.advice_label)
+        self.energy_label = QLabel()
+        self.energy_label.setWordWrap(True)
+        self.energy_label.setObjectName("muted")
+        box.addWidget(self.energy_label)
         column.addWidget(frame)
 
         row = QHBoxLayout()
@@ -509,6 +519,9 @@ class PlannerDialog(QDialog):
         menu.addAction("Odśwież ciekawe miejsca i przebieg trasy", self._find_poi)
         menu.addAction("Odśwież pogodę", self._fetch_weather)
         menu.addAction("Kopiuj przebieg trasy do schowka", self._copy_itinerary)
+        menu.addSeparator()
+        menu.addAction("Otwórz trasę w Mapy.com (przeglądarka / telefon)", self._open_mapy)
+        menu.addAction("Kopiuj link do trasy — wyślij znajomym", self._copy_link)
         menu.addSeparator()
         menu.addAction("Klucze serwisów tras…", self._keys_dialog)
         more.setMenu(menu)
@@ -597,6 +610,10 @@ class PlannerDialog(QDialog):
         self.itinerary_info.setObjectName("muted")
         row.addWidget(self.itinerary_info)
         box.addLayout(row)
+        self.train_label = QLabel("")
+        self.train_label.setWordWrap(True)
+        self.train_label.setVisible(False)
+        box.addWidget(self.train_label)
         self.route_tree = QTreeWidget()
         self.route_tree.setHeaderHidden(True)
         self.route_tree.setRootIsDecorated(False)
@@ -745,6 +762,7 @@ class PlannerDialog(QDialog):
                 self._fill_itinerary()
                 return
             self.pois, self.places = result["pois"], result["places"]
+            self.stations = result.get("stations") or []
             self._fill_pois()
             self._fill_itinerary()
             sights = sum(1 for p in self.pois if p.get("group") == "zobacz")
@@ -818,6 +836,7 @@ class PlannerDialog(QDialog):
             self.sun_text.setObjectName("warn" if info["warning"] else "")
             self.sun_text.setStyleSheet("color: #a05a00;" if info["warning"] else "")
         self.engine_info.setText(self._engine_text(summ))
+        self._show_energy(summ)
 
     def _engine_text(self, summ=None):
         if summ and summ["engines"]:
@@ -1014,6 +1033,36 @@ class PlannerDialog(QDialog):
             text += f"<br>{html.escape(along)} <span style='color:#8a9298'>(przycisk 🌦 Pogoda nad mapą)</span>"
         text += "<br><span style='color:#8a9298'>Prognoza: Open-Meteo.com</span>"
         self.weather_text.setText(text)
+        self._show_energy()
+        self._show_advice()
+
+    def _show_energy(self, summ=None):
+        if not any(s.get("points") for s in self.plan["segments"]):
+            self.energy_label.setText("")
+            return
+        summ = summ or rp.summary(self.plan)
+        tmax = (self.weather_info or {}).get("tmax")
+        self.energy_label.setText(rp.energy_text(summ, self.plan["mode"], tmax))
+
+    def _show_advice(self):
+        self.advice = rp.best_start(self.plan, self.route_wx, loop=self._loop()) if self.route_wx else None
+        text = rp.best_start_text(self.advice, rp.day_plan(self.plan).get("start") if self.advice else None)
+        if self.advice and self.advice["better"]:
+            text = html.escape(text) + " <a href='apply'>Zastosuj</a>"
+        else:
+            text = html.escape(text)
+        self.advice_label.setText(text)
+        self.advice_label.setVisible(bool(text))
+
+    def _apply_advice(self, *_args):
+        advice = getattr(self, "advice", None)
+        if not advice or not advice["better"]:
+            return
+        if advice["reverse"]:
+            self._reverse()
+        self.start_time.setTime(QTime(advice["start"].hour, advice["start"].minute))
+        self.status.setText("Ustawiono podpowiadaną godzinę wyjścia" + (" i odwrócono pętlę." if advice["reverse"]
+                                                                       else "."))
 
     def _find_poi(self, auto=False):
         if not any(s.get("points") for s in self.plan["segments"]):
@@ -1083,9 +1132,20 @@ class PlannerDialog(QDialog):
             self.signals.done.emit("names", result)
         Thread(target=runner, daemon=True).start()
 
+    def _loop(self):
+        points = self.plan["points"]
+        return len(points) > 1 and rp.distance(points[0]["lat"], points[0]["lon"], points[-1]["lat"],
+                                                points[-1]["lon"]) < 300
+
     def _visible_pois(self):
         services = self.services_box.isChecked()
-        return [p for p in self.pois if services or p.get("group", "zobacz") == "zobacz"]
+        info = rp.train_access(self.stations, self._loop())
+        trains = [s for s in [info["start"], info["end"]] + info["along"] if s]
+        rail = [{"name": s["name"], "kind": "przystanek kolejowy" if s.get("halt") else "stacja kolejowa",
+                 "icon": "🚆", "group": "kolej", "rank": 0, "lat": s["lat"], "lon": s["lon"], "km": s["km"],
+                 "off": s["off"]} for s in {id(s): s for s in trains}.values()]
+        return sorted([p for p in self.pois if services or p.get("group", "zobacz") == "zobacz"] + rail,
+                      key=lambda p: (p["km"], p["off"]))
 
     def _fill_pois(self, *_args):
         self.shown_pois = self._visible_pois()
@@ -1141,6 +1201,9 @@ class PlannerDialog(QDialog):
             self.stops = []
             return
         self.stops = rp.itinerary(self.plan, self.places, self.pois)
+        trains = rp.train_text(self.stations, self._loop())
+        self.train_label.setText(trains)
+        self.train_label.setVisible(bool(trains))
         details = self.details_box.isChecked()
         bold = self.route_tree.font()
         bold.setBold(True)
@@ -1190,6 +1253,23 @@ class PlannerDialog(QDialog):
         menu = QMenu(self)
         menu.addAction("+ Dodaj do trasy jako przystanek", lambda: self._add_poi(-1, data["poi"]))
         menu.exec(self.route_tree.viewport().mapToGlobal(pos))
+
+    def _open_mapy(self):
+        link = rp.mapy_link(self.plan)
+        if not link:
+            self.status.setText("Najpierw zaznacz start i metę.")
+            return
+        QDesktopServices.openUrl(QUrl(link))
+        self.status.setText("Trasa otwarta w Mapy.com. Mapy.com same wyznaczają drogę między Twoimi punktami.")
+
+    def _copy_link(self):
+        link = rp.mapy_link(self.plan)
+        if not link:
+            self.status.setText("Najpierw zaznacz start i metę.")
+            return
+        QApplication.clipboard().setText(link)
+        self.status.setText("Link do trasy skopiowany — wklej go w wiadomości. Otworzy się w Mapy.com "
+                            "(w telefonie w aplikacji, która poprowadzi).")
 
     def _copy_itinerary(self):
         if not self.stops:
@@ -1337,7 +1417,10 @@ class PlannerDialog(QDialog):
         try:
             stops = self.stops or rp.itinerary(self.plan, self.places, self.pois)
             write_pdf(path, self.plan, name, self.map.grab().toImage(), self.profile.grab().toImage(),
-                      self.weather_info, self._visible_pois(), self.version, stops, details, self.route_wx)
+                      self.weather_info, self._visible_pois(), self.version, stops, details, self.route_wx,
+                      [rp.best_start_text(getattr(self, "advice", None)) if getattr(self, "advice", None) and
+                       self.advice["better"] else "", rp.train_text(self.stations, self._loop()),
+                       self.energy_label.text()])
         except Exception as error:  # noqa: BLE001
             QMessageBox.warning(self, "PDF", f"Nie udało się zapisać PDF: {error}")
             return
@@ -1356,7 +1439,8 @@ class PlannerDialog(QDialog):
         super().reject()
 
 
-def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, details=False, route_wx=None):
+def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, details=False, route_wx=None,
+              extras=()):
     """Treść PDF planu (bez Qt — testowalna). Ze `stops` (rp.itinerary) PDF ma checklistę przebiegu trasy:
     główne miejscowości z najciekawszymi miejscami, a z `details` także mniejsze miejscowości, podjazdy i skręty."""
     e = html.escape
@@ -1377,6 +1461,12 @@ def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, de
         out.append(f"<p><b>Pogoda:</b> {e(rp.weather_text(weather_info))}"
                    + (f"<br>{e(along)}" if along else "")
                    + (f"<br>⚠ {e('; '.join(weather_info['advice']))}" if weather_info.get("advice") else "") + "</p>")
+    for line in extras:
+        if line:
+            out.append("<p>" + e(line).replace("\n", "<br>") + "</p>")
+    link = rp.mapy_link(plan)
+    if link:
+        out.append(f"<p class='muted'>Trasa w Mapy.com (telefon): <a href='{e(link)}'>{e(link)}</a></p>")
     if summ["surfaces"]:
         out.append("<p><b>Nawierzchnie:</b> " + e(" · ".join(f"{rp.SURFACE_LABELS.get(g, g)} {p}%"
                                                              for g, p in summ["surfaces"].items())) + "</p>")
@@ -1438,7 +1528,7 @@ def plan_html(plan, name, weather_info=None, pois=(), version="", stops=None, de
 
 
 def write_pdf(path, plan, name, map_image, profile_image, weather_info=None, pois=(), version="", stops=None,
-              details=False, route_wx=None):
+              details=False, route_wx=None, extras=()):
     from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
     from PySide6.QtCore import QMarginsF
     writer = QPdfWriter(str(path))
@@ -1448,6 +1538,6 @@ def write_pdf(path, plan, name, map_image, profile_image, weather_info=None, poi
     document = QTextDocument()
     document.addResource(QTextDocument.ResourceType.ImageResource, QUrl("map.png"), map_image)
     document.addResource(QTextDocument.ResourceType.ImageResource, QUrl("profile.png"), profile_image)
-    document.setHtml(plan_html(plan, name, weather_info, pois, version, stops, details, route_wx))
+    document.setHtml(plan_html(plan, name, weather_info, pois, version, stops, details, route_wx, extras))
     document.setPageSize(QRectF(0, 0, writer.width(), writer.height()).size())
     document.print_(writer)
