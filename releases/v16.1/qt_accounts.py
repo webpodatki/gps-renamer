@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QDate, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QDateEdit, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QDateEdit, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -65,6 +65,9 @@ class AccountsDialog(QDialog):
         row.addWidget(self.folder, 1)
         row.addWidget(choose)
         outer.addLayout(row)
+        self.auto = QCheckBox("Przy analizie zdjęć pobieraj same trasy z dni zdjęć z tego konta")
+        self.auto.toggled.connect(self._auto_toggled)
+        outer.addWidget(self.auto)
         row = QHBoxLayout()
         self.status = QLabel("")
         self.status.setObjectName("hint")
@@ -151,15 +154,26 @@ class AccountsDialog(QDialog):
         service = self._service()
         ready = service in self.stored and (service != "Polar" or self.stored["Polar"].get("token"))
         self.fetch.setEnabled(bool(ready))
+        self.auto.setEnabled(bool(ready))
+        self.auto.blockSignals(True)
+        self.auto.setChecked(bool(ready) and self.stored[service].get("auto", True))
+        self.auto.blockSignals(False)
+        self.folder.setText(self.stored.get(service, {}).get("folder", ""))
         self.status.setText("Konto połączone." if ready else "Konto niepołączone.")
         self.folder.setPlaceholderText(str(accounts.default_folder(service)))
+
+    def _auto_toggled(self, checked):
+        service = self._service()
+        if service in self.stored:
+            self.stored[service]["auto"] = bool(checked)
+            accounts.save_account(service, self.stored[service])
 
     def _save_intervals(self):
         athlete, key = self.iv_athlete.text().strip(), self.iv_key.text().strip()
         if not athlete or not key:
             QMessageBox.information(self, "Intervals.icu", "Wpisz numer zawodnika i klucz API.")
             return
-        self.stored["Intervals"] = {"athlete_id": athlete, "api_key": key}
+        self.stored["Intervals"] = {**self.stored.get("Intervals", {}), "athlete_id": athlete, "api_key": key}
         accounts.save_account("Intervals", self.stored["Intervals"])
         self._refresh()
 
@@ -219,6 +233,9 @@ class AccountsDialog(QDialog):
             return
         QApplication.restoreOverrideCursor()
         self.result_folder, self.added = folder, added
+        if self.folder.text().strip():
+            self.stored[service]["folder"] = self.folder.text().strip()
+            accounts.save_account(service, self.stored[service])
         self.status.setText(f"Nowe trasy: {len(added)}" + (f", już były: {skipped}" if skipped else "") + ".")
         if added or skipped:
             self.accept()

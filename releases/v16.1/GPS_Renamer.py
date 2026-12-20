@@ -1665,6 +1665,40 @@ class WorkbenchBackend:
         project = qgis_project.project_path(path)
         return project if project.exists() else path
 
+    def has_intervals_tracks(self):
+        track = getattr(self.app, "track", None)
+        if track is None:
+            return False
+        files = [path for path, _part in getattr(track, "parts", None) or []] or list(getattr(track, "files", None) or [])
+        return any(Path(path).name.startswith("Intervals - ") for path in files)
+
+    def intervals_reports(self):
+        """16.1: [(numer aktywności, nazwa trasy, opis)] dla tras pobranych z Intervals.icu — adresy i notatki
+        ze zdjęć zrobionych w czasie aktywności."""
+        import track_accounts
+        layers_fn = getattr(self.app, "track_layers", None)
+        layers = [layer for layer in (layers_fn(for_qgis=True) if callable(layers_fn) else [])
+                  if Path(layer.get("plik") or "").name.startswith("Intervals - ")]
+        if not layers:
+            return []
+        photos, _items = self.export_items(with_terrain=False)
+        out = []
+        for layer in layers:
+            text = track_accounts.describe_photos(photos, layer["czas_od"], layer["czas_do"])
+            ident = track_accounts.activity_id(layer["plik"])
+            if text and ident:
+                out.append((ident, layer.get("nazwa") or ident, text))
+        return out
+
+    def send_intervals_reports(self, reports):
+        import track_accounts
+        account = track_accounts.load_accounts().get("Intervals") or {}
+        if not account.get("api_key"):
+            raise track_accounts.AccountError("Konto Intervals.icu nie jest połączone.")
+        for ident, _name, text in reports:
+            track_accounts.intervals_describe(account["api_key"], ident, text)
+        return len(reports)
+
     def save_pdf_report(self):
         """15.0: raport PDF z kontrolą kompletności (Qt — bez dodatkowych bibliotek)."""
         from report_pdf import write_report
@@ -3452,9 +3486,10 @@ class GPSRenamerApp:
         self.photo_days = dates  # 15.2: filtr „tylko z dni zdjęć” w oknie „Wybierz trasy…”
         self.photo_lons = [gps[1] for _path, _dt, gps, _camera in photo_data if gps]  # 15.2: strefa PL-2000
         folder = getattr(self, "track_folder", "")
-        if not folder:
+        linked = self._tracks_from_accounts(dates)  # 16.1: trasy z połączonych kont
+        if not folder and not linked:
             return
-        found = folder_tracks(folder, dates)
+        found = (folder_tracks(folder, dates) if folder else []) + linked
         known = {str(Path(path)).casefold() for path in self.track_paths}
         fresh = [path for path in found if str(Path(path)).casefold() not in known]
         if not found:
@@ -3468,6 +3503,32 @@ class GPSRenamerApp:
             log_error(f"Folder z trasami: {exc}")
             return
         self.events.put(("log", f"Folder z trasami: {len(found)} plików GPX z dni zdjęć · {self.track.summary()}."))
+
+    def _tracks_from_accounts(self, dates):
+        """16.1: przy analizie — nowe trasy z dni zdjęć z kont połączonych w „Połącz konto”
+        (z zaznaczonym „pobieraj przy analizie”). Zwraca pliki tras z tych dni (także pobrane wcześniej)."""
+        if not dates:
+            return []
+        import track_accounts
+        found = []
+        for service, account in track_accounts.load_accounts().items():
+            if not account.get("auto", True) or (service == "Polar" and not account.get("token")):
+                continue
+            try:
+                folder, added, _skipped = track_accounts.download(service, account, min(dates), max(dates),
+                                                                  account.get("folder") or None)
+            except track_accounts.AccountError as exc:
+                self.events.put(("log", f"{service}: {exc}"))
+                continue
+            except Exception as exc:  # brak sieci, błąd serwisu — analiza idzie dalej bez tras z konta
+                log_error(f"Trasy z konta {service}: {exc}")
+                continue
+            days = {f"{day:%Y-%m-%d}" for day in dates}
+            found += [str(path) for path in Path(folder).glob("*.gpx") if path.name.split(" - ")[1:2]
+                      and path.name.split(" - ")[1] in days]
+            if added:
+                self.events.put(("log", f"{service}: pobrano {len(added)} nowych tras."))
+        return found
 
     # ------------------------------------------------------------------ 15.2: kolekcje tras i kolory śladów
     def _collections(self):

@@ -282,3 +282,32 @@ def test_accounts_polar_list_filters(monkeypatch):
         {"id": 3, "start_time": "2026-11-01T09:00:00", "has_route": True, "sport": "CYCLING"}]).encode()))
     items = ta.polar_list("t", date(2026, 12, 1), date(2026, 12, 20))
     assert [item["id"] for item in items] == ["1"] and items[0]["kind"] == "Walking"
+
+
+def test_intervals_description_block(monkeypatch):
+    import json as _json
+    import track_accounts as ta
+    photos = [{"data": "2026-12-13", "godzina": "10-05", "miejscowosc": "Elbląg", "ulica": "Mickiewicza",
+               "numer": "12", "notatka": "pęknięta obudowa", "rodzaj": "Usterka"},
+              {"data": "2026-12-13", "godzina": "10:20", "miejscowosc": "Elbląg", "ulica": "Mickiewicza",
+               "numer": "14", "notatka": ""},
+              {"data": "2026-12-13", "godzina": "15:00", "miejscowosc": "Braniewo", "ulica": "X", "numer": "1"}]
+    text = ta.describe_photos(photos, "2026-12-13T10:00:00", "2026-12-13T11:00:00")
+    assert "Zdjęć: 2" in text and "Mickiewicza 12, 14" in text and "Usterka: pęknięta obudowa" in text
+    assert "Braniewo" not in text
+    merged = ta.merge_description("Fajny spacer", "A")
+    assert merged.startswith("Fajny spacer") and ta.MARK_START in merged
+    again = ta.merge_description(merged, "B")
+    assert again.count(ta.MARK_START) == 1 and "\nB\n" in again and "Fajny spacer" in again
+    sent = {}
+
+    def fake(url, headers=None, data=None, method=None, timeout=60):
+        if method == "PUT":
+            sent.update(_json.loads(data))
+            return 200, b"{}"
+        return 200, _json.dumps({"description": "Stary opis"}).encode()
+
+    monkeypatch.setattr(ta, "_request", fake)
+    ta.intervals_describe("k", "i1", text)
+    assert sent["description"].startswith("Stary opis") and "Mickiewicza" in sent["description"]
+    assert ta.activity_id("C:/x/Intervals - 2026-12-13 - Walk - Las (i77).gpx") == "i77"

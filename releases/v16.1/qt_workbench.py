@@ -865,7 +865,15 @@ class Workbench(QDialog):
         self.pdf_open_btn.setToolTip("Tworzy raport PDF: podsumowanie, kontrola kompletności (obiekty bez zdjęć,\n"
                                      "z jednym zdjęciem, zdjęcia bez GPS) oraz lista obiektów i zdjęć.")
         self.pdf_open_btn.clicked.connect(self.open_pdf_now)
-        for control in (self.qgis_open_btn, self.pdf_open_btn):
+        # 16.1: adresy i notatki ze zdjęć do opisu aktywności w Intervals.icu (gdy trasy są stamtąd)
+        self.intervals_btn = QToolButton()
+        self.intervals_btn.setText("Opis → Intervals")
+        self.intervals_btn.setToolTip("Dopisuje do opisu aktywności w Intervals.icu liczbę zdjęć, miejsca (ulice i numery)\n"
+                                      "oraz notatki ze zdjęć zrobionych w czasie treningu. Reszta opisu zostaje.")
+        self.intervals_btn.clicked.connect(self.send_intervals_now)
+        has_fn = getattr(self.backend, "has_intervals_tracks", None)
+        self.intervals_btn.setVisible(bool(callable(has_fn) and has_fn()))
+        for control in (self.qgis_open_btn, self.pdf_open_btn, self.intervals_btn):
             control.setStyleSheet(self.excel_open_btn.styleSheet())
             control.setFixedHeight(button_size.height())
             control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -3569,6 +3577,30 @@ class Workbench(QDialog):
             self.qgis_open_btn.setEnabled(True)
             self.open_result_file("save_qgis_project", "Projekt QGIS")
         poll()
+
+    def send_intervals_now(self):
+        """16.1: podgląd i wysłanie opisów do Intervals.icu."""
+        try:
+            reports = self.backend.intervals_reports()
+        except Exception as exc:
+            QMessageBox.warning(self, "Opis → Intervals", f"Nie udało się przygotować opisu:\n{exc}")
+            return
+        if not reports:
+            QMessageBox.information(self, "Opis → Intervals", "Brak zdjęć z adresem w czasie tras z Intervals.icu.")
+            return
+        preview = "\n\n".join(f"{name}\n{text}" for _ident, name, text in reports)
+        box = QMessageBox(QMessageBox.Icon.Question, "Opis → Intervals",
+                          f"Dopisać opis do {len(reports)} aktywności w Intervals.icu?", parent=self)
+        box.setDetailedText(preview)
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
+        if box.exec() != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            count = self.backend.send_intervals_reports(reports)
+        except Exception as exc:
+            QMessageBox.warning(self, "Opis → Intervals", str(exc))
+            return
+        self.message.setText(f"Opis dopisany do {count} aktywności w Intervals.icu.")
 
     def open_pdf_now(self):
         self.open_result_file("save_pdf_report", "Raport PDF")

@@ -125,7 +125,7 @@ Copyright © 2026 Rafał Kotyła
 - Oś czasu w QGIS (pola `czas`, `czas_od`, `czas_do`) i kontrola obchodu (warstwa `kontrola_obchodu` + raport PDF).
 - Moduł Notatka: rodzaje (Usterka, Uwaga, Do zrobienia, Informacja), widok „Wydarzenia”, „Oznacz na zdjęciu” (kopia z rysunkiem), notatka w pliku JPG (IPTC, EXIF, XMP), w Excelu, PDF i QGIS.
 - Trasy: postoje (podpowiedź budynków) i dziury w śladzie — na mapie trasy i w QGIS.
-- „Wybierz trasy…” › „Połącz konto…” (16.1): trasy z Intervals.icu i Polar Flow (darmowe łącza), okres od–do.
+- „Wybierz trasy…” › „Połącz konto…” (16.1): trasy z Intervals.icu i Polar Flow (darmowe łącza), okres od–do; trasy z dni zdjęć same przy analizie; „Opis → Intervals” dopisuje adresy i notatki ze zdjęć do aktywności.
 - Historia wycieczek: wszystkie trasy po miesiącach, z sumami, wyszukiwaniem, mapą i wczytaniem do analizy. Szczegóły: [ZMIANY_16.md](ZMIANY_16.md).
 
 ## Wersja 15.2

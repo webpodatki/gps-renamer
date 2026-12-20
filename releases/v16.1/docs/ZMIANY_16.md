@@ -4,8 +4,10 @@
    - **Intervals.icu** — wpisz numer zawodnika i klucz API (Intervals › Settings › Developer Settings). Intervals zbiera treningi z wielu zegarków: Garmin, Polar, Suunto, Coros, Wahoo, **Huawei**, **Amazfit (Zepp)**. Treningi, które trafiły tam ze Stravy, nie są dostępne (zastrzeżenie Stravy).
    - **Polar Flow** — raz załóż darmowego klienta na admin.polaraccesslink.com (adres zwrotny `http://localhost:5000/oauth2_callback`), wpisz client id i secret, kliknij **Połącz** i zaloguj się w przeglądarce. Polar daje treningi z ostatnich 30 dni, wgrane po połączeniu.
    Trasy zapisują się jako GPX w folderze `Dokumenty\GPS Renamer - trasy\<serwis>` (albo wybranym), z nazwą „serwis - data - rodzaj - nazwa”, i od razu są zaznaczone (✔) na liście. Ponowne pobranie dopisuje tylko nowe. Klucze są zapisane na tym komputerze, zaszyfrowane przez Windows; **Rozłącz** je usuwa.
-2. Historia wycieczek rozpoznaje rodzaj i źródło tras z Intervals i Polara.
-3. Skrypt kompilacji działa też w Windows PowerShell 5.1, sam tworzy wersję przenośną (ZIP) i plik sum kontrolnych.
+2. **Trasy same z konta przy analizie** — pole „Przy analizie zdjęć pobieraj same trasy z dni zdjęć” (domyślnie włączone): przy każdej analizie program pobiera z połączonych kont nowe trasy z dni zdjęć i od razu ich używa (pozycja zdjęć, mapa trasy, QGIS). Bez sieci analiza idzie dalej bez nich.
+3. **Opis → Intervals** — przycisk w oknie Sprawdź (widoczny, gdy wczytane są trasy z Intervals.icu): do opisu aktywności dopisuje liczbę zdjęć, miejsca (miejscowość, ulica, numery) i notatki ze zdjęć zrobionych w czasie treningu. Przed wysłaniem pokazuje podgląd. Blok GPS Renamera jest oznaczony i przy ponownym wysłaniu podmieniany; reszta opisu zostaje.
+4. Historia wycieczek rozpoznaje rodzaj i źródło tras z Intervals i Polara.
+5. Skrypt kompilacji działa też w Windows PowerShell 5.1, sam tworzy wersję przenośną (ZIP) i plik sum kontrolnych.
 
 # Zmiany w wersji 16.0 (względem 15.2)
 

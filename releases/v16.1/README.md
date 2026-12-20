@@ -11,7 +11,7 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 - **Postoje i dziury w śladzie** — na mapie trasy i w QGIS (postój zwykle oznacza budynek, przy którym się zatrzymałeś).
 - **Oś czasu i kontrola obchodu w QGIS** — zdjęcia i ślady odtwarzasz suwakiem „Kontroler czasu”; obiekty bez zdjęcia: przy trasie (pomarańczowe) albo poza nią (czerwone), także w raporcie PDF.
 - **Historia wycieczek** — wszystkie trasy (Strava, Google, zegarek) po miesiącach, z sumami km i godzin, wyszukiwaniem i mapą.
-- **Połącz konto** (16.1) — trasy prosto z Intervals.icu (Garmin, Polar, Suunto, Coros, Huawei, Amazfit…) i Polar Flow, za darmo, z okresem od–do.
+- **Połącz konto** (16.1) — trasy prosto z Intervals.icu (Garmin, Polar, Suunto, Coros, Huawei, Amazfit…) i Polar Flow, za darmo, z okresem od–do; trasy dochodzą same przy analizie, a „Opis → Intervals” dopisuje do aktywności adresy i notatki ze zdjęć.
 - **Import archiwum tras** — „Wybierz trasy…” › „Archiwum ZIP…”: eksport konta ze Stravy, Google Takeout (Fit) albo Garmin Connect staje się kolekcją tras, bez logowania i bez API.
 
 ## Najważniejsze w wersji 15.2

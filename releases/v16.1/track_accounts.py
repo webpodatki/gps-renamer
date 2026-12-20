@@ -187,6 +187,71 @@ def intervals_gpx(api_key, activity_id):
     return body
 
 
+MARK_START, MARK_END = "— GPS Renamer —", "— koniec —"
+
+
+def merge_description(old, block):
+    """Wstawia (albo podmienia) blok GPS Renamera w opisie aktywności; reszta opisu zostaje."""
+    old = str(old or "")
+    start, end = old.find(MARK_START), old.find(MARK_END)
+    if start >= 0 and end > start:
+        old = (old[:start] + old[end + len(MARK_END):]).strip()
+    return (old + "\n\n" if old else "") + f"{MARK_START}\n{block.strip()}\n{MARK_END}"
+
+
+def intervals_describe(api_key, activity_id, block):
+    """16.1: dopisuje do opisu aktywności w Intervals.icu adresy i notatki ze zdjęć."""
+    url = f"{INTERVALS_URL}/activity/{_safe(activity_id, 40)}"
+    status, body = _request(url, _intervals_headers(api_key))
+    if status in (401, 403):
+        raise AccountError("Intervals.icu nie przyjął klucza.")
+    if status != 200:
+        raise AccountError(f"Nie znaleziono aktywności w Intervals.icu (błąd {status}).")
+    text = merge_description(json.loads(body).get("description"), block)
+    status, _body = _request(url, {**_intervals_headers(api_key), "Content-Type": "application/json"},
+                             json.dumps({"description": text}).encode(), "PUT")
+    if status != 200:
+        raise AccountError(f"Intervals.icu nie zapisał opisu (błąd {status}).")
+    return text
+
+
+def activity_id(path):
+    """Numer aktywności z nazwy pliku pobranego z konta: „Intervals - … (i123).gpx” → „i123”."""
+    match = re.search(r"\(([^()]+)\)$", Path(path).stem)
+    return match.group(1) if match else ""
+
+
+def describe_photos(photos, start, end, margin_min=10):
+    """Tekst opisu: liczba zdjęć, miejsca (miejscowość, ulica, numery) i notatki z czasu aktywności."""
+    from geopackage import photo_time
+    low = (datetime.fromisoformat(start) - timedelta(minutes=margin_min)).isoformat()
+    high = (datetime.fromisoformat(end) + timedelta(minutes=margin_min)).isoformat()
+    chosen = [item for item in photos if (photo_time(item) or "") and low <= photo_time(item) <= high]
+    if not chosen:
+        return ""
+    places = {}
+    for item in chosen:
+        if item.get("ulica") or item.get("miejscowosc"):
+            key = (item.get("miejscowosc") or "", item.get("ulica") or "")
+            places.setdefault(key, [])
+            if item.get("numer") and item["numer"] not in places[key]:
+                places[key].append(item["numer"])
+    lines = [f"Zdjęć: {len(chosen)}"]
+    for (city, street), numbers in list(places.items())[:30]:
+        lines.append("• " + ", ".join(part for part in (city, street) if part)
+                     + (f" {', '.join(numbers[:15])}" if numbers else ""))
+    notes = [item for item in chosen if item.get("notatka")]
+    kinds = {}
+    for item in notes:
+        kinds[item.get("rodzaj") or "Notatka"] = kinds.get(item.get("rodzaj") or "Notatka", 0) + 1
+    if notes:
+        lines.append("Notatki: " + ", ".join(f"{kind} {count}" for kind, count in kinds.items()))
+        for item in notes[:20]:
+            where = " ".join(part for part in (item.get("ulica"), item.get("numer")) if part)
+            lines.append(f"– {item.get('rodzaj') or 'Notatka'}: {item['notatka']}" + (f" ({where})" if where else ""))
+    return "\n".join(lines)[:3000]
+
+
 # --- Polar AccessLink ------------------------------------------------------------------------------------
 
 def polar_authorize(client_id, client_secret, timeout=300):
