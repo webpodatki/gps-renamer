@@ -12,10 +12,16 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QDate, QSignalBlocker, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout)
+
+try:  # mapa w oknie (jak w oknie Sprawdź); bez Qt WebEngine — prosty podgląd śladu
+    from PySide6.QtWebEngineCore import QWebEngineSettings
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+except ImportError:  # pragma: no cover
+    QWebEngineView = None
 
 MONTHS = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień",
           "październik", "listopad", "grudzień"]
@@ -132,7 +138,7 @@ class HistoryDialog(QDialog):
         super().__init__(parent)
         from qt_home import TRACKS_STYLE, _TrackPreview
         self.setWindowTitle("Historia wycieczek")
-        self.setMinimumSize(900, 620)
+        self.setMinimumSize(1100, 640)
         self.setStyleSheet(TRACKS_STYLE + "QTableWidget::item:selected { background: #e6eef6; color: #1f4870; }")
         self.files = list(dict.fromkeys(str(path) for path in files))
         self.cache = HistoryCache(cache_path)
@@ -152,15 +158,30 @@ class HistoryDialog(QDialog):
         filters = QHBoxLayout()
         filters.setSpacing(8)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Szukaj: nazwa, rodzaj, data (np. Bażantarnia, rower, 2026-12)")
+        self.search.setPlaceholderText("Szukaj: nazwa, data (np. Bażantarnia, 2026-12)")
         self.search.textChanged.connect(lambda _t: self._fill())
         filters.addWidget(self.search, 1)
         self.source = QComboBox()
+        self.kind = QComboBox()  # rodzaj aktywności: spacer, rower, bieg…
         self.year = QComboBox()
-        for combo in (self.source, self.year):
+        for combo in (self.kind, self.source, self.year):
             combo.setMinimumWidth(130)
             combo.activated.connect(lambda _i: self._fill())
             filters.addWidget(combo)
+        self.period = QCheckBox("Okres od")
+        self.period.toggled.connect(lambda _on: self._fill())
+        filters.addWidget(self.period)
+        self.date_from, self.date_to = QDateEdit(), QDateEdit()
+        today = QDate.currentDate()
+        self.date_from.setDate(today.addMonths(-1))
+        self.date_to.setDate(today)
+        for index, edit in enumerate((self.date_from, self.date_to)):
+            edit.setCalendarPopup(True)
+            edit.setDisplayFormat("yyyy-MM-dd")
+            edit.dateChanged.connect(lambda _d: (self.period.setChecked(True), self._fill()))
+            if index:
+                filters.addWidget(QLabel("do"))
+            filters.addWidget(edit)
         outer.addLayout(filters)
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(["Data", "Nazwa", "Rodzaj", "Źródło", "Czas", "Dystans"])
@@ -176,14 +197,31 @@ class HistoryDialog(QDialog):
         for column in (0, 2, 3, 4, 5):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemSelectionChanged.connect(self._preview)
-        outer.addWidget(self.table, 1)
-        self.preview = _TrackPreview()
-        outer.addWidget(self.preview)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self.table)
+        self.map_view = None
+        self._map_file = Path(tempfile.gettempdir()) / "GPS_Renamer_historia_mapa.html"
+        if QWebEngineView is not None:  # 15.3: zaznaczone wycieczki na mapie w oknie
+            self.map_view = QWebEngineView()
+            self.map_view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+                                                  True)
+            self.map_view.setMinimumWidth(380)
+            split.addWidget(self.map_view)
+            self.preview = None
+        else:
+            self.preview = _TrackPreview()
+            split.addWidget(self.preview)
+        split.setSizes([640, 460])
+        outer.addWidget(split, 1)
+        self._map_timer = QTimer(self)
+        self._map_timer.setSingleShot(True)
+        self._map_timer.timeout.connect(self._update_map)
         buttons = QHBoxLayout()
         self.status = QLabel()
         self.status.setStyleSheet("color: #6a737c;")
         buttons.addWidget(self.status, 1)
-        self.map_btn = QPushButton("Pokaż na mapie")
+        self.map_btn = QPushButton("Mapa w przeglądarce ↗")
         self.map_btn.clicked.connect(self._show_map)
         close = QPushButton("Zamknij")
         close.clicked.connect(self.reject)
@@ -229,6 +267,8 @@ class HistoryDialog(QDialog):
         self.rows = history_rows(self.files, self.cache)
         for combo, values, first in ((self.source, sorted({r["source"] for r in self.rows if r["source"]}),
                                       "Wszystkie źródła"),
+                                     (self.kind, sorted({r["kind"] for r in self.rows if r["kind"]}),
+                                      "Wszystkie rodzaje"),
                                      (self.year, sorted({f"{r['start']:%Y}" for r in self.rows}, reverse=True),
                                       "Wszystkie lata")):
             current = combo.currentText()
@@ -244,9 +284,15 @@ class HistoryDialog(QDialog):
         text = self.search.text().strip().casefold()
         source = self.source.currentText() if self.source.currentIndex() > 0 else ""
         year = self.year.currentText() if self.year.currentIndex() > 0 else ""
+        kind = self.kind.currentText() if self.kind.currentIndex() > 0 else ""
+        first = self.date_from.date().toString("yyyy-MM-dd") if self.period.isChecked() else ""
+        last = self.date_to.date().toString("yyyy-MM-dd") if self.period.isChecked() else ""
         out = []
         for row in self.rows:
             if source and row["source"] != source or year and f"{row['start']:%Y}" != year:
+                continue
+            day = f"{row['start']:%Y-%m-%d}"
+            if kind and row["kind"] != kind or first and not first <= day <= last:
                 continue
             if text and text not in f"{row['start']:%Y-%m-%d} {row['name']} {row['kind']} {row['source']}".casefold():
                 continue
@@ -303,20 +349,40 @@ class HistoryDialog(QDialog):
 
     def _preview(self):
         paths = self._chosen()
-        self.preview.lines = self._lines(paths)
-        self.preview.update()
+        if self.preview is not None:
+            self.preview.lines = self._lines(paths)
+            self.preview.update()
+        else:
+            self._map_timer.start(250)
         self.load_btn.setEnabled(bool(paths))
         self.map_btn.setEnabled(bool(paths))
         if paths:
             chosen = [row for row in self.rows if row["path"] in paths]
             self.status.setText("Zaznaczone: " + _fmt_totals(*totals(chosen)))
 
-    def _show_map(self):
+    def _map_html(self):
         from view_map import build_route_html
         by_path = {row["path"]: row for row in self.rows}
+        paths = [p for p in self._chosen() if p in by_path]
         tracks = [{"name": f"{by_path[p]['start']:%Y-%m-%d} {by_path[p]['name']}", "color": color, "dash": dash,
-                   "points": line} for p, (color, dash, line) in zip(self._chosen(), self._lines(self._chosen()))]
-        html = build_route_html({}, track=tracks, title="GPS Renamer — historia wycieczek")
+                   "points": line} for p, (color, dash, line) in zip(paths, self._lines(paths))]
+        return build_route_html({}, track=tracks, title="GPS Renamer — historia wycieczek")
+
+    def _update_map(self):
+        if self.map_view is None:
+            return
+        if not self._chosen():
+            self.map_view.setHtml("<p style='font:13px sans-serif;color:#666;padding:20px'>"
+                                  "Zaznacz wycieczkę (albo kilka z Ctrl), aby zobaczyć ją na mapie.</p>")
+            return
+        try:
+            self._map_file.write_text(self._map_html(), encoding="utf-8")
+        except OSError:
+            return
+        self.map_view.setUrl(QUrl.fromLocalFile(str(self._map_file)))
+
+    def _show_map(self):
+        html = self._map_html()
         handle = tempfile.NamedTemporaryFile("w", suffix=".html", prefix="historia_", delete=False, encoding="utf-8")
         with handle:
             handle.write(html)

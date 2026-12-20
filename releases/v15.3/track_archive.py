@@ -1,4 +1,5 @@
-"""15.3: import archiwum tras — eksport konta ze Stravy albo Google Takeout (Fit), bez API i logowania.
+"""15.3: import archiwum tras — eksport konta ze Stravy, Google Takeout (Fit) albo Garmin Connect, bez API.
+Garmin: eksport konta ma pliki aktywności w ZIP-ach wewnątrz ZIP-a (UploadedFiles_….zip) — też są czytane.
 
 Z archiwum ZIP brane są tylko pliki tras (.gpx, .tcx, .fit, także spakowane .gz). Trafiają do folderu obok
 archiwum (nazwa archiwum bez .zip), który staje się kolekcją tras. Strava: nazwy z activities.csv
@@ -64,6 +65,26 @@ def strava_names(archive):
     return out
 
 
+def _members(archive, depth=0):
+    """(info, odczyt, info) dla plików archiwum, także z ZIP-ów w środku (eksport Garmina) — do 2 poziomów."""
+    for info in archive.infolist():
+        if info.is_dir():
+            continue
+        if info.filename.casefold().endswith(".zip") and depth < 2:
+            try:
+                with zipfile.ZipFile(io.BytesIO(archive.read(info))) as inner:
+                    yield from list(_members(inner, depth + 1))
+            except zipfile.BadZipFile:
+                pass
+            continue
+        if depth:  # ZIP w środku jest zamykany po przejściu — czytamy od razu (tylko pliki tras)
+            if _track_suffix(info.filename)[0]:
+                data = archive.read(info)
+                yield info, (lambda d=data: d), info
+            continue
+        yield info, (lambda a=archive, i=info: a.read(i)), info
+
+
 def import_archive(zip_path, target=None):
     """Wyjmuje trasy z archiwum. Zwraca (folder kolekcji, nowe pliki, pominięte — już były)."""
     zip_path = Path(zip_path)
@@ -72,15 +93,16 @@ def import_archive(zip_path, target=None):
     added, skipped = [], 0
     with zipfile.ZipFile(zip_path) as archive:
         names = strava_names(archive)
+        listing = [name.casefold() for name in archive.namelist()]
         if names:
             source = "Strava"
-        elif any("/fit/" in name.casefold() or name.casefold().startswith("fit/") for name in archive.namelist()):
+        elif any("/fit/" in name or name.startswith("fit/") for name in listing):
             source = source or "Google Fit"
+        elif any("di_connect" in name or "garmin" in name for name in listing):
+            source = source or "Garmin"
         target.mkdir(parents=True, exist_ok=True)
         used = set()
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
+        for _info, data_fn, info in _members(archive):
             suffix, packed = _track_suffix(info.filename)
             if suffix is None:
                 continue
@@ -100,7 +122,7 @@ def import_archive(zip_path, target=None):
             if out.exists():
                 skipped += 1
                 continue
-            data = archive.read(info)
+            data = data_fn()
             if packed:
                 data = gzip.decompress(data)
             if suffix == ".tcx":

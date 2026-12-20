@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """15.3: projekt QGIS z podkładami (.qgz) i import archiwum tras (Strava / Google Takeout)."""
 import gzip
+import io
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -133,3 +134,15 @@ def test_history_rows(tmp_path):
     count, km, hours = qt_history.totals(rows)
     assert count == 2 and km > 0.5 and abs(hours - 0.1) < 0.01
     assert qt_history._fmt_totals(2, 1.25, 0.1).startswith("2 wycieczki · 1,2")
+
+
+def test_garmin_nested_zip(tmp_path):
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as zf:
+        zf.writestr("123_ACTIVITY.fit", b"fit")
+        zf.writestr("readme.txt", "x")
+    archive = tmp_path / "garmin_export.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_0-_Part1.zip", inner.getvalue())
+    _, added, _ = track_archive.import_archive(archive)
+    assert [Path(p).name for p in added] == ["Garmin - 123_ACTIVITY.fit"]
