@@ -134,7 +134,10 @@ const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:
 const topo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
 const aerial=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
 const orto=L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',{layers:'Raster',format:'image/jpeg',maxZoom:20,attribution:'Geoportal'});
-osm.addTo(map);L.control.layers({'Mapa (OpenStreetMap)':osm,'Mapa turystyczna (Esri)':topo,'Zdjęcie lotnicze (Esri)':aerial,'Ortofotomapa (Geoportal)':orto}).addTo(map);
+const cyclosm=L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:20,subdomains:'abc',attribution:'CyclOSM · © OpenStreetMap'});
+const bike=L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{maxZoom:18,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
+const hike=L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',{maxZoom:18,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
+osm.addTo(map);L.control.layers({'Mapa (OpenStreetMap)':osm,'Mapa rowerowa (CyclOSM)':cyclosm,'Mapa turystyczna (Esri)':topo,'Zdjęcie lotnicze (Esri)':aerial,'Ortofotomapa (Geoportal)':orto},{'Szlaki rowerowe':bike,'Szlaki piesze':hike}).addTo(map);
 const bounds=[];
 D.lines.forEach(l=>{if(l.length<2)return;L.polyline(l,{color:'ACC',weight:4,opacity:.85,dashArray:D.dashed?'6 8':null}).addTo(map);l.forEach(p=>bounds.push(p));});
 D.lines.forEach(l=>{if(!l.length)return;L.circleMarker(l[0],{radius:6,color:'ACC',fillColor:'ACC',fillOpacity:1}).addTo(map);

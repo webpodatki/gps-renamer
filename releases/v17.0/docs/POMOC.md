@@ -25,6 +25,9 @@ Przy pierwszym uruchomieniu prowadzi Cię kreator **Pierwsze kroki** (można go 
 5. Zaznacz najładniejsze zdjęcia gwiazdką (**☆ Ulubione** albo klawisz **U**) — będą okładką wycieczki.
 6. Kliknij **Zatwierdź i nadaj nazwy**. Program poszuka nazw miejsc (chwilę to trwa przy pierwszej wycieczce w nowej okolicy) i pokaże podgląd: stara nazwa → nowa. **Zmień nazwy** — gotowe. **Cofnij nazwy** przywraca poprzednie.
 
+### Mapa i szlaki
+Przycisk warstw w prawym górnym rogu mapy: podkłady (OpenStreetMap, **Mapa rowerowa CyclOSM**, mapa turystyczna, zdjęcie lotnicze, ortofotomapa) i nakładki **Szlaki rowerowe** oraz **Szlaki piesze** z całej Polski (OpenStreetMap, waymarkedtrails.org). Mapy potrzebują internetu.
+
 ### Nazwy
 `Data - Miejscowość - Miejsce - 001.jpg`, np. `2026-08-14 - Wetlina - Połonina Wetlińska - 001.jpg`. Miejsce pochodzi z urzędowego rejestru nazw geograficznych (PRNG, Geoportal: szczyty, przełęcze, jeziora, polany…), a gdy go brak — z OpenStreetMap. W górach, z dala od wsi, nazwa ma samo miejsce. Zdjęcie bez miejsca (poza trasą, bez GPS) dostaje „Bez miejsca” — lepiej przeciągnij je na trasę. W podglądzie możesz dodać **aparat** do nazwy (przydaje się, gdy zdjęcia są z telefonu i z aparatu). Pole **Zapisz w zdjęciu ulubione i oryginalną nazwę pliku** zapisuje 5 gwiazdek (widać w Eksploratorze Windows) i pierwotną nazwę pliku w danych XMP zdjęcia.
 

@@ -40,6 +40,9 @@
 - **Oryginalna nazwa pliku zapisana w zdjęciu** (XMP `xmpMM:PreservedFileName`) — zostaje pierwsza nazwa, także po kolejnych zmianach. Obraz nie jest ponownie kompresowany, data pliku zostaje.
 - **Cofnij nazwy** — przywraca poprzednie nazwy całej wycieczki.
 
+## Mapa
+- **Szlaki rowerowe i piesze w całej Polsce** — nakładki na mapie wycieczki (przycisk warstw w rogu mapy), z OpenStreetMap (waymarkedtrails.org). Nowy podkład **Mapa rowerowa (CyclOSM)**: drogi rowerowe, ścieżki, parkingi i serwisy rowerowe.
+
 ## Eksport i opis
 - **Eksport: KML i GPX** (Więcej) — trasa i pinezki zdjęć (KML z miniaturą i opisem miejsca, ulubione jako gwiazdki) do Google Earth, „Moich map” Google, Mapy.com albo QGIS.
 - **Opis → Intervals.icu** — gdy wycieczka pochodzi z Intervals.icu: opis aktywności dostaje liczbę zdjęć, ulubione i miejsca po kolei; pole „Wysyłaj sam po każdym nadaniu nazw”.
