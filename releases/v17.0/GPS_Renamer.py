@@ -2189,8 +2189,8 @@ class GPSRenamerApp:
         QTimer.singleShot(3000, self._start_update_check)
         if self.app_mode == "trips":
             self.set_mode("trips", save=False)
-            if not settings_data.get("welcome_done") and not settings_data.get("photo_folders"):
-                QTimer.singleShot(700, self.trips_page.run_welcome)  # 17.0: kreator „Pierwsze kroki” na start
+            # 17.0: kreator „Pierwsze kroki” — uruchamia go main() dopiero po zamknięciu ekranu powitalnego
+            self.wants_welcome = not settings_data.get("welcome_done") and not settings_data.get("photo_folders")
         if "app_mode" not in settings_data:  # nowa instalacja = Wycieczki, aktualizacja z 16.x = Teren — na stałe
             _save_user_setting("app_mode", self.app_mode)
 
@@ -4433,7 +4433,10 @@ def main():
             application.processEvents()
             time.sleep(0.03)
         splash.finish(root)
+        splash.close()
     root.show()
+    if getattr(controller, "wants_welcome", False):  # kreator nad głównym oknem, nigdy pod ekranem powitalnym
+        QTimer.singleShot(300, controller.trips_page.run_welcome)
     return application.exec()
 
 

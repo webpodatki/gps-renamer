@@ -294,8 +294,19 @@ def test_mode_switch_in_window_keeps_terrain_template(tmp_path, monkeypatch):
     controller.set_mode("terrain")
     saved = json.loads(settings_file.read_text(encoding="utf-8"))
     assert saved["app_mode"] == "terrain" and saved["name_order"] == "date_place" and saved["name_camera"] is False
+    assert not getattr(controller, "wants_welcome", False)
     controller.trips_page.shutdown()
     root.close()
+    # nowa instalacja: kreator czeka na main() (po ekranie powitalnym), nie startuje sam z zegara
+    settings_file.write_text("{}", encoding="utf-8")
+    called = []
+    monkeypatch.setattr(G.QTimer, "singleShot", lambda *a: called.append(a))
+    fresh_root = QWidget()
+    fresh = G.GPSRenamerApp(fresh_root)
+    assert fresh.app_mode == "trips" and fresh.wants_welcome
+    assert not any(getattr(a[-1], "__name__", "") == "run_welcome" for a in called)
+    fresh.trips_page.shutdown()
+    fresh_root.close()
     app.processEvents()
 
 
