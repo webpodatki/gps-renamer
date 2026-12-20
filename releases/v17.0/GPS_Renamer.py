@@ -1923,8 +1923,7 @@ class GPSRenamerApp:
         top = QHBoxLayout(header)
         top.setContentsMargins(16, 8, 10, 8)
         top.setSpacing(8)
-        for text, name in (("GPS Renamer", "brand"), (APP_VERSION, "brandVersion"),
-                           ("Zdjęcia · Lokalizacje · Trasy · Dokumentacja", "brandSub")):
+        for text, name in (("GPS Renamer", "brand"), (APP_VERSION, "brandVersion")):  # 17.0: tryb mówi przełącznik
             caption = QLabel(text)
             caption.setObjectName(name)
             top.addWidget(caption)
@@ -1937,7 +1936,8 @@ class GPSRenamerApp:
         self.update_link.hide()
         top.addWidget(self.update_link)
         button(top, "⇄ Zmień kolejność w nazwach", self.show_reorder)  # 15.1
-        settings_btn = button(top, "Ustawienia nazwy i wyszukiwania", self.show_settings)
+        settings_btn = button(top, "Ustawienia", self.show_settings)
+        settings_btn.setToolTip("Ustawienia nazwy i wyszukiwania")
         settings_btn.setIcon(line_icon("gear", "#3a4450"))
         self.stats_btn = button(top, "Statystyki aparatów", self.show_camera_stats)
         button(top, "Pomoc", self.show_help)
