@@ -74,4 +74,5 @@ $sums = foreach ($file in @($setup, $portable)) {
 }
 [IO.File]::WriteAllLines((Join-Path $output 'SHA256SUMS.txt'), [string[]]$sums)
 Remove-Item -LiteralPath $scratch -Recurse -Force
+Remove-Item -LiteralPath (Join-Path $output $name) -Recurse -Force  # folder programu jest już w ZIP-ie
 $sums
