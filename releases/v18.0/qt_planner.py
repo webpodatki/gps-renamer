@@ -24,7 +24,7 @@ from qt_trips import ACC, SOFT, TRIPS_STYLE, TripMap
 
 KEYS_SERVICE = "Trasy"
 PLANNER_STYLE = TRIPS_STYLE + f"""
-QPushButton#mode {{ min-height: 44px; padding: 2px 4px; }}
+QPushButton#mode {{ min-height: 26px; padding: 2px 6px; }}
 QPushButton#mode:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QPushButton#tool:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QLabel#big {{ font-size: 13pt; font-weight: 600; }}
