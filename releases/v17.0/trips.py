@@ -460,11 +460,14 @@ def shift_text(seconds):
     return f"{sign}{minutes} min" if minutes else f"{sign}{seconds} s"
 
 
-def apply_to_camera(trip, path, camera):
-    """„Przesuń wszystkie z tego aparatu” — poprawka jednego zdjęcia staje się poprawką zegara aparatu."""
+def apply_to_camera(trip, path, camera, camera_paths=()):
+    """„Przesuń wszystkie z tego aparatu” — poprawka jednego zdjęcia staje się poprawką zegara aparatu.
+    camera_paths — zdjęcia tego samego aparatu: ich ręczne poprawki zmniejszamy o tyle samo, żeby zostały na miejscu
+    (zdjęć z innych aparatów nie ruszamy)."""
     seconds = trip["photo_offsets"].pop(path, 0)
     trip["offsets"][camera] = trip["offsets"].get(camera, 0) + seconds
-    for other in list(trip["photo_offsets"]):
+    same = set(camera_paths)
+    for other in [p for p in trip["photo_offsets"] if p in same]:
         trip["photo_offsets"][other] -= seconds
         if trip["photo_offsets"][other] == 0:
             del trip["photo_offsets"][other]

@@ -92,8 +92,12 @@ def test_trip_from_track_photos_on_route_drag_and_camera_clock(tmp_path):
     trip["photo_offsets"][entries[0]["path"]] = seconds
     assert trips.shift_text(seconds) == "+4 min"
     # „Przesuń wszystkie z tego aparatu” — poprawka zegara aparatu EOS R6
-    trips.apply_to_camera(trip, entries[0]["path"], entries[0]["camera"])
-    assert trip["offsets"] == {"Google EOS R6": 240} and not trip["photo_offsets"]
+    trip["photo_offsets"][entries[1]["path"]] = 60  # ręczna poprawka zdjęcia z telefonu (inny aparat)
+    trip["photo_offsets"][entries[2]["path"]] = 300  # i drugiego zdjęcia z EOS R6
+    trips.apply_to_camera(trip, entries[0]["path"], entries[0]["camera"], [entries[0]["path"], entries[2]["path"]])
+    assert trip["offsets"] == {"Google EOS R6": 240}
+    assert trip["photo_offsets"] == {entries[1]["path"]: 60, entries[2]["path"]: 60}  # telefon bez zmian
+    del trip["photo_offsets"][entries[1]["path"]], trip["photo_offsets"][entries[2]["path"]]
     placed = trips.place_photos(trip, entries, track)
     assert abs([i for i in placed if i["path"] == entries[0]["path"]][0]["lat"] - 49.147) < 1e-6
 

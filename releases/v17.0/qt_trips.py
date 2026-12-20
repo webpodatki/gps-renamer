@@ -1275,7 +1275,8 @@ class TripsPage(QWidget):
         if not self._last_shift:
             return
         path, _previous, camera = self._last_shift
-        seconds = core.apply_to_camera(self.trip, path, camera)
+        same = [e["path"] for e in self.entries if (e.get("camera") or "") == camera]
+        seconds = core.apply_to_camera(self.trip, path, camera, same)
         self.store.save()
         self._last_shift = None
         self.shift_bar.hide()
