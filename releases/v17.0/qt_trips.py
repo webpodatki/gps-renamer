@@ -135,8 +135,8 @@ const topo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wor
 const aerial=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
 const orto=L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',{layers:'Raster',format:'image/jpeg',maxZoom:20,attribution:'Geoportal'});
 const cyclosm=L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:20,subdomains:'abc',attribution:'CyclOSM · © OpenStreetMap'});
-const bike=L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{maxZoom:18,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
-const hike=L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',{maxZoom:18,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
+const bike=L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{maxNativeZoom:18,maxZoom:20,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
+const hike=L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',{maxNativeZoom:18,maxZoom:20,opacity:0.8,attribution:'Szlaki: waymarkedtrails.org · © OpenStreetMap'});
 osm.addTo(map);L.control.layers({'Mapa (OpenStreetMap)':osm,'Mapa rowerowa (CyclOSM)':cyclosm,'Mapa turystyczna (Esri)':topo,'Zdjęcie lotnicze (Esri)':aerial,'Ortofotomapa (Geoportal)':orto},{'Szlaki rowerowe':bike,'Szlaki piesze':hike}).addTo(map);
 const bounds=[];
 D.lines.forEach(l=>{if(l.length<2)return;L.polyline(l,{color:'ACC',weight:4,opacity:.85,dashArray:D.dashed?'6 8':null}).addTo(map);l.forEach(p=>bounds.push(p));});
@@ -149,7 +149,9 @@ D.photos.forEach((p,i)=>{if(p.lat==null)return;const m=L.marker([p.lat,p.lon],{i
 m.on('click',()=>console.log('GPSR|pick|'+i));
 m.on('dragend',e=>{const ll=e.target.getLatLng();console.log('GPSR|drag|'+i+'|'+ll.lat+'|'+ll.lng);});
 m.addTo(map);M[i]=m;bounds.push([p.lat,p.lon]);});
-if(bounds.length)map.fitBounds(bounds,{padding:[30,30]});else map.setView([52.1,19.4],6);
+let moved=false;['mousedown','wheel','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>{moved=true;},{capture:true,passive:true}));
+function fit(){map.invalidateSize({animate:false});if(bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17,animate:false});else map.setView([52.1,19.4],6);}
+fit();window.addEventListener('resize',()=>{if(!moved)fit();});
 function select(i){if(SEL>=0&&M[SEL])M[SEL].setIcon(ic(D.photos[SEL],false));SEL=i;if(M[i]){M[i].setIcon(ic(D.photos[i],true));
 M[i].setZIndexOffset(1000);if(!map.getBounds().contains(M[i].getLatLng()))map.panTo(M[i].getLatLng());}}
 function moveTo(i,lat,lon,u){D.photos[i].lat=lat;D.photos[i].lon=lon;D.photos[i].u=u;if(M[i]){M[i].setLatLng([lat,lon]);M[i].setIcon(ic(D.photos[i],i==SEL));}}
@@ -1573,6 +1575,8 @@ class TripsPage(QWidget):
         QTimer.singleShot(150, poll)
 
     def shutdown(self):
+        if getattr(self, "_cancel", None) is not None:  # szukanie nazw w toku — wątki kończą się od razu
+            self._cancel.set()
         self.map.close_bridge()
         self.store.save()
         self.index.save()
