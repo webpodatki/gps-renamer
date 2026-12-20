@@ -26,12 +26,20 @@ WMS_LAYERS = [
      "image/png", False),
     ("wody", "Wody — mapa hydrograficzna (Geoportal)",
      "https://mapy.geoportal.gov.pl/wss/service/img/guest/HYDRO/MapServer/WMSServer", ["Raster"], "image/png", False),
+    # 15.3: dodatkowe, wyłączone na start
+    ("topo", "Mapa topograficzna (Geoportal)",
+     "https://mapy.geoportal.gov.pl/wss/service/img/guest/TOPO/MapServer/WMSServer", ["Raster"], "image/png", False),
+    ("budynki", "Budynki z ewidencji (KIEG)",
+     "https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow", ["budynki"], "image/png", False),
+    ("adresy", "Punkty adresowe i ulice (PRG)",
+     "https://mapy.geoportal.gov.pl/wss/ext/KrajowaIntegracjaNumeracjiAdresowej", ["prg-adresy", "prg-ulice"],
+     "image/png", False),
     ("lasy", "Lasy — oddziały (Bank Danych o Lasach)",
      "https://mapserver.bdl.lasy.gov.pl/ArcGIS/services/WMS_BDL/mapserver/WMSServer",
      ["0", "1", "2", "3", "4", "5"], "image/png", False),
 ]
 OSM = ("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", True)
-DATA_LAYERS = [("zdjecia", "Zdjęcia", "Point"), ("obiekty", "Obiekty z listy", "Point"), ("trasy", "Trasy", "Line")]
+DATA_LAYERS = [("kontrola_obchodu", "Kontrola obchodu — bez zdjęcia", "Point"), ("zdjecia", "Zdjęcia", "Point"), ("obiekty", "Obiekty z listy", "Point"), ("trasy", "Trasy", "Line")]
 
 
 def project_path(gpkg_path):
@@ -155,7 +163,8 @@ def write(gpkg_path, srs, force=False):
     if path.exists() and not force:
         return None
     layers, extent = gpkg_layers(gpkg_path)
-    styles = {"zdjecia": geopackage.PHOTO_QML, "obiekty": geopackage.OBJECT_QML, "trasy": geopackage.TRACK_QML}
+    styles = {"zdjecia": geopackage.PHOTO_QML, "obiekty": geopackage.OBJECT_QML, "trasy": geopackage.TRACK_QML,
+              "kontrola_obchodu": geopackage.WALK_QML}
     text = build(Path(gpkg_path).name, srs, extent, layers, styles)
     temporary = path.with_name(path.name + ".tmp")
     with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:

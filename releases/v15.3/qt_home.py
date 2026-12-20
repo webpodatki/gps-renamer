@@ -1000,6 +1000,10 @@ class TracksDialog(QDialog):
         line.setStyleSheet("color: #e3e5e7;")
         outer.addWidget(line)
         buttons = QHBoxLayout()
+        history = QPushButton("Historia wycieczek…")  # 15.3: wszystkie trasy ze wszystkich kolekcji
+        history.setMinimumWidth(150)
+        history.clicked.connect(self._history)
+        buttons.addWidget(history)
         buttons.addWidget(_hint("Kolory aparatów (punkty zdjęć) zostają jak dotąd."), 1)
         cancel = QPushButton("Anuluj")
         cancel.clicked.connect(self.reject)
@@ -1091,6 +1095,28 @@ class TracksDialog(QDialog):
         self._fill()
         QMessageBox.information(self, "Archiwum tras", f"Nowe trasy: {len(added)}"
                                 + (f", już były: {skipped}" if skipped else "") + f".\nFolder: {folder}")
+
+    def _history(self):
+        """15.3: okno „Historia wycieczek” — zaznaczone tam trasy trafiają na listę (✔) do wczytania."""
+        import os
+        from qt_history import HistoryDialog
+        files = [path for item in self.collections for path in self._files(item)]
+        if not files:
+            QMessageBox.information(self, "Historia wycieczek", "Najpierw dodaj kolekcję tras "
+                                    "(folder, pliki albo archiwum ZIP ze Stravy / Google).")
+            return
+        root = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "GPS_Renamer"
+        dialog = HistoryDialog(self, files, root / "historia_tras.json", self.styles)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected:
+            return
+        self.selected.update(dialog.selected)
+        first = dialog.selected[0].casefold()
+        index = next((i for i, item in enumerate(self.collections)
+                      if first in {p.casefold() for p in self._files(item)}), None)
+        if index is not None:
+            self._fill_combo(index)
+        self.days_only.setChecked(False)
+        self._fill()
 
     def _remove_collection(self):
         item = self.current()

@@ -3461,7 +3461,7 @@ class Workbench(QDialog):
             except Exception:
                 points = []
         if not points:
-            self.open_result_file("save_geopackage", "GeoPackage dla QGIS")
+            self.open_result_file("save_qgis_project", "Projekt QGIS")
             return
         self.qgis_open_btn.setEnabled(False)
         state = {"done": 0, "total": len(points), "finished": False}
@@ -3484,7 +3484,7 @@ class Workbench(QDialog):
                 QTimer.singleShot(300, poll)
                 return
             self.qgis_open_btn.setEnabled(True)
-            self.open_result_file("save_geopackage", "GeoPackage dla QGIS")
+            self.open_result_file("save_qgis_project", "Projekt QGIS")
         poll()
 
     def open_pdf_now(self):

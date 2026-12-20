@@ -36,7 +36,7 @@ def test_project_layers_and_basemaps(tmp_path):
     assert layers["OpenStreetMap"] == "Qt::Checked"
     assert layers["Ortofotomapa standardowa (Geoportal, cała Polska)"] == "Qt::Checked"
     unchecked = [name for name, state in layers.items() if state == "Qt::Unchecked"]
-    assert len(unchecked) == 4  # orto HR, działki, wody, lasy
+    assert len(unchecked) == 7  # orto HR, działki, wody, topo, budynki, adresy, lasy
     sources = [node.text for node in root.iter("datasource")]
     assert "./GPS_Renamer_QGIS.gpkg|layername=zdjecia" in sources
     assert any("StandardResolution" in s and "layers=Raster" in s for s in sources)
@@ -82,3 +82,54 @@ def test_google_takeout(tmp_path):
         zf.writestr("Takeout/Fit/All Sessions/a.json", "{}")
     _, added, _ = track_archive.import_archive(archive)
     assert [Path(p).name for p in added] == ["Google Fit - 2026-12-13T09_00_00+01_00_WALKING.tcx"]
+
+
+def test_photo_time_and_temporal(tmp_path):
+    assert geopackage.photo_time({"data": "2026-12-13", "godzina": "12-57"}) == "2026-12-13T12:57:00"
+    assert geopackage.photo_time({"data": "2026-12-13", "godzina": "09:05:07"}) == "2026-12-13T09:05:07"
+    assert geopackage.photo_time({"data": "", "godzina": "1"}) is None
+    gpkg = geopackage.write(tmp_path / "GPS_Renamer_QGIS.gpkg",
+                            [{"lat": 54.16, "lon": 19.40, "data": "2026-12-13", "godzina": "12:57"}], [])
+    headers, rows = geopackage.read_table(gpkg, "zdjecia")
+    assert rows[0][headers.index("czas")] == "2026-12-13T12:57:00"
+    assert 'startField="czas"' in geopackage.PHOTO_QML and 'endField="czas_do"' in geopackage.TRACK_QML
+
+
+def test_walk_check_layer_and_pdf(tmp_path):
+    track = {"points": [(54.1600, 19.4000), (54.1605, 19.4000), (54.1610, 19.4000)], "nazwa": "Obchód"}
+    objects = [{"lat": 54.1605, "lon": 19.4003, "fid_obiektu": "1", "stan": "brak zdjęcia"},   # ~20 m od śladu
+               {"lat": 54.1605, "lon": 19.4100, "fid_obiektu": "2", "stan": "brak zdjęcia"},   # ~650 m
+               {"lat": 54.1605, "lon": 19.4001, "fid_obiektu": "3", "stan": "udokumentowany"}]
+    checked = geopackage.walk_check(objects, [track])
+    assert [o["obchod"] for o in checked] == [geopackage.WALK_NEAR, geopackage.WALK_FAR, geopackage.WALK_DONE]
+    assert 15 < checked[0]["odl_trasa_m"] < 30 and checked[1]["odl_trasa_m"] > 500
+    assert "obchod" not in geopackage.walk_check(objects, [])[0]
+    gpkg = geopackage.write(tmp_path / "GPS_Renamer_QGIS.gpkg", [], objects, tracks=[track])
+    headers, rows = geopackage.read_table(gpkg, "kontrola_obchodu")
+    assert {r[headers.index("fid_obiektu")] for r in rows} == {"1", "2"}
+    import report_pdf
+    text = report_pdf.build_html(folder=tmp_path, photos=[], objects=checked)
+    assert "Kontrola obchodu" in text and "poza trasą" in text
+
+
+def test_history_rows(tmp_path):
+    import qt_history
+    archive = tmp_path / "export_1.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("activities.csv", "Activity ID,Activity Date,Activity Name,Activity Type,Filename\n"
+                                      "1,\"Dec 13, 2026, 9:00:00 AM\",Bażantarnia,Walk,activities/1.gpx\n"
+                                      "2,\"Nov 2, 2026, 9:00:00 AM\",Do pracy,Ride,activities/2.gpx\n")
+        zf.writestr("activities/1.gpx", GPX)
+        zf.writestr("activities/2.gpx", GPX.replace("2026-12-13", "2026-11-02"))
+    folder, added, _ = track_archive.import_archive(archive)
+    assert qt_history.describe(added[0]) == ("spacer", "Bażantarnia")
+    assert qt_history.describe("x/2026-12-13T09_00_00+01_00_WALKING.tcx")[0] == "spacer"
+    cache = qt_history.HistoryCache(tmp_path / "cache.json")
+    for path in added:
+        cache.compute(path)
+    cache.save()
+    rows = qt_history.history_rows(added, qt_history.HistoryCache(tmp_path / "cache.json"))
+    assert [r["kind"] for r in rows] == ["spacer", "rower"] and rows[0]["source"] == "Strava"
+    count, km, hours = qt_history.totals(rows)
+    assert count == 2 and km > 0.5 and abs(hours - 0.1) < 0.01
+    assert qt_history._fmt_totals(2, 1.25, 0.1).startswith("2 wycieczki · 1,2")

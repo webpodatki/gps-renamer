@@ -1587,11 +1587,21 @@ class WorkbenchBackend:
                 pass
         return path
 
+    def save_qgis_project(self):
+        """15.3: przycisk „QGIS” — zapis GeoPackage i otwarcie projektu z podkładami (gdy jest), inaczej GPKG."""
+        import qgis_project
+        path = self.save_geopackage()
+        project = qgis_project.project_path(path)
+        return project if project.exists() else path
+
     def save_pdf_report(self):
         """15.0: raport PDF z kontrolą kompletności (Qt — bez dodatkowych bibliotek)."""
         from report_pdf import write_report
         photos, items = self.export_items()
         project = getattr(self.app, "project", None)
+        import geopackage
+        layers_fn = getattr(self.app, "track_layers", None)
+        items = geopackage.walk_check(items, layers_fn(for_qgis=True) if callable(layers_fn) else [])  # 15.3
         return write_report(self.pdf_path(), folder=self.folder, photos=photos, objects=items,
                             list_name=project.objects.name if project is not None else "", version=APP_VERSION)
 
@@ -3472,7 +3482,8 @@ class GPSRenamerApp:
                 item.update(nazwa=part.name, plik=str(path), zrodlo=track_source(path) if Path(path).is_file() else "",
                             data=f"{start:%Y-%m-%d}", od=f"{start:%H:%M}", do=f"{end:%H:%M}",
                             dystans_km=round(part.length_m() / 1000, 2), kolor=style["color"],
-                            linia="przerywana" if style["dash"] else "ciągła")
+                            linia="przerywana" if style["dash"] else "ciągła",
+                            czas_od=f"{start:%Y-%m-%dT%H:%M:%S}", czas_do=f"{end:%Y-%m-%dT%H:%M:%S}")  # 15.3
             out.append(item)
         return out
 

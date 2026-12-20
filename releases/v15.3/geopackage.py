@@ -14,6 +14,7 @@ Odczyt: dowolna warstwa punktów lub poligonów z pliku .gpkg jako tabela listy 
 (kolumny atrybutów + lat/lon środka obiektu w WGS84)."""
 import math
 import os
+import re
 import sqlite3
 import struct
 import tempfile
@@ -30,10 +31,13 @@ PHOTO_FIELDS = [("nazwa", "TEXT"), ("sciezka", "TEXT"), ("data", "TEXT"), ("godz
                 # 15.0: działka i las w osobnych kolumnach (z ULDK GUGiK i Banku Danych o Lasach)
                 ("dzialka_id", "TEXT"), ("dzialka_nr", "TEXT"), ("obreb", "TEXT"), ("gmina", "TEXT"),
                 ("las_adres", "TEXT"), ("nadlesnictwo", "TEXT"), ("lesnictwo", "TEXT"), ("oddzial", "TEXT"),
-                ("obszar", "TEXT")]
+                ("obszar", "TEXT"),
+                ("czas", "DATETIME")]  # 15.3: data i godzina zdjęcia — oś czasu w QGIS (Kontroler czasu)
 OBJECT_FIELDS = [("fid_obiektu", "TEXT"), ("typ", "TEXT"), ("miejscowosc", "TEXT"), ("ulica", "TEXT"),
                  ("numer", "TEXT"), ("stan", "TEXT"), ("liczba_zdjec", "INTEGER"), ("data_zdjec", "TEXT"),
-                 ("notatka", "TEXT")]
+                 ("notatka", "TEXT"),
+                 # 15.3: kontrola obchodu — odległość do najbliższego śladu trasy i wynik
+                 ("odl_trasa_m", "REAL"), ("obchod", "TEXT")]
 PL1992_WKT = ('PROJCS["ETRF2000-PL / CS92",GEOGCS["ETRF2000-PL",DATUM["ETRF2000_Poland",SPHEROID["GRS 1980",'
               '6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],'
               'PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",19],'
@@ -43,7 +47,51 @@ PL1992_WKT = ('PROJCS["ETRF2000-PL / CS92",GEOGCS["ETRF2000-PL",DATUM["ETRF2000_
 
 PL2000_ZONES = {2176: (5, 15), 2177: (6, 18), 2178: (7, 21), 2179: (8, 24)}  # EPSG: (strefa, południk osiowy)
 TRACK_FIELDS = [("nazwa", "TEXT"), ("plik", "TEXT"), ("zrodlo", "TEXT"), ("data", "TEXT"), ("od", "TEXT"),
-                ("do", "TEXT"), ("dystans_km", "REAL"), ("kolor", "TEXT"), ("linia", "TEXT")]
+                ("do", "TEXT"), ("dystans_km", "REAL"), ("kolor", "TEXT"), ("linia", "TEXT"),
+                ("czas_od", "DATETIME"), ("czas_do", "DATETIME")]  # 15.3: oś czasu w QGIS
+WALK_RADIUS_M = 50  # 15.3: obiekt dalej niż tyle od każdego śladu = „poza trasą”
+WALK_NEAR = "trasa obok — brak zdjęcia"
+WALK_FAR = "poza trasą"
+WALK_DONE = "sfotografowany"
+
+
+def photo_time(item):
+    """15.3: „RRRR-MM-DDTGG:MM:SS” z pól data i godzina (godzina też jako GG-MM albo GG:MM)."""
+    date = re.sub(r"[^0-9]", "-", str(item.get("data") or "")).strip("-")
+    hour = re.findall(r"\d+", str(item.get("godzina") or ""))
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not hour:
+        return None
+    hour = (hour + ["0", "0"])[:3]
+    return f"{date}T{int(hour[0]):02d}:{int(hour[1]):02d}:{int(hour[2]):02d}"
+
+
+def walk_check(objects, tracks, radius_m=WALK_RADIUS_M):
+    """15.3: kontrola obchodu — kopie obiektów z polami odl_trasa_m (do najbliższego punktu śladu) i obchod.
+    Bez tras: pola puste. Obiekt ze zdjęciem = „sfotografowany”."""
+    points = [(lat, lon) for track in tracks or () for lat, lon in track.get("points") or ()]
+    grid = {}  # siatka ~0,001° — szybkie szukanie punktów śladu w pobliżu obiektu
+    for lat, lon in points:
+        grid.setdefault((int(lat * 1000), int(lon * 1000)), []).append((lat, lon))
+    sample = points[::20] or points
+    out = []
+    for item in objects:
+        item = dict(item)
+        if points and item.get("lat") is not None and item.get("lon") is not None:
+            lat, lon = float(item["lat"]), float(item["lon"])
+            k = math.cos(math.radians(lat))
+            cell = (int(lat * 1000), int(lon * 1000))
+            near = [p for dy in (-1, 0, 1) for dx in (-1, 0, 1) for p in grid.get((cell[0] + dy, cell[1] + dx), ())]
+            best = min(math.hypot((plat - lat) * 111320, (plon - lon) * 111320 * k) for plat, plon in near or sample)
+            if near and best > radius_m:  # sąsiednie komórki mogą nie zawierać najbliższego punktu
+                best = min(best, min(math.hypot((plat - lat) * 111320, (plon - lon) * 111320 * k)
+                                     for plat, plon in sample))
+            item["odl_trasa_m"] = round(best, 1)
+            if item.get("stan") != "brak zdjęcia":
+                item["obchod"] = WALK_DONE
+            else:
+                item["obchod"] = WALK_NEAR if best <= radius_m else WALK_FAR
+        out.append(item)
+    return out
 
 
 def pl2000_zone(lon):
@@ -332,9 +380,15 @@ def write(path, photos, objects=(), srs=SRS_PL1992, tracks=()):
                     x, y = project(float(item["lat"]), float(item["lon"]))
                     out.append((x, y, item))
                 return out
+            photos = [dict(item, czas=item.get("czas") or photo_time(item)) for item in photos]
+            objects = walk_check(objects, tracks)
             _layer(db, "zdjecia", "Zdjęcia (GPS Renamer)", PHOTO_FIELDS, features(photos), PHOTO_QML, now, srs)
             _layer(db, "obiekty", "Obiekty z listy (GPS Renamer)", OBJECT_FIELDS, features(objects), OBJECT_QML,
                    now, srs)
+            missing = [item for item in objects if item.get("obchod") in (WALK_NEAR, WALK_FAR)]
+            if missing:  # 15.3: obiekty bez zdjęcia — przy trasie (pomarańczowe) albo poza nią (czerwone)
+                _layer(db, "kontrola_obchodu", "Kontrola obchodu — obiekty bez zdjęcia (GPS Renamer)", OBJECT_FIELDS,
+                       features(missing), WALK_QML, now, srs)
             lines = [([project(lat, lon) for lat, lon in track["points"]], track)
                      for track in tracks if len(track.get("points") or []) > 1]
             if lines:
@@ -390,7 +444,10 @@ PHOTO_QML = (QML_HEAD + _categorized("stan", [("zapisane", STATE_COLORS["zapisan
                                               ("zatwierdzony", STATE_COLORS["zatwierdzony"]),
                                               ("wybrany", STATE_COLORS["wybrany"])], "arrow", 5, "kierunek")
              + ATTACHMENT + '<mapTip>[% "nazwa" %]&lt;br&gt;&lt;img src="file:///[% replace("sciezka", \'\\\\\', \'/\') %]" '
-             'width="320"/&gt;</mapTip><displayfield>nazwa</displayfield></qgis>')
+             'width="320"/&gt;</mapTip><displayfield>nazwa</displayfield>'
+             + '<temporal enabled="1" mode="1" startField="czas" endField="" durationField="" durationUnit="min" '
+               'fixedDuration="30" accumulate="1" startExpression="" endExpression="" limitMode="0">'
+               '<fixedRange><start></start><end></end></fixedRange></temporal></qgis>')
 OBJECT_QML = (QML_HEAD + _categorized("stan", [("udokumentowany", STATE_COLORS["udokumentowany"]),
                                                ("czeka na zapis", STATE_COLORS["czeka na zapis"]),
                                                ("brak zdjęcia", STATE_COLORS["brak zdjęcia"])], "circle", 3)
@@ -415,4 +472,10 @@ TRACK_QML = (QML_HEAD + '<renderer-v2 type="singleSymbol" symbollevels="0" enabl
              '<Option name="expression" value="CASE WHEN &quot;linia&quot; = \'przerywana\' THEN \'dash\' '
              'ELSE \'solid\' END" type="QString"/><Option name="type" value="3" type="int"/></Option>'
              '</Option><Option name="type" value="collection" type="QString"/></Option></data_defined_properties>'
-             '</layer></symbol></symbols></renderer-v2><displayfield>nazwa</displayfield></qgis>')
+             '</layer></symbol></symbols></renderer-v2><displayfield>nazwa</displayfield>'
+             '<temporal enabled="1" mode="2" startField="czas_od" endField="czas_do" durationField="" '
+             'durationUnit="min" fixedDuration="0" accumulate="1" startExpression="" endExpression="" limitMode="0">'
+             '<fixedRange><start></start><end></end></fixedRange></temporal></qgis>')
+# 15.3: kontrola obchodu — obiekty bez zdjęcia: trasa przeszła obok (pomarańcz) / poza trasą (czerwień)
+WALK_QML = (QML_HEAD + _categorized("obchod", [(WALK_NEAR, "247,159,0"), (WALK_FAR, "224,49,49")], "circle", 4.5)
+            + '<displayfield>fid_obiektu</displayfield></qgis>')

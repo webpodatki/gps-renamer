@@ -120,7 +120,10 @@ Copyright © 2026 Rafał Kotyła
 ## Wersja 15.3
 
 - Projekt QGIS `GPS_Renamer_QGIS.qgz` obok pliku GPKG: warstwy danych ze stylem + grupa „Podkłady” (OSM, ortofotomapa standardowa i wysokiej rozdzielczości, działki KIEG, mapa hydrograficzna, lasy BDL).
-- „Wybierz trasy…” › „Archiwum ZIP…”: import tras z eksportu konta Stravy albo Google Takeout (Fit), bez API. Szczegóły: [ZMIANY_15.md](ZMIANY_15.md).
+- „Wybierz trasy…” › „Archiwum ZIP…”: import tras z eksportu konta Stravy albo Google Takeout (Fit), bez API.
+- Przycisk „QGIS” otwiera projekt z podkładami; dodatkowe podkłady: topografia, budynki EGiB, adresy PRG.
+- Oś czasu w QGIS (pola `czas`, `czas_od`, `czas_do`) i kontrola obchodu (warstwa `kontrola_obchodu` + raport PDF).
+- Historia wycieczek: wszystkie trasy po miesiącach, z sumami, wyszukiwaniem, mapą i wczytaniem do analizy. Szczegóły: [ZMIANY_15.md](ZMIANY_15.md).
 
 ## Wersja 15.2
 

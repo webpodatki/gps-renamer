@@ -173,9 +173,13 @@ Lista obiektów nie musi zawierać tylko budynków. Dodaj kolumnę **„Typ”**
 4. Warstwa **„obiekty”** — Twoja lista ze stanem dokumentacji, liczbą i datami zdjęć. Kolory jak w programie.
 5. Warstwa **„trasy”** (15.2) — ślady z zegarka / Stravy jako linie, w kolorach z programu (styl zapisany w pliku), z datą, godzinami i dystansem.
 6. Plik odświeża się sam po każdej zmianie nazw — w QGIS wystarczy odświeżyć mapę.
+6a. **Oś czasu (15.3)** — w QGIS włącz **Widok › Panele › Kontroler czasu** i kliknij ▶: zdjęcia (pole `czas`) i ślady tras (`czas_od`–`czas_do`) pojawiają się w kolejności obchodu.
+6b. **Kontrola obchodu (15.3)** — gdy wczytano trasy, warstwa **„kontrola_obchodu”** pokazuje obiekty bez zdjęcia: **pomarańczowe** — trasa przeszła obok (do 50 m), **czerwone** — poza trasą. Ta sama lista jest w raporcie PDF.
 7. **Projekt QGIS z podkładami (15.3)** — obok powstaje **`GPS_Renamer_QGIS.qgz`**. Otwórz go dwuklikiem: QGIS pokaże warstwy zdjęć, obiektów i tras (z gotowym stylem), a pod nimi grupę **„Podkłady”**:
    - **OpenStreetMap** i **Ortofotomapa standardowa** (Geoportal, cała Polska) — włączone;
    - **Ortofotomapa wysokiej rozdzielczości** (Geoportal, tylko część kraju), **Działki ewidencyjne** (KIEG), **Wody — mapa hydrograficzna** (Geoportal), **Lasy — oddziały** (Bank Danych o Lasach) — wyłączone, włączysz je ✔ w panelu warstw.
+   - dodatkowo (wyłączone): **Mapa topograficzna**, **Budynki z ewidencji**, **Punkty adresowe i ulice (PRG)**.
+   Przycisk **QGIS** otwiera od razu ten projekt.
    Projekt powstaje raz — Twoje zmiany w QGIS (np. nowe warstwy) zostają. Aby utworzyć go od nowa: **Ustawienia › QGIS › „Utwórz projekt QGIS od nowa przy następnym zapisie”** (zmiana układu robi to sama). Podkłady wymagają internetu.
 
 **Układ współrzędnych (15.2)** — **Ustawienia › QGIS**:
@@ -203,6 +207,7 @@ Trasa z zegarka albo telefonu pomaga, gdy telefon nie zapisał dobrej pozycji. P
   3. **Kolor śladu** — kliknij pasek koloru: paleta, **Linia przerywana**, **Inny kolor…**. Na start Strava jest pomarańczowa, zegarek niebieski. Kolory widać na mapie trasy i w warstwie „trasy” pliku dla QGIS.
   4. **„Przy każdej analizie dobieraj z tej kolekcji trasy z dni zdjęć”** — program sam weźmie trasy z dni zdjęć (jak dawny „Folder z trasami”).
   5. **Wczytaj zaznaczone · N** — kolekcje, wybór i kolory są pamiętane.
+  6. **Historia wycieczek…** (15.3) — wszystkie trasy ze wszystkich kolekcji, po miesiącach, z sumami (liczba, km, godziny) i rodzajem (spacer, rower, bieg…). Szukaj po nazwie lub dacie, filtruj źródło i rok. Zaznacz jedną lub kilka tras: podgląd śladu, **Pokaż na mapie** (przeglądarka) albo **Wczytaj zaznaczone do analizy** (wrócą na listę z ✔). Pierwsze otwarcie dużego archiwum liczy trasy w tle; potem okno otwiera się od razu.
 - Program wyrównuje różnicę zegarów zegarka i telefonu (do 3 min) i ostrzega, gdy pozycje z telefonu i zegarka różnią się o ponad 30 m.
 - **Mapa trasy** pokazuje trasę każdego aparatu osobnym kolorem, ślady z zegarka / Stravy w ich kolorach (15.2), dzieli dni i rysuje przejazdy kropkowaną linią. Skok ≥ 300 m między zdjęciami nie jest łączony prostą linią.
 

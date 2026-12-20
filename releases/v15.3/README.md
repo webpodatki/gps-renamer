@@ -7,6 +7,8 @@ GPS Renamer to aplikacja Windows, która zmienia nazwy zdjęć JPG/JPEG na adres
 ## Najważniejsze w wersji 15.3
 
 - **Projekt QGIS z podkładami** — obok `GPS_Renamer_QGIS.gpkg` powstaje `GPS_Renamer_QGIS.qgz`: dwuklik otwiera QGIS z warstwami zdjęć, obiektów i tras oraz podkładami OSM, ortofotomapą Geoportalu (standardową i wysokiej rozdzielczości), działkami KIEG, mapą wód i lasami BDL — w układzie z Ustawień › QGIS.
+- **Oś czasu i kontrola obchodu w QGIS** — zdjęcia i ślady odtwarzasz suwakiem „Kontroler czasu”; obiekty bez zdjęcia: przy trasie (pomarańczowe) albo poza nią (czerwone), także w raporcie PDF.
+- **Historia wycieczek** — wszystkie trasy (Strava, Google, zegarek) po miesiącach, z sumami km i godzin, wyszukiwaniem i mapą.
 - **Import archiwum tras** — „Wybierz trasy…” › „Archiwum ZIP…”: eksport konta ze Stravy albo Google Takeout (Fit) staje się kolekcją tras, bez logowania i bez API.
 
 ## Najważniejsze w wersji 15.2

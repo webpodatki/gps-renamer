@@ -64,6 +64,11 @@ def build_html(*, folder, photos, objects, list_name="", version="", now=None):
         ("Zdjęcia przypisane do adresu spoza listy", check["off_list"],
          lambda i: f"{e(i.get('nazwa', ''))} · {e(_label(i))}"),
     ]
+    walk = [item for item in objects if item.get("obchod") in ("trasa obok — brak zdjęcia", "poza trasą")]
+    if any(item.get("obchod") for item in objects):  # 15.3: kontrola obchodu (gdy wczytano trasy)
+        sections.append(("Kontrola obchodu: obiekty bez zdjęcia (trasa obok / poza trasą)", walk,
+                         lambda i: f"{e(str(i.get('fid_obiektu', '')))} · {e(_label(i))} · {e(i.get('obchod', ''))}"
+                                   f" · {i.get('odl_trasa_m')} m od śladu"))
     for title, items, line in sections:
         if title.startswith("Zdjęcia przypisane") and not objects:
             continue

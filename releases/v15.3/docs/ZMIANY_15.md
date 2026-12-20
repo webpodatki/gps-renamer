@@ -6,9 +6,14 @@
    - układ projektu taki jak pliku (Ustawienia › QGIS), widok ustawiony na zdjęcia.
    Projekt nie jest nadpisywany — zmiany zrobione w QGIS zostają. Od nowa: Ustawienia › QGIS › „Utwórz projekt QGIS od nowa przy następnym zapisie” (zmiana układu zaznacza to sama).
 2. **Archiwum ZIP…** w oknie „Wybierz trasy…” — import eksportu konta ze **Stravy** albo **Google Takeout (Fit)** bez API i logowania. Program wyjmuje z archiwum same trasy (GPX, TCX, FIT, także spakowane `.gz`), zapisuje je do folderu obok archiwum z nazwą „źródło - data - rodzaj - nazwa aktywności” (Strava, z `activities.csv`) i dodaje folder jako kolekcję. Ponowny import dopisuje tylko nowe trasy.
-3. Opis modułu `gps_renamer_core` (README w ZIP-ie modułu) podaje układ do wyboru zamiast samego EPSG:2180.
+3. **Przycisk „QGIS”** w oknie Sprawdź otwiera od razu **projekt z podkładami** (`.qgz`), a nie sam plik danych.
+4. **Więcej podkładów** w grupie „Podkłady” (wyłączone na start): **Mapa topograficzna** (Geoportal), **Budynki z ewidencji** (KIEG), **Punkty adresowe i ulice** (PRG).
+5. **Oś czasu w QGIS** — warstwa „zdjecia” ma pole `czas` (data i godzina), warstwa „trasy” pola `czas_od` i `czas_do`; obie mają włączone ustawienia czasu. W QGIS: **Widok › Panele › Kontroler czasu** — suwakiem odtworzysz obchód (zdjęcia i ślady pojawiają się po kolei).
+6. **Kontrola obchodu** (gdy wczytano trasy): warstwa „obiekty” ma pola `odl_trasa_m` (odległość do najbliższego śladu) i `obchod`; nowa warstwa **„kontrola_obchodu”** pokazuje obiekty bez zdjęcia: **pomarańczowe** — trasa przeszła obok (do 50 m), ale zdjęcia brak; **czerwone** — poza trasą (nikt tam nie doszedł). Ta sama lista jest w **raporcie PDF** (z odległością od śladu).
+7. **Historia wycieczek** — przycisk w oknie „Wybierz trasy…”: wszystkie trasy ze wszystkich kolekcji (Strava, Google, zegarek), pogrupowane po miesiącach z sumami (liczba, km, godziny), z rodzajem aktywności (spacer, rower, bieg…), wyszukiwaniem, filtrem źródła i roku, podglądem śladu, **Pokaż na mapie** (kilka tras naraz, w przeglądarce) i **Wczytaj zaznaczone do analizy**. Dane tras są zapamiętywane, więc tylko pierwsze otwarcie dużego archiwum liczy dłużej (w tle, z licznikiem).
+8. Opis modułu `gps_renamer_core` (README w ZIP-ie modułu) podaje układ do wyboru zamiast samego EPSG:2180.
 
-Dla budujących: nowe `qgis_project.py` (`build`, `write`, `WMS_LAYERS`) i `track_archive.py` (`import_archive`, `strava_names`); `GPS_Renamer.py` (`save_geopackage`, ustawienie `qgis_project_reset`), `qt_home.py` (zakładka QGIS, `TracksDialog._add_archive`). Testy: `tests/test_15_3.py`.
+Dla budujących: nowe `qgis_project.py` (`build`, `write`, `WMS_LAYERS`), `track_archive.py` (`import_archive`, `strava_names`) i `qt_history.py` (`HistoryDialog`, `HistoryCache` — plik `%APPDATA%\GPS_Renamer\historia_tras.json`); `geopackage.py` (`photo_time`, `walk_check`, warstwa `kontrola_obchodu`, `<temporal>` w stylach); `GPS_Renamer.py` (`save_geopackage`, ustawienie `qgis_project_reset`), `qt_home.py` (zakładka QGIS, `TracksDialog._add_archive`). Testy: `tests/test_15_3.py`.
 
 # Zmiany w wersji 15.2 (względem 15.1)
 
