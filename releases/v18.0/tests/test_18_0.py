@@ -553,9 +553,14 @@ def test_best_start_reverses_loop_for_tailwind_at_the_end():
                              "wind_speed_10m": [speed] * 24, "wind_direction_10m": [direction] * 24,
                              "wind_gusts_10m": [30] * 24}} for _ in samples]
         return rp.parse_route_weather(items, samples, rp.all_points(plan))
-    advice = rp.best_start(plan, result(300), summ)
+    from datetime import datetime
+    early = datetime.fromisoformat(f"{day}T06:00")
+    advice = rp.best_start(plan, result(300), summ, now=early)
     assert advice["better"] and advice["reverse"] and advice["start"].hour == 9
-    assert "Odwróć" in rp.best_start_text(advice) and "wiatr w plecy" in rp.best_start_text(advice)
-    assert not rp.best_start(plan, result(300, speed=5), summ)["better"]  # słaby wiatr — wszystko jedno
-    rainy = rp.best_start(plan, result(0, speed=5, rain_from=9), summ)
-    assert rainy["better"] and rainy["start"].hour < 9 and "mniej deszczu" in rainy["reasons"]
+    text = rp.best_start_text(advice)
+    assert "przejedź pętlę" in text and "z wiatrem na powrót" in text and text.count("wiatr") == 2
+    assert not rp.best_start(plan, result(300, speed=5), summ, now=early)["better"]  # słaby wiatr — wszystko jedno
+    rainy = rp.best_start(plan, result(0, speed=5, rain_from=9), summ, now=early)
+    assert rainy["better"] and rainy["start"].hour < 9 and "mniej deszczu" in rainy["reasons"] and not rainy["reverse"]
+    late = rp.best_start(plan, result(0, speed=5, rain_from=9), summ, now=datetime.fromisoformat(f"{day}T08:55"))
+    assert not late["better"] or late["start"] >= datetime.fromisoformat(f"{day}T09:00")  # bez godzin z przeszłości

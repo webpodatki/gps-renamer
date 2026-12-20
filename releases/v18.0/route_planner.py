@@ -712,7 +712,12 @@ def route_weather(plan, summ=None, fetch=_fetch, count=None):
               "start_date": day.isoformat(), "end_date": max(day, last).isoformat(),
               "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,"
                         "wind_direction_10m,wind_gusts_10m"}
-    data = json.loads(fetch(f"{METEO_URL}?{urllib.parse.urlencode(params)}"))
+    url = f"{METEO_URL}?{urllib.parse.urlencode(params)}"
+    try:
+        data = json.loads(fetch(url))
+    except PlanError:  # chwilowe 503 — jedno ponowienie po chwili
+        time.sleep(2.5 if fetch is _fetch else 0)
+        data = json.loads(fetch(url))
     return parse_route_weather(data if isinstance(data, list) else [data], samples, all_points(plan))
 
 
@@ -801,7 +806,8 @@ def _trip_score(hourly, start, hours, reverse=False, sunrise=None, sunset=None, 
     return {"score": score, "rain": rain / count, "head_late": head_late / count, "dark": dark}
 
 
-def best_start(plan, result, summ=None, loop=None):
+def best_start(plan, result, summ=None, loop=None, now=None):
+    moment = now or datetime.now()
     """Kiedy najlepiej wyjść i w którą stronę iść pętlę: {"start", "reverse", "better", "reasons"} albo None."""
     if not result or not result.get("hourly"):
         return None
@@ -816,30 +822,38 @@ def best_start(plan, result, summ=None, loop=None):
                                              points[-1]["lon"]) < 300
     sunrise, sunset = info.get("sunrise"), info.get("sunset")
     weight = 1.0 if plan.get("mode", "").startswith("bike") else 0.4  # pieszo wiatr mniej przeszkadza
-    now = _trip_score(result["hourly"], info["start"], hours, False, sunrise, sunset, weight)
-    if now is None:
+    current = _trip_score(result["hourly"], info["start"], hours, False, sunrise, sunset, weight)
+    if current is None:
         return None
-    best = (now["score"], info["start"], False, now)
+    best = (current["score"], info["start"], False, current)
     base = info["start"]
     for hour in sorted(range(5, 21), key=lambda h: abs(h - base.hour)):  # najpierw godziny bliskie wybranej
         for back in ((False, True) if loop else (False,)):
             start = base if hour == base.hour else datetime.combine(day, datetime.min.time()).replace(hour=hour)
+            if start != base and start < moment + timedelta(minutes=10):
+                continue  # godzina już minęła
             score = _trip_score(result["hourly"], start, hours, back, sunrise, sunset, weight)
             if score and score["score"] < best[0] - 0.05:
                 best = (score["score"], start, back, score)
     _s, start, back, chosen = best
+    if back and chosen["head_late"] >= current["head_late"] - 0.1:
+        # odwrócenie nie pomaga na wiatr — zostaje dotychczasowy kierunek (inne powody dotyczą godziny)
+        same = _trip_score(result["hourly"], start, hours, False, sunrise, sunset, weight)
+        if same:
+            back, chosen = False, same
     if start == info["start"] and not back:
         return {"start": start, "reverse": False, "better": False, "reasons": []}
     reasons = []
-    if chosen["rain"] < now["rain"] - 0.1:
+    if chosen["rain"] < current["rain"] - 0.1:
         reasons.append("mniej deszczu")
-    if chosen["head_late"] < now["head_late"] - 0.1:
-        reasons.append("na koniec, gdy jesteś zmęczony, wiatr w plecy" if back or loop else "mniej wiatru w twarz")
-    if chosen["dark"] < now["dark"] - 0.1:
+    if chosen["head_late"] < current["head_late"] - 0.1 and not back:
+        reasons.append("mniej wiatru w twarz pod koniec")
+    if chosen["dark"] < current["dark"] - 0.1:
         reasons.append("powrót przed zmrokiem")
-    if not reasons or now["score"] - chosen["score"] < 0.3:  # różnica mała — wszystko jedno
+    if (not reasons and not back) or current["score"] - chosen["score"] < 0.3:  # różnica mała — wszystko jedno
         return {"start": info["start"], "reverse": False, "better": False, "reasons": []}
-    return {"start": start, "reverse": back, "better": True, "reasons": reasons}
+    return {"start": start, "reverse": back, "better": True, "reasons": reasons,
+            "bike": plan.get("mode", "").startswith("bike")}
 
 
 def best_start_text(advice, current=None):
@@ -851,8 +865,13 @@ def best_start_text(advice, current=None):
     if current is None or advice["start"] != current:
         parts.append(f"wyjdź o {advice['start']:%H:%M}")
     if advice["reverse"]:
-        parts.append("przejdź pętlę w drugą stronę (⇄ Odwróć): pod wiatr na początku, z wiatrem na powrót")
-    return "💡 Lepiej: " + ", ".join(parts) + " — " + ", ".join(advice["reasons"]) + "."
+        verb = "przejedź" if advice.get("bike") else "przejdź"
+        parts.append(f"{verb} pętlę w drugą stronę (⇄ Odwróć): pod wiatr na początku, z wiatrem na powrót, "
+                     "gdy jesteś już zmęczony")
+    text = "💡 Lepiej: " + ", ".join(parts)
+    if advice["reasons"]:
+        text += " — " + ", ".join(advice["reasons"])
+    return text + "."
 
 
 def route_weather_text(result):
