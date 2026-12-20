@@ -276,13 +276,16 @@ def _osm():
          "tags": {"railway": "station", "heritage": "4", "name": "Stara stacja"}},
         {"type": "node", "lat": 54.3998, "lon": 19.8695, "tags": {"historic": "castle", "tourism": "attraction",
                                                                   "name": "Zamek", "wikidata": "Q1"}},
-        {"type": "node", "lat": 54.3999, "lon": 19.8698, "tags": {"amenity": "parking"}}]}
+        {"type": "node", "lat": 54.3999, "lon": 19.8698, "tags": {"amenity": "parking"}},
+        {"type": "node", "lat": 54.3990, "lon": 19.8690, "tags": {"historic": "memorial"}},  # bezimienny — pomijamy
+        {"type": "node", "lat": 54.3997, "lon": 19.8697, "tags": {"historic": "castle", "name": "ZAMEK"}}]}
 
 
 def test_poi_kinds_groups_and_best_kind():
     assert rp._poi_kind({"historic": "castle", "tourism": "attraction"})[0] == "zamek / pałac / dwór"
     assert rp._poi_kind({"railway": "station", "heritage": "2"})[0] == "zabytkowa stacja kolejowa"
     assert rp._poi_kind({"railway": "station"}) is None
+    assert rp._poi_kind({"historic": "city_gate"})[0] == "brama / wieża / mury"
     assert rp._poi_kind({"amenity": "parking"})[2] == "usługi"
     query = rp.poi_query([[A[0], A[1], None], [B[0], B[1], None]])
     assert "around:1000" in query and "around:300" in query and '"place"' in query
@@ -299,9 +302,10 @@ def test_explore_one_query_fallback_and_cache():
             return json.dumps({"elements": [], "remark": "runtime error: open64 failed"}).encode()
         return json.dumps(_osm()).encode()
     found = rp.explore(plan, fetch=fetch)
-    assert len(calls) == 2 and "mail.ru" in calls[1]
+    assert len(calls) == 2 and "osm.jp" in calls[1]
     names = [p["name"] for p in found["pois"]]
     assert "Zamek" in names and "Stara stacja" in names and "pomnik przyrody" in names
+    assert "zabytek" not in names and "ZAMEK" not in names
     assert {p["name"] for p in found["places"]} >= {"Braniewo", "Rudłowo"}
 
 

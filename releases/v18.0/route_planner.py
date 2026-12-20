@@ -10,6 +10,7 @@ szukanie miejsca po nazwie, zapis/odczyt GPX i porównanie planu z przejściem."
 import json
 import math
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,8 +22,10 @@ MAPY_URL = "https://api.mapy.com/v1"
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions"  # nowy adres (api.openrouteservice.org wyłączony w 2026)
 METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-                 "https://overpass.private.coffee/api/interpreter")
+# Serwery Overpass: główny (FOSSGIS, Niemcy) i zapasowy (OpenStreetMap Japonia); trzecią próbą jest ponowne
+# zapytanie do głównego po chwili. Bez serwerów, którym nie chcemy przekazywać trasy i adresu IP użytkownika.
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.osm.jp/api/interpreter",
+                 "https://overpass-api.de/api/interpreter")
 
 # Sposoby podróży jak w Mapy.com: (napis, typ Mapy.com, profil openrouteservice, km/h, m podejścia na godzinę)
 MODES = {
@@ -61,7 +64,8 @@ POI_KINDS = (
     ('["amenity"="toilets"]', "toaleta", "🚻", "usługi", 300, 0),
     ('["tourism"="attraction"]', "atrakcja", "★", "zobacz", 1000, 7),
     ('["tourism"="museum"]', "muzeum", "🏛", "zobacz", 1000, 9),
-    ('["historic"~"castle|manor|palace|fort|city_gate|tower"]', "zamek / pałac / dwór", "🏰", "zobacz", 1000, 10),
+    ('["historic"~"castle|manor|palace|fort"]', "zamek / pałac / dwór", "🏰", "zobacz", 1000, 10),
+    ('["historic"~"city_gate|tower|city_walls"]', "brama / wieża / mury", "🏯", "zobacz", 1000, 7),
     ('["historic"~"ruins|archaeological_site"]', "ruiny", "🏚", "zobacz", 1000, 7),
     ('["historic"~"church|monastery|chapel"]', "zabytkowy kościół", "⛪", "zobacz", 1000, 8),
     ('["building"~"church|chapel|cathedral"]["heritage"]', "zabytkowy kościół", "⛪", "zobacz", 1000, 8),
@@ -849,16 +853,26 @@ def parse_poi(data, points, meters=300, places=None):
         off, km = _locate(lat, lon, points, cumulative)
         if off > (meters if group == "usługi" else max(meters, radius)) * 1.5:
             continue
+        if group == "zobacz" and not tags.get("name") and kind in GENERIC_KINDS:
+            continue  # bezimienny „zabytek” czy „atrakcja” tylko zaśmieca listę
         name = tags.get("name") or kind
-        mark = (name, kind, round(lat, 3), round(lon, 3))
+        mark = (_plain(name), round(lat, 2), round(lon, 2))
         if mark in seen:
-            continue
+            continue  # dublety (np. „Mikolaj”/„Mikołaj Kopernik”, budynek i punkt tego samego zabytku)
         seen.add(mark)
         out.append({"name": name, "kind": kind, "icon": icon, "group": group,
                     "rank": rank + (2 if tags.get("name") else 0) + (2 if tags.get("heritage") else 0)
                     + (1 if tags.get("wikipedia") or tags.get("wikidata") else 0),
                     "lat": lat, "lon": lon, "km": km, "off": round(off)})
     return sorted(out, key=lambda p: (p["km"], p["off"]))
+
+
+GENERIC_KINDS = ("zabytek", "atrakcja", "zabytek architektury", "brama / wieża / mury", "ruiny")
+_PLAIN = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
+
+
+def _plain(text):
+    return " ".join(text.translate(_PLAIN).lower().split())
 
 
 def _poi_kind(tags):
@@ -884,6 +898,8 @@ def explore(plan, meters=300, fetch=_fetch):
         try:
             raw = json.loads(fetch(url, data=data, timeout=70))
         except (PlanError, ValueError):  # ValueError: serwer odesłał stronę HTML z błędem zamiast danych
+            if url != OVERPASS_URLS[-1]:
+                time.sleep(0 if fetch is not _fetch else 3)
             continue
         if not raw.get("elements") and "error" in str(raw.get("remark", "")).lower():
             continue  # przeciążony serwer odsyła pustą odpowiedź z uwagą o błędzie
