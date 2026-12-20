@@ -14,6 +14,7 @@ import json
 from datetime import datetime
 import math
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -50,7 +51,7 @@ def _distance(lat1, lon1, lat2, lon2):
     return 2 * 6371000 * math.asin(min(1, math.sqrt(a)))
 
 
-def _fetch(url, data=None, timeout=25):
+def _fetch(url, data=None, timeout=15):
     request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
     context = None
     try:
@@ -61,7 +62,6 @@ def _fetch(url, data=None, timeout=25):
     except Exception:
         pass
     import time
-    import urllib.error
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=timeout, context=context) as response:

@@ -516,3 +516,27 @@ def test_journal_waits_for_unplugged_disk_and_survives_truncation(tmp_path, appd
     card.mkdir(parents=True)  # karta znowu w czytniku
     (card / ".gpsr_x_0.jpg").write_bytes(b"zdjecie")
     assert trips.recover_journal() == 1 and (card / "A.jpg").read_bytes() == b"zdjecie" and not pending.exists()
+
+
+def test_real_fetch_retries_busy_server(monkeypatch):
+    import urllib.error
+    calls = []
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def fake_urlopen(request, timeout=None, context=None):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, None)
+        return Answer()
+    monkeypatch.setattr(place_names.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    assert place_names._fetch("https://example.invalid/x") == b"ok" and len(calls) == 2
