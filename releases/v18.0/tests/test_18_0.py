@@ -682,3 +682,22 @@ def test_point_added_while_routing_gets_routed(monkeypatch):
     dialog._dirty = False
     dialog.map.close_bridge()
     app.processEvents()
+
+
+def test_new_route_and_home_button(monkeypatch):
+    import qt_planner
+    from PySide6.QtWidgets import QApplication, QPushButton
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_route_pending", lambda self: None)
+    plan = rp.new_plan("bike_road")
+    rp.add_point(plan, 54.15, 19.40, straight_line=True)
+    rp.add_point(plan, 54.36, 19.68)
+    dialog = qt_planner.PlannerDialog(plan=plan)
+    texts = [b.text() for b in dialog.findChildren(QPushButton)]
+    assert "← Ekran główny" in texts and "+ Nowa trasa" in texts
+    dialog._new_route()  # bez zmian = bez pytania
+    assert dialog.plan["points"] == [] and dialog.plan["mode"] == "bike_road" and dialog.point_list.count() == 0
+    dialog.map.close_bridge()
+    app.processEvents()

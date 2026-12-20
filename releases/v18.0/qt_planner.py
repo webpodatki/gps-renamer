@@ -565,7 +565,11 @@ class PlannerDialog(QDialog):
         self._toggle_more(False)
         column.addWidget(frame)
 
-        row = QHBoxLayout()
+        row = QGridLayout()  # dwa rzędy: przy wąskiej kolumnie napisy się nie ucinają
+        row.setSpacing(6)
+        new = QPushButton("+ Nowa trasa")
+        new.setToolTip("Zacznij nową trasę — bieżącą program najpierw zaproponuje zapisać")
+        new.clicked.connect(self._new_route)
         self.save_btn = QPushButton("Zapisz jako planowaną")
         self.save_btn.setObjectName("accent")
         self.save_btn.clicked.connect(self._save)
@@ -586,8 +590,8 @@ class PlannerDialog(QDialog):
         menu.addSeparator()
         menu.addAction("Klucze serwisów tras…", self._keys_dialog)
         more.setMenu(menu)
-        for button in (self.save_btn, gpx, more):
-            row.addWidget(button)
+        for number, button in enumerate((self.save_btn, new, gpx, more)):
+            row.addWidget(button, number // 2, number % 2)
         column.addLayout(row)
         return panel
 
@@ -595,6 +599,10 @@ class PlannerDialog(QDialog):
         column = QVBoxLayout()
         column.setSpacing(10)
         tools = QHBoxLayout()
+        home = QPushButton("← Ekran główny")
+        home.setToolTip("Zamknij planowanie i wróć do ekranu głównego (program zapyta o zapis trasy)")
+        home.clicked.connect(self.reject)
+        tools.addWidget(home)
         self.road_btn = QPushButton("✎ Po drogach")
         self.line_btn = QPushButton("╱ Prostą linią")
         for button, value in ((self.road_btn, False), (self.line_btn, True)):
@@ -1567,15 +1575,33 @@ class PlannerDialog(QDialog):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
-    def reject(self):  # noqa: D401 — pytanie o niezapisany plan
+    def _ask_save(self):
+        """Pytanie o niezapisany plan. False = użytkownik się rozmyślił (Anuluj)."""
         if self._dirty and any(s.get("points") for s in self.plan["segments"]):
             answer = QMessageBox.question(self, "Zaplanuj wycieczkę", "Zapisać plan na liście wycieczek?",
                                           QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                                           | QMessageBox.StandardButton.Cancel)
             if answer == QMessageBox.StandardButton.Cancel:
-                return
+                return False
             if answer == QMessageBox.StandardButton.Save:
                 self._save()
+        return True
+
+    def _new_route(self):
+        """Nowa trasa od zera (ten sam sposób podróży i dzień), po pytaniu o zapis bieżącej."""
+        if not self._ask_save():
+            return
+        self._clear()
+        self.plan = rp.new_plan(self.plan["mode"]) | {"day": self.plan.get("day", ""),
+                                                      "start_time": self.plan.get("start_time", "09:00")}
+        self.history, self._dirty, self.weather_info = [], False, None
+        self.weather_text.setText("Pogoda: wyznacz trasę.")
+        self._refresh(route=False)
+        self.status.setText("Nowa trasa: kliknij na mapie start, potem metę.")
+
+    def reject(self):  # noqa: D401 — pytanie o niezapisany plan
+        if not self._ask_save():
+            return
         self.map.close_bridge()
         super().reject()
 

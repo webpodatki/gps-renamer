@@ -29,6 +29,7 @@
 - Jedno zapytanie do OpenStreetMap na miejsca i miejscowości, ponowienie po błędzie i pamięć wyników — mniej czekania i mniej błędów „serwer przeciążony”.
 
 ## Zapis i eksport
+- **+ Nowa trasa** (z pytaniem o zapis bieżącej) i **← Ekran główny** nad mapą.
 - **Zapisz jako planowaną** — plan trafia na listę „Ostatnie wycieczki” (rodzaj „Planowana …”, linia przerywana). Prawy przycisk na planie › **Edytuj plan…**
 - **GPX na zegarek** — ślad z wysokościami i nazwanymi punktami (Garmin Connect › Kursy › Importuj, Polar Flow › Trasy, Suunto, Coros).
 - **Otwórz GPX do poprawki** (Więcej) — wczytany ślad (niebieski) można dzielić punktami i poprawiać; przesunięty fragment wyznacza się od nowa.
