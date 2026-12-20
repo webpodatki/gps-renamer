@@ -466,3 +466,22 @@ def test_xmp_other_prefix_is_left_alone(tmp_path):
     with pytest.raises(photo_xmp.XmpSkipped):
         photo_xmp.write_tags(path, rating=5)
     assert path.read_bytes() == before
+
+
+def test_unfinished_journal_blocks_next_rename_and_occupied_old_name(tmp_path, appdata, monkeypatch):
+    a = _jpg(tmp_path / "A.jpg", datetime(2026, 8, 14, 9))
+    b = _jpg(tmp_path / "B.jpg", datetime(2026, 8, 14, 10))
+    middle = tmp_path / ".gpsr_x_0.jpg"
+    os.replace(a, middle)
+    journal = trips.journal_path()
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(json.dumps([[str(a), str(middle), str(tmp_path / "N.jpg")]]), encoding="utf-8")
+    real = os.rename
+    monkeypatch.setattr(trips.os, "rename", lambda *_: (_ for _ in ()).throw(PermissionError("zajęty")))
+    with pytest.raises(trips.RenameError):  # inna zmiana nazw nie nadpisze niedokończonego dziennika
+        trips.apply_plan([{"old": str(b), "new": str(tmp_path / "C.jpg"), "missing": False}])
+    monkeypatch.setattr(trips.os, "rename", real)
+    assert journal.exists() and middle.exists() and b.exists()
+    a.write_bytes(b"nowy plik pod stara nazwa")
+    assert trips.recover_journal() == 1 and not journal.exists() and not middle.exists()
+    assert (tmp_path / "A (odzyskane).jpg").exists() and a.read_bytes() == b"nowy plik pod stara nazwa"

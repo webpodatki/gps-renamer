@@ -662,6 +662,15 @@ def _move(source, target):
     os.rename(source, target)
 
 
+def _free_name(path, mark):
+    path = Path(path)
+    for number in range(1, 1000):
+        candidate = path.with_name(f"{path.stem}{mark}{'' if number == 1 else f' {number}'}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"Brak wolnej nazwy dla {path}")
+
+
 def journal_path():
     return config_dir() / "zmiana_nazw_w_toku.json"
 
@@ -678,13 +687,19 @@ def recover_journal(path=None):
     for row in rows:
         old, middle, new = row
         for current in (middle, new):
-            if Path(current).is_file() and not Path(old).exists():
-                try:
-                    _move(current, old)
-                    restored += 1
-                except OSError:
-                    left.append(row)  # spróbujemy przy następnym starcie
-                break
+            if not Path(current).is_file():
+                continue
+            target = Path(old)
+            if target.exists():
+                if current == new:
+                    break  # plik ma już nową nazwę, a pod starą jest inny plik — zostaje jak jest
+                target = _free_name(target, " (odzyskane)")  # nazwa robocza nie może zostać
+            try:
+                _move(current, target)
+                restored += 1
+            except OSError:
+                left.append(row)  # spróbujemy przy następnym starcie
+            break
     if left:
         path.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
     else:
@@ -701,6 +716,13 @@ def apply_plan(plan, journal=None):
     if not steps:
         return done
     journal = Path(journal) if journal else journal_path()
+    if journal.exists():  # poprzednia zmiana nazw nie jest dokończona — najpierw ją naprawiamy
+        recover_journal(journal)
+        if journal.exists():
+            rows = json.loads(journal.read_text(encoding="utf-8"))
+            raise RenameError("Poprzednia zmiana nazw nie jest dokończona (pliki zajęte):\n"
+                              + "\n".join(Path(row[0]).name for row in rows[:10])
+                              + "\nZamknij programy, które ich używają, i spróbuj jeszcze raz.")
     import uuid
     run = uuid.uuid4().hex[:10]  # losowa nazwa robocza — nie trafi na plik z poprzedniej próby
     middles = [Path(step["old"]).with_name(f".gpsr_{run}_{number}{Path(step['old']).suffix}")
