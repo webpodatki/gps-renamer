@@ -339,7 +339,7 @@ class PreviewDialog(QDialog):
         self.camera.toggled.connect(self._refresh)
         layout.addWidget(self.camera)
         self.xmp = QCheckBox("Zapisz w zdjęciu ulubione (5 gwiazdek) i oryginalną nazwę pliku")
-        self.xmp.setChecked(settings.get("trip_write_xmp", True))
+        self.xmp.setChecked(settings.get("trip_write_xmp", False))
         layout.addWidget(self.xmp)
         undo = QLabel("Wszystko można cofnąć przyciskiem „Cofnij nazwy”.")
         undo.setObjectName("hint")
@@ -442,7 +442,7 @@ class TripSettingsDialog(QDialog):
         for key, text, default in (
                 ("trip_online", "Szukaj nazw miejsc w internecie (rejestr nazw PRNG, OpenStreetMap)", True),
                 ("trip_name_camera", "Dodawaj aparat do nazwy pliku", False),
-                ("trip_write_xmp", "Zapisuj w zdjęciu ulubione (5 gwiazdek) i oryginalną nazwę pliku", True),
+                ("trip_write_xmp", "Zapisuj w zdjęciu ulubione (5 gwiazdek) i oryginalną nazwę pliku", False),
                 ("trip_auto_intervals", "Po nadaniu nazw wysyłaj opis wycieczki do Intervals.icu", False)):
             check = QCheckBox(text)
             check.setChecked(bool(settings.get(key, default)))
@@ -1282,6 +1282,8 @@ class TripsPage(QWidget):
         self.shift_label.setText(f"{Path(path).name}: przesunięto o {core.shift_text(seconds)} "
                                  f"(tylko to zdjęcie).")
         self.shift_all.setText(f"Przesuń wszystkie z tego aparatu ({camera})")
+        self.shift_all.setEnabled(bool(entry.get("camera")))  # nieznany aparat = wiele różnych urządzeń
+        self.placed[index]["time"] = core.corrected_time(self.trip, entry)
         self.shift_bar.show()
 
     def _shift_camera(self):
@@ -1331,10 +1333,22 @@ class TripsPage(QWidget):
         return PlaceFinder(core.config_dir() / "nazwy_miejsc.json", databases=databases,
                            online=self.settings().get("trip_online", True))
 
+    def _show_count(self):
+        count = len(self.placed)
+        self.approve_btn.setText(f"Zatwierdź i nadaj nazwy ({count})" if count else "Zatwierdź i nadaj nazwy")
+
     def _approve(self):
+        if getattr(self, "_cancel", None) is not None:  # przycisk działa teraz jako „Przerwij”
+            self._cancel.set()
+            self.approve_btn.setText("Przerywam…")
+            return
         if not self.placed or self._busy:
             return
-        placed, trip = list(self.placed), self.trip
+        from threading import Event
+        cancel = self._cancel = Event()
+        self.approve_btn.setText("Przerwij szukanie nazw")
+        trip = self.trip  # pozycje i godziny liczone od nowa (np. po przeciągnięciu przez północ)
+        placed = core.place_photos(trip, self.entries, self.track)
         finder = self._finder()
         progress = {"done": 0}
 
@@ -1342,6 +1356,8 @@ class TripsPage(QWidget):
             from concurrent.futures import ThreadPoolExecutor
 
             def one(item):
+                if cancel.is_set():
+                    return item["path"], ("", "")
                 result = finder.place(item["lat"], item["lon"]) if item["lat"] is not None else ("", "")
                 progress["done"] += 1
                 return item["path"], result
@@ -1356,6 +1372,11 @@ class TripsPage(QWidget):
                 QTimer.singleShot(300, tick)
 
         def done(places, error):
+            self._cancel = None
+            self._show_count()
+            if cancel.is_set():
+                self.status.setText("Przerwano szukanie nazw — znalezione nazwy są zapamiętane, dalej pójdzie szybciej.")
+                return
             if error:
                 QMessageBox.warning(self, "Nazwy miejsc", f"Nie udało się znaleźć nazw miejsc:\n{error}")
                 return
@@ -1389,11 +1410,7 @@ class TripsPage(QWidget):
             QMessageBox.warning(self, "Zmiana nazw", f"Nie udało się zmienić nazw:\n{exc}")
             return
         not_written = self._write_ratings(plan, done) if dialog.xmp.isChecked() else 0
-        for old, new in done:
-            self.index.rename(old, new)
-            if old in self._thumbs:
-                self._thumbs[new] = self._thumbs.pop(old)
-        self.index.save()
+        self._moved(done)
         core.remap(self.trip, done)
         core.record_renames(self.trip, done)
         self.trip["named"] = True
@@ -1411,6 +1428,17 @@ class TripsPage(QWidget):
                                "albo zbyt duże dane w pliku — zdjęcia są nienaruszone)." if not_written else ""))
         if self.settings().get("trip_auto_intervals"):
             self._intervals(auto=True)
+
+    def _moved(self, pairs):
+        """Spis zdjęć, miniatury i inne wycieczki z tym samym zdjęciem po zmianie nazw (także A ↔ B)."""
+        self.index.rename_many(pairs)
+        thumbs = {new: self._thumbs.pop(old) for old, new in pairs if old in self._thumbs}
+        self._thumbs.update(thumbs)
+        self.index.save()
+        olds = {old for old, _new in pairs}
+        for other in self.store.trips:
+            if other is not self.trip and olds & set(other.get("photos") or []):
+                core.remap(other, pairs)
 
     def _write_ratings(self, plan, done):
         """Ulubione: 5 gwiazdek (poprzednia ocena zapamiętana do „Cofnij”); zdjęcie, które przestało być ulubione,
@@ -1455,11 +1483,7 @@ class TripsPage(QWidget):
                 write_tags(path, rating=rating or 0)
             except Exception:
                 pass
-        for old, new in back:
-            self.index.rename(old, new)
-            if old in self._thumbs:
-                self._thumbs[new] = self._thumbs.pop(old)
-        self.index.save()
+        self._moved(back)
         core.remap(self.trip, back)
         self.trip["renamed"] = []
         self.trip["named"] = False

@@ -143,8 +143,8 @@ class PhotoIndex:
             data, changed = self._scan(dict(self.data), folders, progress, cancelled)
         finally:
             self._scanning = False
-        for old, new in self._moved:  # zmiany nazw zrobione w trakcie przeglądu
-            item = data.pop(old, None)
+        moved = [(new, data.pop(old, None)) for old, new in self._moved]  # zmiany nazw w trakcie przeglądu
+        for new, item in moved:
             if item:
                 data[new] = item
         self.data = data
@@ -216,6 +216,19 @@ class PhotoIndex:
 
     def forget(self, path):
         self.data.pop(str(path), None)
+
+    def rename_many(self, pairs):
+        """Kilka zmian naraz (także zamiana A ↔ B): najpierw zdejmujemy wszystkie stare wpisy, potem wstawiamy."""
+        items = [(str(new), self.data.pop(str(old), None)) for old, new in pairs]
+        if self._scanning:
+            self._moved.extend((str(old), str(new)) for old, new in pairs)
+        for new, item in items:
+            if item:
+                try:
+                    item["stamp"] = self._stamp(os.stat(new))
+                except OSError:
+                    pass
+                self.data[new] = item
 
     def rename(self, old, new):
         if self._scanning:
@@ -519,13 +532,12 @@ def apply_to_camera(trip, path, camera, camera_paths=()):
     """„Przesuń wszystkie z tego aparatu” — poprawka jednego zdjęcia staje się poprawką zegara aparatu.
     camera_paths — zdjęcia tego samego aparatu: ich ręczne poprawki zmniejszamy o tyle samo, żeby zostały na miejscu
     (zdjęć z innych aparatów nie ruszamy)."""
-    seconds = trip["photo_offsets"].pop(path, 0)
+    seconds = trip["photo_offsets"].get(path, 0)
+    trip["photo_offsets"][path] = 0  # wpis zostaje: zdjęcie dalej bierze pozycję z trasy, nie z GPS w pliku
     trip["offsets"][camera] = trip["offsets"].get(camera, 0) + seconds
     same = set(camera_paths)
-    for other in [p for p in trip["photo_offsets"] if p in same]:
-        trip["photo_offsets"][other] -= seconds
-        if trip["photo_offsets"][other] == 0:
-            del trip["photo_offsets"][other]
+    for other in [p for p in trip["photo_offsets"] if p in same and p != path]:
+        trip["photo_offsets"][other] -= seconds  # zero też zostaje (ręcznie ustawione na trasie)
     return seconds
 
 
@@ -643,6 +655,13 @@ def plan_summary(plan):
             "companions": sum(1 for step in plan if step.get("companion") and step["old"] != step["new"])}
 
 
+def _move(source, target):
+    """Zmiana nazwy, która nigdy nie nadpisuje istniejącego pliku (Windows: os.rename sam odmawia)."""
+    if os.name != "nt" and os.path.lexists(target) and _path_key(source) != _path_key(target):
+        raise FileExistsError(f"Plik już istnieje: {target}")
+    os.rename(source, target)
+
+
 def journal_path():
     return config_dir() / "zmiana_nazw_w_toku.json"
 
@@ -661,7 +680,7 @@ def recover_journal(path=None):
         for current in (middle, new):
             if Path(current).is_file() and not Path(old).exists():
                 try:
-                    os.replace(current, old)
+                    _move(current, old)
                     restored += 1
                 except OSError:
                     left.append(row)  # spróbujemy przy następnym starcie
@@ -682,7 +701,9 @@ def apply_plan(plan, journal=None):
     if not steps:
         return done
     journal = Path(journal) if journal else journal_path()
-    middles = [Path(step["old"]).with_name(f".gpsr_{os.getpid()}_{number}{Path(step['old']).suffix}")
+    import uuid
+    run = uuid.uuid4().hex[:10]  # losowa nazwa robocza — nie trafi na plik z poprzedniej próby
+    middles = [Path(step["old"]).with_name(f".gpsr_{run}_{number}{Path(step['old']).suffix}")
                for number, step in enumerate(steps)]
     journal.parent.mkdir(parents=True, exist_ok=True)
     with open(journal, "w", encoding="utf-8") as handle:  # dziennik przed pierwszą zmianą
@@ -696,26 +717,24 @@ def apply_plan(plan, journal=None):
         ok = True
         for old, new in reversed(done):
             try:
-                os.replace(new, old)
+                _move(new, old)
             except OSError:
                 ok = False
         finished = {_path_key(old) for old, _new in done}
         for step, middle in reversed(temporary):
             if _path_key(step["old"]) not in finished and middle.exists():
                 try:
-                    os.replace(middle, step["old"])
+                    _move(middle, step["old"])
                 except OSError:
                     ok = False
         return ok
 
     try:
         for step, middle in zip(steps, middles):
-            os.replace(step["old"], middle)
+            _move(step["old"], middle)
             temporary.append((step, middle))
         for step, middle in temporary:
-            if Path(step["new"]).exists():  # nasze pliki mają już nazwy tymczasowe, więc to plik spoza planu
-                raise FileExistsError(f"Plik już istnieje: {step['new']}")
-            os.replace(middle, step["new"])
+            _move(middle, step["new"])  # nasze pliki mają już nazwy robocze, więc zajęty cel = plik spoza planu
             done.append([step["old"], step["new"]])
     except OSError as exc:
         if roll_back():
@@ -759,7 +778,11 @@ def original_of(trip, path):
 
 def undo(done):
     """Cofa zmiany nazw z apply_plan. Zwraca [[obecna, przywrócona]]."""
-    reverse = [{"old": new, "new": old, "missing": False} for old, new in done if Path(new).is_file()]
+    gone = [new for _old, new in done if not Path(new).is_file()]
+    if gone:  # nie cofamy połowy — historia zostaje, użytkownik widzi, czego brakuje
+        raise RenameError("Nie znaleziono plików (przeniesione albo usunięte poza programem):\n"
+                          + "\n".join(Path(p).name for p in gone[:10]) + ("\n…" if len(gone) > 10 else ""))
+    reverse = [{"old": new, "new": old, "missing": False} for old, new in done]
     return apply_plan(reverse)
 
 

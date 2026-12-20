@@ -50,6 +50,11 @@
 - **Oceny**: 5 gwiazdek dostają tylko ulubione; oceny innych zdjęć (np. z Lightrooma) zostają. „Cofnij nazwy” przywraca pierwotne nazwy i oceny, także po kilku zatwierdzeniach.
 - **RAW + JPG**: plik RAW (CR3, NEF, ARW, DNG…) i opis `.xmp` o tej samej nazwie dostają nową nazwę razem ze zdjęciem.
 - **HEIC (iPhone)**: ta wersja czyta tylko JPG — program mówi, ile zdjęć HEIC pominął, i podpowiada ustawienie iPhone’a „Najbardziej zgodne”.
+- **Zapis gwiazdek i pierwotnej nazwy w pliku zdjęcia jest domyślnie wyłączony** (pole w podglądzie i w Ustawieniach). Ulubione i okładki działają w programie bez zmiany zawartości zdjęć. Po włączeniu: zdjęcia z nietypowymi danymi (inny zapis XMP, nietypowy EXIF, ponad 64 KB) są pomijane bez zmian — miniatura w pliku nigdy nie jest usuwana.
+- Nazwy robocze są losowe, a żadna zmiana nazwy (także cofnięcie i naprawa po awarii) nie nadpisuje istniejącego pliku. „Cofnij nazwy” nie cofa połowy: gdy brakuje pliku, mówi którego i zachowuje historię.
+- Zamiana nazw A ↔ B nie psuje spisu zdjęć ani miniatur; zdjęcie należące do dwóch wycieczek ma nową ścieżkę w obu.
+- „Przesuń wszystkie z tego aparatu” nie cofa zdjęć z GPS ustawionych ręcznie na trasie; przy nieznanym aparacie jest wyłączone. Przeciągnięcie przez północ zmienia datę w nazwie.
+- Szukanie nazw miejsc można **przerwać** (przycisk „Przerwij szukanie nazw”).
 - Zdjęcia, dla których nic nie znaleziono („bez miejsca”), **zostają ze starą nazwą**.
 - Pliki OneDrive „tylko w chmurze” są pomijane (program ich nie pobiera) i liczone w komunikacie.
 - Gdy danych w zdjęciu nie da się bezpiecznie zapisać (nietypowy zapis albo ponad 64 KB), zdjęcie zostaje nietknięte, a program mówi, ile takich było.

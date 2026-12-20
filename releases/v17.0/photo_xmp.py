@@ -55,6 +55,10 @@ def read_tags(path):
     return out
 
 
+class XmpSkipped(Exception):
+    """Zdjęcie pominięte — zapis mógłby uszkodzić jego dane (plik bez zmian)."""
+
+
 def _exif_rating(data, rating):
     try:
         import piexif
@@ -70,20 +74,11 @@ def _exif_rating(data, rating):
         zeroth.pop(piexif.ImageIFD.RatingPercent, None)
     try:
         dumped = piexif.dump(exif)
-    except Exception:
-        exif.pop("thumbnail", None)
-        exif.pop("1st", None)
-        try:
-            dumped = piexif.dump(exif)
-        except Exception:
-            return data
+    except Exception as exc:  # nie usuwamy miniatury ani innych danych tylko po to, żeby zapisać gwiazdki
+        raise XmpSkipped("nietypowe dane EXIF w zdjęciu") from exc
     out = io.BytesIO()
     piexif.insert(dumped, data, out)
     return out.getvalue()
-
-
-class XmpSkipped(Exception):
-    """Zdjęcie pominięte — zapis mógłby uszkodzić jego dane (plik bez zmian)."""
 
 
 def write_tags(path, rating=None, original=None):
@@ -109,6 +104,8 @@ def write_tags(path, rating=None, original=None):
     packet = _ELEMENT.sub("", _ATTR.sub("", packet))
     description = _description(rating if rating else None, original)
     match = re.search(r"<rdf:RDF\b[^>]*>", packet)
+    if match is None and index is not None:  # inny zapis (np. inny przedrostek) — nie ruszamy cudzych danych
+        raise XmpSkipped("nietypowy zapis danych XMP w zdjęciu")
     if match is None:
         packet, match = EMPTY_PACKET, re.search(r"<rdf:RDF\b[^>]*>", EMPTY_PACKET)
     packet = packet[:match.end()] + description + packet[match.end():]
@@ -129,8 +126,10 @@ def write_tags(path, rating=None, original=None):
         segments.insert(at, (0xE1, payload))
     result = b"\xff\xd8" + b"".join(_segment(m, p) for m, p in segments) + image
     stat = path.stat()
-    temporary = path.with_name(path.name + ".gpsr.tmp")
-    temporary.write_bytes(result)
+    import uuid
+    temporary = path.with_name(f"{path.name}.gpsr_{uuid.uuid4().hex[:8]}.tmp")
+    with open(temporary, "xb") as handle:  # „x” — nigdy nie nadpisuje istniejącego pliku
+        handle.write(result)
     os.utime(temporary, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     os.replace(temporary, path)
     return True

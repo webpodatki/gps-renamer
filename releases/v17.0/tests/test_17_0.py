@@ -98,7 +98,8 @@ def test_trip_from_track_photos_on_route_drag_and_camera_clock(tmp_path):
     trip["photo_offsets"][entries[2]["path"]] = 300  # i drugiego zdjęcia z EOS R6
     trips.apply_to_camera(trip, entries[0]["path"], entries[0]["camera"], [entries[0]["path"], entries[2]["path"]])
     assert trip["offsets"] == {"Google EOS R6": 240}
-    assert trip["photo_offsets"] == {entries[1]["path"]: 60, entries[2]["path"]: 60}  # telefon bez zmian
+    assert trip["photo_offsets"] == {entries[0]["path"]: 0, entries[1]["path"]: 60,  # telefon bez zmian
+                                     entries[2]["path"]: 60}  # przesunięte zostaje na trasie (wpis 0)
     del trip["photo_offsets"][entries[1]["path"]], trip["photo_offsets"][entries[2]["path"]]
     placed = trips.place_photos(trip, entries, track)
     assert abs([i for i in placed if i["path"] == entries[0]["path"]][0]["lat"] - 49.147) < 1e-6
@@ -161,7 +162,7 @@ def test_rename_never_overwrites_and_rolls_back(tmp_path, monkeypatch):
     placed = trips.place_photos(trips._empty(photos=[e["path"] for e in entries]), entries)
     plan = trips.rename_plan(placed, {str(laka): ("Łąka", ""), str(b): ("Łąka", "")})
     assert str(outsider) not in [step["new"] for step in plan]  # „Łąka” ≠ „Laka”: cudzy plik nie jest nasz
-    real = os.replace
+    real = os.rename
     calls = {"n": 0}
 
     def flaky(src, dst):
@@ -170,10 +171,10 @@ def test_rename_never_overwrites_and_rolls_back(tmp_path, monkeypatch):
             raise PermissionError("plik zajęty")
         return real(src, dst)
 
-    monkeypatch.setattr(trips.os, "replace", flaky)
+    monkeypatch.setattr(trips.os, "rename", flaky)
     with pytest.raises(trips.RenameError):
         trips.apply_plan(plan)
-    monkeypatch.setattr(trips.os, "replace", real)
+    monkeypatch.setattr(trips.os, "rename", real)
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted([laka.name, b.name, outsider.name])
     assert outsider.read_bytes() == b"cudze"
 
@@ -406,10 +407,10 @@ def test_journal_kept_when_files_locked_and_xmp_too_big(tmp_path, appdata, monke
     os.replace(a, middle)
     trips.journal_path().parent.mkdir(parents=True, exist_ok=True)
     trips.journal_path().write_text(json.dumps([[str(a), str(middle), str(photos / "x.jpg")]]), encoding="utf-8")
-    real = os.replace
-    monkeypatch.setattr(trips.os, "replace", lambda *_: (_ for _ in ()).throw(PermissionError("zajęty")))
+    real = os.rename
+    monkeypatch.setattr(trips.os, "rename", lambda *_: (_ for _ in ()).throw(PermissionError("zajęty")))
     assert trips.recover_journal() == 0 and trips.journal_path().exists()  # dziennik zostaje do następnego razu
-    monkeypatch.setattr(trips.os, "replace", real)
+    monkeypatch.setattr(trips.os, "rename", real)
     assert trips.recover_journal() == 1 and a.exists() and not trips.journal_path().exists()
     big = _jpg(photos / "B.jpg", datetime(2026, 8, 14, 9), xmp='<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/">'
                '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="">'
@@ -436,3 +437,32 @@ def test_cloud_only_files_are_skipped(tmp_path, monkeypatch):
                         else real_stat(p, *a, **k))
     index = trips.PhotoIndex(tmp_path / "i.json")
     assert index.scan([tmp_path]) == 1 and index.cloud == 1 and list(index.data) == [str(a)]
+
+
+def test_swap_names_keeps_index_and_temp_never_overwrites(tmp_path, appdata):
+    a = _jpg(tmp_path / "A.jpg", datetime(2026, 8, 14, 9))
+    b = _jpg(tmp_path / "B.jpg", datetime(2026, 8, 14, 11))
+    index = trips.PhotoIndex(tmp_path / "i.json")
+    index.scan([tmp_path])
+    times = {Path(p).name: e["time"] for p, e in index.data.items()}
+    plan = [{"old": str(a), "new": str(b), "missing": False}, {"old": str(b), "new": str(a), "missing": False}]
+    done = trips.apply_plan(plan)
+    index.rename_many(done)
+    assert {Path(p).name: e["time"] for p, e in index.data.items()} == {"A.jpg": times["B.jpg"], "B.jpg": times["A.jpg"]}
+    (tmp_path / "C.jpg").write_bytes(b"inny")
+    with pytest.raises(trips.RenameError):
+        trips.undo([[str(tmp_path / "X.jpg"), str(tmp_path / "zniknal.jpg")]])
+    with pytest.raises(trips.RenameError):  # cel zajęty przez cudzy plik — nic się nie zmienia
+        trips.apply_plan([{"old": str(a), "new": str(tmp_path / "C.jpg"), "missing": False}])
+    assert (tmp_path / "C.jpg").read_bytes() == b"inny" and a.exists()
+
+
+def test_xmp_other_prefix_is_left_alone(tmp_path):
+    other = ('<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF '
+             'xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="" '
+             'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="3"/></r:RDF></x:xmpmeta><?xpacket end="w"?>')
+    path = _jpg(tmp_path / "A.jpg", datetime(2026, 8, 14, 9), xmp=other)
+    before = path.read_bytes()
+    with pytest.raises(photo_xmp.XmpSkipped):
+        photo_xmp.write_tags(path, rating=5)
+    assert path.read_bytes() == before
