@@ -1,0 +1,36 @@
+# Zmiany w wersji 18.0 (względem 17.0)
+
+**Planowanie wycieczek — jak w Mapy.com.** W trybie Wycieczki nowy przycisk **🗺 Zaplanuj wycieczkę** otwiera okno planowania: zaznaczasz trasę na mapie, program liczy długość, czas, podejścia, pokazuje profil wysokości, pogodę i godzinę powrotu, a gotowy plan zapisujesz na liście wycieczek albo jako GPX na zegarek.
+
+## Planowanie trasy
+- **Sposób podróży** jak w Mapy.com: **Pieszo** (szlakami), **Szybki marsz**, **Rower górski**, **Rower szosowy**.
+- **Klik na mapie** = kolejny punkt (pierwszy to start A, ostatni meta B). **Przeciągnij punkt**, by go przesunąć; **klik na linii** dodaje punkt pośredni, który przeciągasz tam, którędy trasa ma iść. Prawy klik na punkcie — menu (nazwa, prosta linia, usuń).
+- **Lista punktów** po lewej: przeciąganiem zmieniasz kolejność, dwuklik — nazwa punktu. Przy każdym odcinku długość i sposób wyznaczenia.
+- **⇄ Odwróć**, **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.
+- **Prostą linią** — przełącznik nad mapą albo menu punktu: odcinek bez drogi (łąka, plaża, przez las), zaznaczony na żółto, liczony do długości i profilu.
+- **Szukaj miejsca po nazwie** (np. „Frombork”, „Wieża Kopernika”) — wynik dodaje się jako kolejny punkt.
+- **Mapy** jak w 17.0 (OpenStreetMap, CyclOSM, turystyczna, lotnicza, ortofotomapa) + **szlaki piesze i rowerowe**.
+
+## Podsumowanie
+- **Długość, czas, podejścia, zejścia.** Czas pieszo wg reguły turystycznej (4 km/h + 300 m podejścia na godzinę, DIN 33466), rowerem — średnia prędkość + podjazdy.
+- **Profil wysokości** pod mapą: najwyższy i najniższy punkt, najbardziej strome miejsce; ruch myszy po profilu pokazuje miejsce na mapie.
+- **Nawierzchnie** (asfalt, kostka, szuter, droga gruntowa, prosta linia) — kolorowy pasek z procentami (z openrouteservice).
+- **Dzień i godzina wyjścia → przewidywany powrót**, **wschód i zachód słońca** (liczone w programie, bez internetu) i ostrzeżenie „powrót po zachodzie — wyjdź najpóźniej o …”.
+- **Pogoda na dzień wycieczki** (Open-Meteo, bez konta, do 16 dni naprzód): opis, temperatura, opady, wiatr i porywy, godzina po godzinie w czasie marszu oraz rady (kurtka, burza, upał, mróz, UV).
+- **Ciekawe miejsca przy trasie** (Więcej): punkty i wieże widokowe, schroniska, wiaty, miejsca piknikowe, parkingi, woda pitna, źródła, szczyty, zabytki, jedzenie, sklepy — w pasie 300 m, z kilometrem trasy (OpenStreetMap).
+
+## Zapis i eksport
+- **Zapisz jako planowaną** — plan trafia na listę „Ostatnie wycieczki” (rodzaj „Planowana …”, linia przerywana). Prawy przycisk na planie › **Edytuj plan…**
+- **GPX na zegarek** — ślad z wysokościami i nazwanymi punktami (Garmin Connect › Kursy › Importuj, Polar Flow › Trasy, Suunto, Coros).
+- **Otwórz GPX do poprawki** (Więcej) — wczytany ślad (niebieski) można dzielić punktami i poprawiać; przesunięty fragment wyznacza się od nowa.
+- **PDF planu** (Więcej) — mapa, profil, podsumowanie, pogoda, lista punktów i ciekawych miejsc na kartce A4.
+- **Porównanie planu z przejściem:** na prawdziwej wycieczce prawy przycisk › **Porównaj z planem** › wybierz plan. Na mapie plan kropkowany, a pod spodem: długość planu i przejścia, zgodność z planem w %, liczba zboczeń i najdalsze odejście.
+
+## Silnik tras — darmowe klucze
+- Trasy po drogach i szlakach wyznacza serwis w internecie: **Mapy.com** (polecany, ten sam silnik co mapy.cz; 250 000 darmowych kredytów miesięcznie, jedna trasa = 4) albo **openrouteservice** (darmowy; podaje też nawierzchnie). Każdy użytkownik wpisuje własny darmowy klucz: **Więcej › Klucze serwisów tras…** (zapisane na tym komputerze, zaszyfrowane).
+- Bez klucza działa rysowanie prostą linią, pogoda, słońce, szukanie miejsc (OpenStreetMap) i ciekawe miejsca.
+- Gdy główny serwis nie znajdzie odcinka, program próbuje drugiego.
+
+## Pozostałe
+- Wersja 18.0 wszędzie (okno, instalator, README, Pomoc, User-Agent).
+- Nowe pliki: `route_planner.py` (logika bez Qt), `qt_planner.py` (okno), testy `tests/test_18_0.py`.

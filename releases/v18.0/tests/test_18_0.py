@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""18.0: planowanie wycieczek — rdzeń (route_planner.py) bez sieci: silniki tras na atrapach odpowiedzi."""
+import json
+import sys
+import urllib.parse
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import route_planner as rp  # noqa: E402
+
+A = (54.3830, 19.8240)   # Braniewo
+B = (54.3900, 19.8500)
+C = (54.4000, 19.8700)
+
+
+def fake_fetch(log):
+    def fetch(url, data=None, headers=None, timeout=25, method=None):
+        log.append((url, data, headers))
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        if "/routing/route" in url:
+            s = [float(v) for v in query["start"][0].split(",")]
+            e = [float(v) for v in query["end"][0].split(",")]
+            mid = [(s[0] + e[0]) / 2 + 0.002, (s[1] + e[1]) / 2]
+            return json.dumps({"length": 2000, "duration": 1800, "geometry": {"type": "Feature", "geometry": {
+                "type": "LineString", "coordinates": [s, mid, e]}}}).encode()
+        if "/elevation" in url:
+            positions = query["positions"][0].split(";")
+            return json.dumps({"items": [{"elevation": 10.0 + 20 * i, "position": {}} for i in range(len(positions))]}
+                              ).encode()
+        if "openrouteservice" in url:
+            body = json.loads(data)
+            (lo1, la1), (lo2, la2) = body["coordinates"]
+            coords = [[lo1, la1, 5.0], [(lo1 + lo2) / 2, (la1 + la2) / 2, 25.0], [lo2, la2, 15.0]]
+            return json.dumps({"features": [{"geometry": {"coordinates": coords}, "properties": {
+                "extras": {"surface": {"values": [[0, 1, 3], [1, 2, 11]]}}}}]}).encode()
+        if "geocode" in url:
+            return json.dumps({"items": [{"name": "Frombork", "location": "Braniewo, Polska",
+                                          "position": {"lat": 54.357, "lon": 19.68}}]}).encode()
+        if "nominatim" in url:
+            return json.dumps([{"name": "Frombork", "display_name": "Frombork, gmina Frombork, powiat braniewski, "
+                                "województwo warmińsko-mazurskie, Polska", "lat": "54.357", "lon": "19.68"}]).encode()
+        raise AssertionError(url)
+    return fetch
+
+
+def _plan(mode="foot_hiking"):
+    plan = rp.new_plan(mode)
+    for lat, lon in (A, B, C):
+        rp.add_point(plan, lat, lon)
+    return plan
+
+
+def _route(plan, keys, engine="mapy", log=None):
+    log = [] if log is None else log
+    for number in rp.pending(plan):
+        rp.route_segment(plan, number, keys, engine, fake_fetch(log))
+    return log
+
+
+def test_mapy_route_with_elevation_and_summary():
+    plan = _plan()
+    log = _route(plan, {"mapy": "K"})
+    assert len(plan["segments"]) == 2 and all(s["engine"] == "mapy" for s in plan["segments"])
+    assert "routeType=foot_hiking" in log[0][0] and "apikey=K" in log[0][0]
+    points = rp.all_points(plan)
+    assert len(points) == 5 and all(p[2] is not None for p in points)
+    summ = rp.summary(plan)
+    assert summ["km"] > 3 and summ["up"] > 0 and summ["hours"] > 0.5
+    assert summ["surfaces"] == {"nieznana": 100}
+    assert rp.pending(plan) == []  # odcinki zapamiętane
+
+
+def test_mapy_plus_ors_gives_surfaces_and_ors_alone():
+    plan = _plan("bike_mountain")
+    log = _route(plan, {"mapy": "K", "ors": "O"})
+    assert any("cycling-mountain" in url for url, _d, _h in log)
+    assert set(rp.summary(plan)["surfaces"]) <= {"asfalt", "gruntowa", "nieznana"}
+    plan = _plan("bike_road")
+    _route(plan, {"ors": "O"}, engine="mapy")  # brak klucza Mapy.com → openrouteservice
+    assert {s["engine"] for s in plan["segments"]} == {"ors"}
+    assert rp.summary(plan)["up"] >= 10
+
+
+def test_straight_segment_without_key_and_error_without_key():
+    plan = _plan()
+    rp.set_straight(plan, 0)
+    rp.route_segment(plan, 0, {}, "mapy", fake_fetch([]))
+    assert plan["segments"][0]["engine"] == "line"
+    assert rp.summary(plan)["straight_km"] > 1
+    with pytest.raises(rp.PlanError):
+        rp.route_segment(plan, 1, {}, "mapy", fake_fetch([]))
+
+
+def test_move_insert_remove_reverse_keep_cache():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    rp.move_point(plan, 2, C[0] + 0.01, C[1])
+    assert rp.pending(plan) == [1]
+    _route(plan, {"mapy": "K"})
+    where = rp.insert_on_route(plan, (A[0] + B[0]) / 2 + 0.002, (A[1] + B[1]) / 2)
+    assert where == 1 and len(plan["points"]) == 4 and rp.pending(plan) == [0, 1]
+    rp.remove_point(plan, 1)
+    assert rp.pending(plan) == []  # wrócił stary odcinek A–B z pamięci
+    first = plan["points"][0]["lat"]
+    rp.reverse(plan)
+    assert plan["points"][-1]["lat"] == first and rp.pending(plan) == []
+    rp.back_to_start(plan)
+    assert plan["points"][-1]["lat"] == plan["points"][0]["lat"] and rp.pending(plan) == [2]
+
+
+def test_walking_time_din_and_bike():
+    assert rp.walking_hours(12, 0, 0, "foot_hiking") == pytest.approx(3.0)
+    assert rp.walking_hours(4, 600, 0, "foot_hiking") == pytest.approx(2.5)
+    assert rp.walking_hours(22, 0, 0, "bike_road") == pytest.approx(1.0)
+    assert rp.hours_text(3.17) == "3 h 10 min"
+
+
+def test_sun_times_braniewo():
+    rise, sunset = rp.sun_times(date(2026, 12, 21), 54.38, 19.82)
+    assert rise.strftime("%H:%M")[:4] in ("07:5", "08:0")
+    assert sunset.strftime("%H:%M")[:4] in ("15:1", "15:2")
+    rise, sunset = rp.sun_times(date(2026, 6, 21), 54.38, 19.82)
+    assert rise.hour == 4 and sunset.hour == 21  # czas letni
+
+
+def test_day_plan_warns_after_sunset():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    plan.update(day="2026-12-21", start_time="14:30")
+    info = rp.day_plan(plan, {"hours": 2.0})
+    assert info["back"].strftime("%H:%M") == "16:30" and "zachodzie" in info["warning"]
+    plan["start_time"] = "10:00"
+    assert rp.day_plan(plan, {"hours": 2.0})["warning"] == ""
+
+
+def test_weather_parse_and_text():
+    data = {"daily": {"weather_code": [63], "temperature_2m_max": [4.2], "temperature_2m_min": [-1.0],
+                      "precipitation_sum": [3.4], "precipitation_probability_max": [80], "wind_speed_10m_max": [25],
+                      "wind_gusts_10m_max": [65], "uv_index_max": [1], "sunrise": ["2026-12-21T08:02"],
+                      "sunset": ["2026-12-21T15:27"]},
+            "hourly": {"time": [f"2026-12-21T{h:02d}:00" for h in range(24)],
+                       "temperature_2m": list(range(24)), "weather_code": [3] * 24,
+                       "precipitation_probability": [50] * 24}}
+    info = rp.parse_weather(data, datetime(2026, 12, 21, 10), datetime(2026, 12, 21, 13))
+    assert info["text"] == "deszcz" and len(info["hours"]) == 6
+    assert any("kurtkę" in a for a in info["advice"]) and any("wiatr" in a for a in info["advice"])
+    assert any("mróz" in a for a in info["advice"])
+    assert "-1…4 °C" in rp.weather_text(info)
+    assert "timezone=Europe%2FWarsaw" in rp.weather_url(54.4, 19.8, date(2026, 12, 21))
+
+
+def test_geocode_mapy_and_nominatim():
+    found = rp.geocode("Frombork", {"mapy": "K"}, fake_fetch([]))
+    assert found[0]["name"] == "Frombork" and found[0]["lat"] == 54.357
+    found = rp.geocode("Frombork", {}, fake_fetch([]))
+    assert found[0]["name"] == "Frombork" and "powiat" in found[0]["label"]
+    assert rp.geocode("  ", {}, fake_fetch([])) == []
+
+
+def test_poi_parse_along_route():
+    points = [[54.38, 19.82, None], [54.39, 19.82, None], [54.40, 19.82, None]]
+    data = {"elements": [
+        {"type": "node", "lat": 54.3951, "lon": 19.8205, "tags": {"tourism": "viewpoint", "name": "Widok"}},
+        {"type": "way", "center": {"lat": 54.3801, "lon": 19.8201}, "tags": {"amenity": "parking"}},
+        {"type": "node", "lat": 54.39, "lon": 19.90, "tags": {"amenity": "shelter"}},  # za daleko
+        {"type": "node", "lat": 54.39, "lon": 19.8201, "tags": {"highway": "bus_stop"}}]}
+    found = rp.parse_poi(data, points)
+    assert [p["kind"] for p in found] == ["parking", "punkt widokowy"]
+    assert found[1]["km"] > 1.5 and found[1]["name"] == "Widok"
+    assert "around:300" in rp.poi_query(points)
+
+
+def test_gpx_roundtrip_and_split():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    plan["name"] = "Wieża & bobry"
+    text = rp.to_gpx(plan)
+    assert "<trkpt" in text and "<wpt" in text and "&amp;" in text and "<ele>" in text
+    loaded = rp.from_gpx(text)
+    assert loaded["name"] == "Wieża & bobry" or loaded["name"] == "Wieża &amp; bobry"
+    assert len(loaded["points"]) == 2 and rp.pending(loaded) == []
+    assert rp.summary(loaded)["km"] == pytest.approx(rp.summary(plan)["km"], abs=0.05)
+    middle = rp.all_points(loaded)[len(rp.all_points(loaded)) // 2]
+    assert rp.split_fixed(loaded, middle[0], middle[1]) == 1
+    assert len(loaded["points"]) == 3 and rp.pending(loaded) == []
+    loaded["mode"] = "bike_road"
+    assert rp.pending(loaded) == []  # zmiana sposobu nie kasuje wczytanego śladu
+    with pytest.raises(rp.PlanError):
+        rp.from_gpx("<gpx></gpx>")
+
+
+def test_to_trip_and_compare():
+    plan = _plan()
+    _route(plan, {"mapy": "K"})
+    plan.update(day="2026-08-14", start_time="10:00", name="Bobry")
+    trip = rp.to_trip(plan)
+    assert trip["planned"] and trip["kind"].startswith("Planowana") and trip["start"].startswith("2026-08-14T10:00")
+    assert trip["plan"]["id"] == trip["id"] and trip["km"] > 3 and "cache" not in trip["plan"]
+    points = rp.all_points(plan)
+    same = rp.compare(points, [[(p[0], p[1]) for p in points]])
+    assert same["covered"] == 100 and same["detours"] == 0
+    detour = [(p[0], p[1]) for p in points[:3]] + [(55.0, 20.5)] + [(p[0], p[1]) for p in points[3:]]
+    other = rp.compare(points, [detour])
+    assert other["detours"] == 1 and other["walked_km"] > other["plan_km"]
+    assert "zboczenia" in rp.compare_text(other)
+
+
+def test_pdf_html_and_window_smoke(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import qt_planner
+    plan = _plan()
+    _route(plan, {"mapy": "K", "ors": "O"})
+    plan.update(day="2026-12-21", start_time="10:00")
+    text = qt_planner.plan_html(plan, "Bobry <i>", {"code": 3, "text": "pochmurno", "icon": "☁", "tmin": -1,
+                                                    "tmax": 3, "advice": ["mróz"]},
+                                [{"km": 1.2, "name": "Wieża", "kind": "wieża widokowa", "off": 40}], "18.0")
+    assert "Bobry &lt;i&gt;" in text and "map.png" in text and "Wieża" in text and "mróz" in text
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    saved = []
+    dialog = qt_planner.PlannerDialog(plan=plan, on_save=saved.append, version="18.0")
+    assert dialog.point_list.count() == 3 and "km" in dialog.stat_labels["km"].text()
+    dialog._set_mode("bike_road")
+    assert dialog.plan["mode"] == "bike_road" and rp.pending(dialog.plan) == [0, 1]
+    dialog._undo()
+    assert dialog.plan["mode"] == "foot_hiking" and rp.pending(dialog.plan) == []
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    dialog.close()
+    assert app is not None
