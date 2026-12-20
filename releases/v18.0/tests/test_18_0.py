@@ -589,3 +589,36 @@ def test_best_start_never_promises_daylight_after_sunset():
     plan["start_time"] = "09:00"
     morning = rp.best_start(plan, result, rp.summary(plan), now=datetime.fromisoformat(f"{day}T08:00"))
     assert not morning["better"] and "dobre" in rp.best_start_text(morning)
+
+
+def test_click_adds_between_start_and_finish(monkeypatch):
+    import qt_planner
+    plan = rp.new_plan()
+    rp.add_point(plan, 54.15, 19.40, name="Elbląg")
+    rp.add_point(plan, 54.36, 19.68, name="Frombork")
+    assert rp.insert_between(plan, 54.25, 19.55) == 1 and plan["points"][-1]["name"] == "Frombork"
+    assert rp.move_in_list(plan, 1, 1) == 2 and plan["points"][1]["name"] == "Frombork"
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(qt_planner, "load_keys", lambda: {})
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_name_points", lambda self: None)
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_ask_keys", lambda self, message: None)
+    monkeypatch.setattr(qt_planner.PlannerDialog, "_route_pending", lambda self: None)
+    plan = rp.new_plan()
+    rp.add_point(plan, 54.15, 19.40, name="Elbląg", straight_line=True)
+    rp.add_point(plan, 54.36, 19.68, name="Frombork")
+    dialog = qt_planner.PlannerDialog(plan=plan)
+    dialog._map_click(54.30, 19.60)
+    names = [p["name"] for p in dialog.plan["points"]]
+    assert len(names) == 3 and names[-1] == "Frombork"
+    dialog._shift(1, 1)
+    assert dialog.plan["points"][1]["name"] == "Frombork"
+    dialog._set_add_between(False)
+    dialog._map_click(54.40, 19.70)
+    assert dialog.plan["points"][-1]["lat"] == 54.4
+    assert not dialog.more_box.isVisibleTo(dialog)
+    dialog.more_btn.setChecked(True)
+    assert dialog.more_box.isVisibleTo(dialog) and dialog.main_split.count() == 2
+    dialog._dirty = False
+    dialog.map.close_bridge()
+    app.processEvents()

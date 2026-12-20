@@ -16,8 +16,8 @@ from PySide6.QtGui import (QActionGroup, QColor, QDesktopServices, QKeySequence,
                            QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter,
-                               QTabWidget, QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+                               QSplitter, QTabWidget, QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 import route_planner as rp
 from qt_trips import ACC, SOFT, TRIPS_STYLE, TripMap
@@ -28,6 +28,8 @@ QPushButton#mode {{ min-height: 26px; padding: 2px 6px; }}
 QPushButton#mode:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QPushButton#tool:checked {{ background: {SOFT}; border-color: {ACC}; color: {ACC}; font-weight: 600; }}
 QLabel#big {{ font-size: 13pt; font-weight: 600; }}
+QSplitter::handle {{ background: #e3e8e5; border-radius: 3px; margin: 2px; }}
+QSplitter::handle:hover {{ background: {ACC}; }}
 QLabel#warn {{ color: #a05a00; }}
 QListWidget#points {{ border: none; background: white; outline: 0; }}
 QListWidget#points::item {{ border-bottom: 1px solid #f0f1f3; padding: 3px 0; }}
@@ -343,6 +345,7 @@ class PlannerDialog(QDialog):
         self._naming, self._unnamed, self._finder = False, set(), None
         self.keys = load_keys()
         self.straight_tool = False
+        self.add_between = True
         self._jobs, self._dirty, self._loaded = 0, False, False
         self.signals = _Signals()
         self.signals.done.connect(self._finished)
@@ -354,10 +357,19 @@ class PlannerDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(438)
+        scroll.setMinimumWidth(360)
         scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
-        outer.addWidget(scroll, 0)
-        outer.addLayout(self._right(), 1)
+        right = QWidget()
+        right.setLayout(self._right())
+        right.layout().setContentsMargins(0, 0, 0, 0)
+        self.main_split = QSplitter(Qt.Orientation.Horizontal)  # krawędź między kolumną a mapą da się przesuwać
+        self.main_split.setHandleWidth(8)
+        self.main_split.setChildrenCollapsible(False)
+        self.main_split.addWidget(scroll)
+        self.main_split.addWidget(right)
+        self.main_split.setStretchFactor(1, 1)
+        self.main_split.setSizes([460, 940])
+        outer.addWidget(self.main_split, 1)
         self._weather_timer = QTimer(self)
         self._weather_timer.setSingleShot(True)
         self._weather_timer.timeout.connect(self._fetch_weather)
@@ -390,7 +402,7 @@ class PlannerDialog(QDialog):
 
     def _left(self):
         panel = QWidget()
-        panel.setFixedWidth(420)
+        panel.setMinimumWidth(340)
         column = QVBoxLayout(panel)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(10)
@@ -410,7 +422,7 @@ class PlannerDialog(QDialog):
         box.addLayout(row)
         column.addWidget(frame)
 
-        frame, box = self._card("Trasa", "przeciągnij, by zmienić kolejność")
+        frame, box = self._card("Trasa", "przeciągnij albo ↑ ↓, by zmienić kolejność")
         search = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Szukaj miejsca, np. Frombork, Wieża Kopernika…")
@@ -429,6 +441,31 @@ class PlannerDialog(QDialog):
             lambda pos: self._point_menu(self.point_list.indexAt(pos).row()))
         self.point_list.itemDoubleClicked.connect(lambda item: self._rename_point(self.point_list.row(item)))
         self.point_list.setMinimumHeight(130)
+        adding = QHBoxLayout()
+        adding.setSpacing(6)
+        caption = QLabel("Nowy punkt:")
+        caption.setObjectName("muted")
+        adding.addWidget(caption)
+        self.between_btn = QPushButton("po drodze")
+        self.between_btn.setToolTip("Klik na mapie wstawia punkt między start a metę — meta zostaje metą")
+        self.end_btn = QPushButton("na koniec")
+        self.end_btn.setToolTip("Klik na mapie przedłuża trasę: nowy punkt staje się metą")
+        for button, value in ((self.between_btn, True), (self.end_btn, False)):
+            button.setObjectName("tool")
+            button.setCheckable(True)
+            button.setMinimumWidth(92)
+            button.clicked.connect(lambda _c=False, v=value: self._set_add_between(v))
+            adding.addWidget(button)
+        self.between_btn.setChecked(True)
+        adding.addStretch(1)
+        for text, step, tip in (("↑", -1, "Przesuń zaznaczony punkt wyżej"), ("↓", 1, "Przesuń zaznaczony punkt niżej")):
+            button = QPushButton(text)
+            button.setObjectName("tool")
+            button.setToolTip(tip)
+            button.setFixedWidth(34)
+            button.clicked.connect(lambda _c=False, k=step: self._shift(self.point_list.currentRow(), k))
+            adding.addWidget(button)
+        box.addLayout(adding)
         box.addWidget(self.point_list, 1)
         row = QHBoxLayout()
         for text, slot, tip in (("⇄ Odwróć", self._reverse, "Zamień start z metą"),
@@ -471,6 +508,18 @@ class PlannerDialog(QDialog):
         self.surface_text.setObjectName("muted")
         self.surface_text.setWordWrap(True)
         box.addWidget(self.surface_text)
+        # dzień, słońce, pogoda, podpowiedź i kalorie — pod zwijaną belką, żeby lista punktów miała miejsce
+        self.more_btn = QPushButton()
+        self.more_btn.setObjectName("link")
+        self.more_btn.setCheckable(True)
+        self.more_btn.toggled.connect(self._toggle_more)
+        box.addWidget(self.more_btn)
+        self.more_box = QWidget()
+        outer_box = box
+        box = QVBoxLayout(self.more_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        outer_box.addWidget(self.more_box)
         when = QHBoxLayout()
         when.addWidget(QLabel("Dzień"))
         self.day = QDateEdit()
@@ -502,6 +551,7 @@ class PlannerDialog(QDialog):
         self.energy_label.setWordWrap(True)
         self.energy_label.setObjectName("muted")
         box.addWidget(self.energy_label)
+        self._toggle_more(False)
         column.addWidget(frame)
 
         row = QHBoxLayout()
@@ -572,10 +622,12 @@ class PlannerDialog(QDialog):
             group.addAction(action)
         self.wx_btn.setMenu(wx_menu)
         tools.addWidget(self.wx_btn)
-        tools.addStretch(1)
         self.engine_info = QLabel()
         self.engine_info.setObjectName("muted")
-        tools.addWidget(self.engine_info)
+        self.engine_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.engine_info.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        tools.addWidget(self.engine_info, 1)
+        self.engine_info.setWordWrap(True)
         column.addLayout(tools)
         splitter = QSplitter(Qt.Orientation.Vertical)
         self.map = PlanMap()
@@ -848,13 +900,26 @@ class PlannerDialog(QDialog):
         return ""
 
     # ------------------------------------------------------------ akcje mapy
-    def _map_click(self, lat, lon):
+    def _add_click(self, lat, lon, name=""):
+        """Start i meta zostają: gdy są już dwa punkty, nowy trafia po drodze (tam, gdzie najmniej wydłuża
+        trasę); przycisk „na koniec” przedłuża trasę za metę."""
         self._remember()
-        previous = self.plan["points"][-1] if self.plan["points"] else None
-        if previous is not None:
-            previous["straight"] = self.straight_tool
-        rp.add_point(self.plan, lat, lon)
+        points = self.plan["points"]
+        if len(points) >= 2 and self.add_between:
+            index = rp.insert_between(self.plan, lat, lon)
+            if self.straight_tool:
+                points[index - 1]["straight"] = points[index]["straight"] = True
+            points[index]["name"] = name
+            self.status.setText("Dodano punkt po drodze. Kolejność zmienisz, przeciągając go na liście "
+                                "albo przyciskami ↑ ↓.")
+        else:
+            if points:
+                points[-1]["straight"] = self.straight_tool
+            rp.add_point(self.plan, lat, lon, name=name)
         self._refresh()
+
+    def _map_click(self, lat, lon):
+        self._add_click(lat, lon)
 
     def _map_move(self, index, lat, lon):
         if index >= len(self.plan["points"]):
@@ -883,12 +948,37 @@ class PlannerDialog(QDialog):
                 menu.addAction("Następny odcinek po drogach", lambda: self._toggle_straight(index, False))
             else:
                 menu.addAction("Następny odcinek prostą linią", lambda: self._toggle_straight(index, True))
+        count = len(self.plan["points"])
+        if index > 0:
+            menu.addAction("↑ Wyżej na liście", lambda: self._shift(index, -1))
+        if index < count - 1:
+            menu.addAction("↓ Niżej na liście", lambda: self._shift(index, 1))
+            menu.addAction("Ustaw jako metę", lambda: self._shift(index, count - 1 - index))
         menu.addAction("Pokaż na mapie", lambda: self.map.run(
             f"go({self.plan['points'][index]['lat']},{self.plan['points'][index]['lon']},15)"))
         menu.addSeparator()
         menu.addAction("Usuń punkt", lambda: self._remove(index))
         from PySide6.QtGui import QCursor
         menu.exec(QCursor.pos())
+
+    def _shift(self, index, step):
+        if index < 0:
+            return
+        self._remember()
+        target = index
+        for _ in range(abs(step)):
+            target = rp.move_in_list(self.plan, target, 1 if step > 0 else -1)
+        self._refresh()
+        self.point_list.setCurrentRow(target)
+
+    def _toggle_more(self, shown):
+        self.more_box.setVisible(shown)
+        self.more_btn.setText(("▾ " if shown else "▸ ") + "Dzień i godzina wyjścia, słońce, pogoda, kalorie")
+
+    def _set_add_between(self, value):
+        self.add_between = value
+        self.between_btn.setChecked(value)
+        self.end_btn.setChecked(not value)
 
     def _toggle_straight(self, index, value):
         self._remember()
@@ -1320,13 +1410,9 @@ class PlannerDialog(QDialog):
         menu.exec(self.search.mapToGlobal(self.search.rect().bottomLeft()))
 
     def _use_place(self, place):
-        self._remember()
-        if self.plan["points"]:
-            self.plan["points"][-1]["straight"] = self.straight_tool
-        rp.add_point(self.plan, place["lat"], place["lon"], name=place["name"])
+        self._add_click(place["lat"], place["lon"], name=place["name"])
         self.map.run(f"go({place['lat']},{place['lon']},14)")
         self.search.clear()
-        self._refresh()
 
     # ------------------------------------------------------------ klucze, zapis, GPX, PDF
     def _ask_keys(self, message):

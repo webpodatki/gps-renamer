@@ -60,13 +60,15 @@ Uwaga: serwis zmienił adres z api.openrouteservice.org na **api.heigit.org**. P
    - **Szybki marsz**: najkrócej, chodnikami i drogami,
    - **Rower górski**: drogi leśne i ścieżki rowerowe,
    - **Rower szosowy**: asfalt i drogi rowerowe.
-2. **Kliknij na mapie** start (A), potem kolejne punkty. Ostatni punkt to meta (B).
-3. Zamiast klikania możesz wpisać nazwę w polu **Szukaj miejsca** (np. „Frombork”, „Wieża Kopernika”) i wybrać wynik z listy. Wynik dodaje się jako kolejny punkt.
+2. **Kliknij na mapie** start (A), potem metę (B). Każdy następny klik dodaje punkt **po drodze**: program wstawia go między start a metę, tam, gdzie najmniej wydłuża trasę, a meta zostaje metą. Chcesz przedłużyć trasę za metę? Przy **Nowy punkt** kliknij **na koniec**. Wtedy każdy klik staje się nową metą.
+3. Zamiast klikania możesz wpisać nazwę w polu **Szukaj miejsca** (np. „Frombork”, „Wieża Kopernika”) i wybrać wynik z listy. Wynik trafia na trasę tak samo jak klik na mapie.
 4. **Poprawianie trasy:**
    - **przeciągnij punkt** myszką, aby go przesunąć,
    - **kliknij na linii**, aby dodać punkt pośredni, i przeciągnij go tam, którędy trasa ma iść,
    - **prawy klik na punkcie** otwiera menu: nazwa punktu, następny odcinek prostą linią albo po drogach, usuń,
-   - na **liście punktów** po lewej zmienisz kolejność przeciąganiem, a dwuklik zmienia nazwę.
+   - na **liście punktów** po lewej zmienisz kolejność przeciąganiem albo przyciskami **↑ ↓** (zaznacz punkt i klikaj), a dwuklik zmienia nazwę; w menu punktu jest też **Ustaw jako metę**.
+   - **szerokość okien:** złap krawędź między lewą kolumną a mapą (albo między mapą a profilem) i przesuń ją.
+   - dzień i godzina wyjścia, słońce, pogoda, podpowiedź i kalorie są pod belką **▸ Dzień i godzina wyjścia…** w Podsumowaniu; kliknij ją, aby rozwinąć. Dzięki temu lista punktów ma więcej miejsca.
 5. **Prosta linia:** przycisk **╱ Prostą linią** nad mapą sprawia, że kolejne odcinki biegną prosto, np. przez łąkę, plażę albo las bez drogi. Na mapie są żółte i przerywane. Przycisk **✎ Po drogach** wraca do zwykłego trybu.
 6. Przyciski pod listą: **⇄ Odwróć** (zamienia start z metą), **↺ Wróć do startu** (pętla), **↶ Cofnij**, **Wyczyść**.
 7. **Mapy:** ikona warstw w prawym górnym rogu mapy (OpenStreetMap, CyclOSM, turystyczna, lotnicza, ortofotomapa Geoportalu). Szlaki piesze i rowerowe włączysz tam jako nakładki.
