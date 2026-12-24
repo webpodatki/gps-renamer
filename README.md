@@ -1,59 +1,55 @@
 # GPS Renamer
 
-GPS Renamer to aplikacja Windows do analizy zdjęć JPG/JPEG na podstawie danych EXIF i współrzędnych GPS, przygotowywania propozycji nazw oraz zmiany nazw po zatwierdzeniu przez użytkownika.
+**Zdjęcia z miejscem i datą w nazwie, a wycieczki od planu do pamiątki.** Darmowy program na Windows (64-bit), po polsku.
 
-## Wersja źródłowa
+GPS Renamer czyta z pliku JPG datę, pozycję GPS i kierunek zdjęcia, proponuje adres albo nazwę miejsca i po Twoim zatwierdzeniu zmienia nazwę pliku. Obraz zdjęcia i zapisana w nim pozycja GPS zostają bez zmian.
 
-Najnowsze wydanie to **v12.1**: [kod źródłowy, Pomoc i instrukcja budowania](releases/v12.1/README.md) · [przegląd funkcji](releases/v12.1/docs/FUNKCJE.md) · [zmiany w wersji 12](releases/v12.1/docs/ZMIANY_12.md).
+**[⬇ Pobierz najnowszą wersję](https://github.com/webpodatki/gps-renamer/releases/latest)** · [Strona programu](https://gps-renamer.kotel.net.pl) · [Pomoc](releases/v19.0/docs/POMOC.md) · [Wszystkie funkcje](releases/v19.0/docs/FUNKCJE.md)
 
-Najważniejsze w wersji 12: kierunek zdjęcia z kompasu i mapa kierunków, lista obiektów z Excela/CSV z kontrolą kompletności, zdjęcia z wnętrz (wykrywanie zamrożonego GPS, podpowiedzi z sąsiednich zdjęć i z trasy GPX), mapa trasy z budynkami pominiętymi przy obchodzie, statystyki aparatów, sortowanie według czasu, obsługa z klawiatury i jedna instalacja „GPS Renamer” aktualizowana przez kolejne wersje.
+## Nowe w 19.0: zdjęcia z zagranicy
+- Adresy i nazwy miejsc w 43 krajach i terytoriach Europy: ulica z numerem domu, a gdzie numerów nie ma, najbliższa ulica, jezioro, szczyt albo park.
+- Dane okolicy pobierają się same i zostają na dysku. Przed wyjazdem można pobrać cały kraj.
+- Pisownia miejscowości do wyboru: miejscowa, polska albo obie.
+- Planer pyta na początku o rodzaj podróży. Nowe rodzaje: cross / gravel i samochód.
+- Własny skrót i prom w środku trasy, gdy serwis tras nie zna przejścia i prowadzi dookoła.
 
-Poprzednie wydanie źródłowe: **v11.0** w katalogu [`releases/v11.0`](releases/v11.0/README.md).
+Pełny opis: [zmiany w wersji 19](releases/v19.0/docs/ZMIANY_19.md).
 
-Wcześniejsza wersja źródłowa: **v9.3.6** w katalogu [`releases/v9.3.6`](releases/v9.3.6). Autor projektu potwierdził uruchomienie i przetestowanie tej wersji w rzeczywistym środowisku Windows.
+## Na wycieczki
+- Planowanie trasy po drogach i szlakach, z profilem wysokości, pogodą i wiatrem, godziną powrotu i ciekawymi miejscami po drodze.
+- GPX na zegarek, PDF i link do trasy w Mapy.com.
+- Trasy ze Stravy (archiwum ZIP), Garmina, Polara i Intervals.icu oraz z plików GPX, FIT i TCX.
+- Zdjęcia ustawione na trasie, nazwy z miejscem i porównanie planu z przejściem.
+- Zdjęcia z aparatu bez GPS (np. lustrzanki) dopasowane po godzinie do trasy z telefonu albo zegarka.
 
-Wersje v9.0.0, v9.1.0 i v9.2.0 są zachowane jako osobne wersje archiwalne. Nie przypisujemy im statusu pełnego testowania praktycznego. [Historia wydań 9.x](docs/HISTORIA_WYDAN_9x.md) opisuje udokumentowane różnice i status testów.
+## W pracy
+- Adres budynku, działka ewidencyjna albo oddział leśny w nazwie zdjęcia.
+- Lista obiektów z Excela z kontrolą, co ma już zdjęcie, a czego brakuje.
+- Notatki na zdjęciach, zdjęcia z wnętrz budynków, mapa kierunków zdjęć.
+- Raport PDF, Excel i projekt QGIS z podkładami Geoportalu.
 
-Poprzednią wersją źródłową i kliencką jest v8.2.4. Jej kod i konfiguracja budowania pozostają w repozytorium; [wydanie Windows v8.2.4](https://github.com/webpodatki/gps-renamer/releases/tag/v8.2.4) zawiera gotowy program.
+## Instalacja
+1. Pobierz `GPS_Renamer_19.0_Setup.exe` z [najnowszego wydania](https://github.com/webpodatki/gps-renamer/releases/latest). Wersja bez instalacji to plik `portable.zip`.
+2. Uruchom instalator. Zaktualizuje poprzednią wersję i zachowa ustawienia.
+3. Program nie jest podpisany cyfrowo, więc Windows SmartScreen może wyświetlić ostrzeżenie. Pobieraj pliki tylko z tego repozytorium i porównaj je z `SHA256SUMS.txt`.
 
-Format proponowanej nazwy w v8.2.4:
+Przed pierwszą zmianą nazw zrób kopię folderu ze zdjęciami.
 
-`Miejscowość - Ulica - NrBudynku - Aparat - RRRR-MM-DD - Nr-kolejny.jpg`
+## Prywatność
+Zdjęcia zostają na Twoim komputerze i nigdzie nie są wysyłane. Program pobiera z internetu dane adresowe i mapy, a usługi, które dostają współrzędne, opisuje [Pomoc](releases/v19.0/docs/POMOC.md).
 
-Wersja wykorzystuje producenta i model z EXIF (bez technicznego ID aparatu), zachowuje polskie znaki i rozszerzenie pliku, a numer kolejny jest przypisywany deterministycznie dla każdego prefiksu.
-
-## Pobieranie
-
-Instalator Windows x64 (`GPS_Renamer_12.1_Setup.exe`) jest dostępny w [wydaniu GPS Renamera 12.1](https://github.com/webpodatki/gps-renamer/releases/tag/v12.1). Do uruchomienia gotowego programu nie trzeba instalować Pythona. Program instaluje się w jednym folderze „GPS Renamer”; starsze instalacje „GPS Renamer 11.0” odinstaluj raz ręcznie.
-
-Źródła wersji 12.4 (przygotowanej do wydania) znajdują się w [`releases/v12.4`](releases/v12.4), wersji 12.3 w [`releases/v12.3`](releases/v12.3), wersji 12.1 w [`releases/v12.1`](releases/v12.1), a wersji 11.0 w [`releases/v11.0`](releases/v11.0). Archiwalne wydania z gotowym EXE są dostępne w sekcji [Releases](https://github.com/webpodatki/gps-renamer/releases).
-
-## Bezpieczeństwo
-
-- Wykonaj kopię folderu zdjęć przed zmianą nazw.
-- Sprawdź propozycje, walidację i kolizje; nazwy są zmieniane dopiero po świadomym zatwierdzeniu.
-- Program nie modyfikuje zawartości ani metadanych zdjęć.
-- Pliki pobieraj wyłącznie z oficjalnych wydań tego repozytorium.
-- EXE nie jest podpisane cyfrowo; Windows SmartScreen może wyświetlić ostrzeżenie.
-
-## Wersje i testy
-
-- Źródła i instrukcje dla v9.0.0, v9.1.0, v9.2.0 i v9.3.6 znajdują się w [`releases/`](releases/); sumy źródeł zawiera [MANIFEST.json](MANIFEST.json).
-- Dodatkowe materiały pakietu v9.3.6: [README pakietu](docs/README_PAKIETU_v9_3_6.md) i [instrukcja archiwizacji](docs/PROMPT_DLA_AI_GITHUB_v9_3_6.md).
-- Budowanie EXE v9.3.6 i użycie ikony F2: [instrukcja budowania](docs/BUILD_GPS_Renamer_v9.3.6.md).
-- Szczegóły zmian v8.2.4: [CHANGELOG.md](CHANGELOG.md).
-- Raport budowania i testów: [BUILD_REPORT.md](BUILD_REPORT.md).
-- Testy regresyjne: `python -m unittest discover -s tests -v`.
+## Kod źródłowy
+Źródła najnowszej wersji są w [`releases/v19.0`](releases/v19.0/README.md), razem z [instrukcją budowania](releases/v19.0/docs/BUDOWANIE.md). Starsze wersje są w katalogu [`releases`](releases), a historia wydań 9.x w [osobnym dokumencie](docs/HISTORIA_WYDAN_9x.md).
 
 ## Autorzy
+- **Rafał Kotyła**: autor i kierownik projektu. Pomysł, wymagania, testy w terenie i decyzje o kierunku rozwoju.
+- **Claude (Anthropic)**: od wersji 12 główny programista.
+- **ChatGPT (OpenAI)**: pierwsze wersje programu, kompilacje i konsultacje.
+- **Gemini (Google)**: konsultacje.
 
-- **Rafał Kotyła** — kierownik projektu: pomysł, wymagania, testy w terenie i decyzje o kierunku rozwoju.
-- **Programiści — sztuczna inteligencja:**
-  - **ChatGPT (OpenAI)** napisał pierwsze wersje programu; obecnie kompiluje program i instalator dla Windows.
-  - **Claude (Anthropic)** — od wersji 12 główny programista: istotny rozwój programu.
+**Prośba autora:** jeśli rozwijasz ten program albo bierzesz z niego fragmenty, napisz o tym krótko przez [stronę programu](https://gps-renamer.kotel.net.pl) albo w zgłoszeniu (issue). To nie jest warunek licencji, tylko prośba.
 
 ## Licencja
-
-Od wersji 12 kod programu jest udostępniony na licencji [GNU General Public License v3](LICENSE) lub (według wyboru) dowolnej późniejszej wersji. Wydania do 11.0 włącznie (katalogi `releases/v8…v11.0` i pliki w głównym katalogu z tamtych wersji) pozostają na licencji MIT, zgodnie z plikami LICENSE w ich katalogach. Dane i biblioteki podlegają własnym licencjom — zobacz [źródła i zależności](releases/v12.1/docs/ZRODLA_I_ZALEZNOSCI.md).
+Od wersji 12 kod jest udostępniony na licencji [GNU GPL v3](LICENSE) lub dowolnej późniejszej. Wydania do 11.0 włącznie (katalogi `releases/v8…v11.0` i pliki w głównym katalogu z tamtych wersji) pozostają na licencji MIT, zgodnie z plikami LICENSE w ich katalogach. Dane i biblioteki mają własne licencje: zobacz [źródła i zależności](releases/v19.0/docs/ZRODLA_I_ZALEZNOSCI.md).
 
 Copyright © 2026 Rafał Kotyła
