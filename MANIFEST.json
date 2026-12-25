@@ -1,6 +1,7 @@
 {
   "project": "GPS Renamer",
-  "latest_version": "9.3.6",
+  "description": "Archiwum wersji 9.x. Najnowsza wersja programu: https://github.com/webpodatki/gps-renamer/releases/latest",
+  "latest_9x_version": "9.3.6",
   "versions": [
     {
       "version": "9.0.0",
