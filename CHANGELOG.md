@@ -1,15 +1,22 @@
 # Historia zmian
 
+## 19.01 (25 grudnia 2026)
+
+- Aktualizacja z programu: opis zmian, pobranie po zgodzie, sprawdzenie sumy kontrolnej i uruchomienie instalatora.
+- Adresy w Polsce (PRG): data danych województw i odświeżanie. Raz w miesiącu program sprawdza, czy są nowsze.
+- Usuwanie wpisów z „Ostatnich prac” i drobne poprawki.
+- Pełny opis: [zmiany w wersji 19](releases/v19.01/docs/ZMIANY_19.md).
+
 ## 19.0 (24 grudnia 2026)
 
 - Adresy i nazwy miejsc dla zdjęć z 43 krajów i terytoriów Europy, zapisywane na dysku.
 - Planer: samochód, cross / gravel, własny skrót i prom.
 - Przycisk Pomoc i klawisz F1 w każdym oknie.
-- Pełny opis: [zmiany w wersji 19](releases/v19.0/docs/ZMIANY_19.md).
+- Pełny opis: [zmiany w wersji 19](releases/v19.01/docs/ZMIANY_19.md).
 
 ## Wersje 9.0–18.0
 
-Opisy są przy [wydaniach na GitHubie](https://github.com/webpodatki/gps-renamer/releases) i w plikach `ZMIANY` w [`releases/v19.0/docs`](releases/v19.0/docs), a wydania 9.x w [osobnym dokumencie](docs/HISTORIA_WYDAN_9x.md).
+Opisy są przy [wydaniach na GitHubie](https://github.com/webpodatki/gps-renamer/releases) i w plikach `ZMIANY` w [`releases/v19.01/docs`](releases/v19.01/docs), a wydania 9.x w [osobnym dokumencie](docs/HISTORIA_WYDAN_9x.md).
 
 ## v8.2.4
 

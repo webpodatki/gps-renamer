@@ -1,8 +1,8 @@
-GPS Renamer 19.0 - instrukcja dla użytkownika Windows
+GPS Renamer 19.01 - instrukcja dla użytkownika Windows
 
 1. Wejdź na https://github.com/webpodatki/gps-renamer/releases/latest
-2. Pobierz GPS_Renamer_19.0_Setup.exe i uruchom go. Wersja bez instalacji to
-   GPS_Renamer_19.0_Windows_x64_portable.zip: rozpakuj ją i uruchom program.
+2. Pobierz GPS_Renamer_19.01_Setup.exe i uruchom go. Wersja bez instalacji to
+   GPS_Renamer_19.01_Windows_x64_portable.zip: rozpakuj ją i uruchom program.
 3. Windows SmartScreen może ostrzec, bo program nie jest podpisany cyfrowo.
    Pobieraj pliki tylko z tego adresu i porównaj je z SHA256SUMS.txt wydania.
    Nie wyłączaj antywirusa ani zabezpieczeń Windows.
@@ -13,4 +13,4 @@ GPS Renamer 19.0 - instrukcja dla użytkownika Windows
    i można je cofnąć.
 8. Pomoc otworzysz w każdym oknie przyciskiem Pomoc albo klawiszem F1.
 
-Pełna pomoc: releases/v19.0/docs/POMOC.md
+Pełna pomoc: releases/v19.01/docs/POMOC.md
