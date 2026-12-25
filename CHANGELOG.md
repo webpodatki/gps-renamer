@@ -1,5 +1,16 @@
 # Historia zmian
 
+## 19.0 (24 grudnia 2026)
+
+- Adresy i nazwy miejsc dla zdjęć z 43 krajów i terytoriów Europy, zapisywane na dysku.
+- Planer: samochód, cross / gravel, własny skrót i prom.
+- Przycisk Pomoc i klawisz F1 w każdym oknie.
+- Pełny opis: [zmiany w wersji 19](releases/v19.0/docs/ZMIANY_19.md).
+
+## Wersje 9.0–18.0
+
+Opisy są przy [wydaniach na GitHubie](https://github.com/webpodatki/gps-renamer/releases) i w plikach `ZMIANY` w [`releases/v19.0/docs`](releases/v19.0/docs), a wydania 9.x w [osobnym dokumencie](docs/HISTORIA_WYDAN_9x.md).
+
 ## v8.2.4
 
 - Proponowana nazwa ma format `Miejscowość - Ulica - NrBudynku - Aparat - RRRR-MM-DD - Nr-kolejny.ext`.
